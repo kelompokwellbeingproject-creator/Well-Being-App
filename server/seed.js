@@ -372,7 +372,7 @@ function seed() {
   return { users: db.get('SELECT count(*) c FROM users').c, assessments: db.get('SELECT count(*) c FROM assessments').c };
 }
 
-if (require.main === module) {
+if (typeof module !== 'undefined' && typeof require !== 'undefined' && require.main === module) {
   const r = seed();
   console.log(`Seed selesai: ${r.users} pengguna, ${r.assessments} assessment. Password demo: ${DEMO_PASSWORD}`);
 }

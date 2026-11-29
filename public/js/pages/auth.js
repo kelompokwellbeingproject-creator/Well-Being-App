@@ -10,7 +10,7 @@ export async function login(root) {
   try { demos = await api.get('/api/auth/demo-accounts'); } catch { /* */ }
   root.innerHTML = html`<div class="auth">
     <section class="auth-art">
-      <div class="row"><span style="background:#fff;border-radius:12px;padding:8px 10px;display:inline-flex"><img src="/assets/bri-logo.png" alt="BRI" height="30"></span></div>
+      <div class="row"><span style="background:#fff;border-radius:12px;padding:8px 10px;display:inline-flex"><img src="assets/bri-logo.png" alt="BRI" height="30"></span></div>
       <div>
         <h1>BRI Wellbeing Hub</h1>
         <p class="lead" style="opacity:.92;max-width:460px">Satu akses untuk informasi kegiatan, layanan, dan informasi well-being Insan BRILiaN — fisik, mental, sosial, dan finansial.</p>
@@ -69,7 +69,7 @@ export async function welcome(root) {
   ];
   let i = 0;
   root.innerHTML = html`<div style="min-height:100vh;padding:24px 16px;background:var(--bg)"><div class="onb card">
-    <div class="row between"><img src="/assets/bri-logo.png" alt="BRI" height="28"><span class="badge orange">Welcoming Insan BRILiaN Baru</span></div>
+    <div class="row between"><img src="assets/bri-logo.png" alt="BRI" height="28"><span class="badge orange">Welcoming Insan BRILiaN Baru</span></div>
     <div data-slide></div>
     <div class="dots mb" data-dots></div>
     <div class="row between"><button class="btn ghost" data-prev>Sebelumnya</button><button class="btn primary" data-next>Lanjut</button></div>

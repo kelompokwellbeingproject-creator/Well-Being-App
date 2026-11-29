@@ -78,7 +78,7 @@ function shell() {
   $('#root').innerHTML = html`
   <div class="app" id="app">
     <aside class="sidebar" aria-label="Navigasi utama">
-      <div class="brand"><div class="brand-logo"><img src="/assets/bri-logo.png" alt="BRI"></div><div class="brand-name">Wellbeing Hub<small>INSAN BRILIAN</small></div></div>
+      <div class="brand"><div class="brand-logo"><img src="assets/bri-logo.png" alt="BRI"></div><div class="brand-name">Wellbeing Hub<small>INSAN BRILIAN</small></div></div>
       ${navGroups().map((grp) => html`<div class="nav-group"><div class="nav-title">${grp.title}</div>${grp.items.map(([h, i, l]) => html`<a class="nav-link" href="${h}">${icon(i, 18)}<span>${l}</span></a>`)}</div>`)}
       <div class="nav-group"><div class="nav-title">Akun</div>
         <a class="nav-link" href="#/notifications">${icon('bell', 18)}<span>Notifikasi</span><span class="count" data-unread hidden></span></a>
@@ -114,6 +114,13 @@ export function setUnread(n) {
 let es;
 function connectStream() {
   es?.close();
+  if (window.WB_DEMO) {
+    window.WB_DEMO.onEvent((type, data) => {
+      if (type === 'notification') { setUnread(state.unread + 1); toast(`🔔 ${data.title}`); }
+      if (type === 'chat') window.dispatchEvent(new CustomEvent('wb-chat', { detail: data }));
+    });
+    return;
+  }
   if (!window.EventSource) return;
   es = new EventSource('/api/stream');
   es.addEventListener('notification', (e) => { const n = JSON.parse(e.data); setUnread(state.unread + 1); toast(`🔔 ${n.title}`); });

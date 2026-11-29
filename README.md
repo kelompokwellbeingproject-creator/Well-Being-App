@@ -16,6 +16,16 @@ npm start
 Buka http://localhost:3000. Database & data dummy dibuat otomatis saat pertama jalan (`data/wellbeing.db`). Reset data: `npm run seed`. Uji otomatis: `npm test`.
 
 
+
+## Versi HTML statis (tanpa server)
+Folder **`demo-html/`** berisi versi demo yang berjalan sepenuhnya di browser — aturan bisnis dan halaman sama persis dengan versi server (logika server dijalankan di browser memakai SQLite WebAssembly).
+- **Paling cepat:** unduh repo (Code → Download ZIP), ekstrak, lalu klik ganda `demo-html/index.html`.
+- **Online gratis:** GitHub Pages (workflow `.github/workflows/pages.yml` sudah disiapkan) atau tarik-lepas folder `demo-html` ke https://app.netlify.com/drop.
+- **Google Sites:** Insert → Embed → By URL, tempel link GitHub Pages/Netlify.
+- Bangun ulang setelah mengubah kode: `npm run build:demo`.
+
+Keterbatasan: data tersimpan di browser masing-masing pengunjung (tombol **DEMO · Reset data** untuk mengembalikan ke awal), tidak ada keamanan server sungguhan — **hanya untuk presentasi dengan data dummy**, bukan untuk data pegawai asli.
+
 ## Online untuk demo (Render, gratis)
 Repo ini sudah berisi `render.yaml`, jadi dapat di-deploy tanpa mengatur apa pun:
 1. Daftar/login di https://render.com dengan akun GitHub.

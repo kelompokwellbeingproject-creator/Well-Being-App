@@ -8,6 +8,13 @@ export function html(strs, ...vals) { let o = strs[0]; vals.forEach((v, i) => { 
 export const state = { me: null, unread: 0 };
 
 async function request(method, url, body) {
+  // Versi HTML statis: permintaan dilayani oleh "server" yang berjalan di browser (lihat demo/).
+  if (window.WB_DEMO) {
+    const r = await window.WB_DEMO.request(method, url, body);
+    if (r.status === 401 && !url.includes('/auth/')) { state.me = null; location.hash = '#/login'; throw new Error(r.data?.error || 'Sesi berakhir'); }
+    if (r.status >= 400) { const e = new Error(r.data?.error || `Kesalahan ${r.status}`); e.status = r.status; e.data = r.data; throw e; }
+    return r.data;
+  }
   const res = await fetch(url, {
     method, credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'wellbeing-hub' },
@@ -108,7 +115,7 @@ export function confirmBox(message, { ok = 'Ya, lanjutkan', cancel = 'Batal', da
   });
 }
 
-export function download(url) { const a = document.createElement('a'); a.href = url; a.download = ''; document.body.append(a); a.click(); a.remove(); }
+export function download(url) { if (window.WB_DEMO) return window.WB_DEMO.download(url); const a = document.createElement('a'); a.href = url; a.download = ''; document.body.append(a); a.click(); a.remove(); }
 
 // ---------- Charts (Chart.js global) ----------
 const charts = new WeakMap();

@@ -360,7 +360,7 @@ export async function profile(view) {
       ${u.unit_id ? html`<div class="card"><h3>${icon('shield', 18)} Privasi data (UU PDP)</h3>
         ${me.consent && !me.consent.withdrawn_at ? html`<p class="small"><span class="badge ok">Persetujuan aktif</span> sejak ${fmtDate(me.consent.given_at)} · Tingkat 2: ${me.consent.allow_tier2 ? 'diizinkan' : 'tidak diizinkan'}</p>` : html`<p class="small"><span class="badge low">Persetujuan tidak aktif</span></p>`}
         <div class="list"><a class="btn ghost block" href="#/consent">Baca informed consent</a>
-          <a class="btn ghost block" href="/api/privacy/export" download>${icon('download', 18)} Unduh salinan dataku</a>
+          <button class="btn ghost block" data-export-self>${icon('download', 18)} Unduh salinan dataku</button>
           ${me.consent && !me.consent.withdrawn_at ? html`<button class="btn ghost block" data-withdraw>Tarik persetujuan</button>` : html`<a class="btn primary block" href="#/consent">Berikan persetujuan kembali</a>`}
           <button class="btn ghost block" data-delete style="color:var(--low)">Ajukan penghapusan data</button></div></div>` : ''}
       <button class="btn ghost block" data-logout-p>${icon('logout', 18)} Keluar</button></div></div>`;
@@ -371,6 +371,7 @@ export async function profile(view) {
     const root = document.documentElement; root.dataset.text = r.prefs.textSize; root.dataset.contrast = r.prefs.contrast ? 'high' : ''; root.dataset.motion = r.prefs.reduceMotion ? 'reduce' : '';
     toast('Pengaturan tersimpan.', 'success');
   });
+  on(view, 'click', '[data-export-self]', () => download('/api/privacy/export'));
   on(view, 'click', '[data-withdraw]', async () => {
     if (!(await confirmBox('Menarik persetujuan berarti kamu tidak dapat mengisi assessment baru dan datamu tidak lagi diikutkan dalam laporan agregat maupun riset. Lanjutkan?', { danger: true, ok: 'Tarik persetujuan' }))) return;
     await api.post('/api/consent/withdraw'); toast('Persetujuan ditarik.'); rerender();
