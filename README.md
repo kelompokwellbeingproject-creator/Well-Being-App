@@ -15,6 +15,15 @@ npm start
 ```
 Buka http://localhost:3000. Database & data dummy dibuat otomatis saat pertama jalan (`data/wellbeing.db`). Reset data: `npm run seed`. Uji otomatis: `npm test`.
 
+
+## Online untuk demo (Render, gratis)
+Repo ini sudah berisi `render.yaml`, jadi dapat di-deploy tanpa mengatur apa pun:
+1. Daftar/login di https://render.com dengan akun GitHub.
+2. Klik **New + → Blueprint**, pilih repo `well-being-app`, lalu **Apply**.
+3. Tunggu ±3–5 menit sampai status **Live**, lalu buka link `https://bri-wellbeing-hub-xxxx.onrender.com`.
+
+Catatan paket gratis: layanan "tidur" setelah ±15 menit tanpa pengunjung (akses pertama berikutnya butuh ±1 menit), dan data dummy kembali ke kondisi awal setiap kali layanan restart atau deploy ulang. Setiap push ke `main` otomatis memicu deploy ulang.
+
 ## Akun demo (password semua: `Wellbeing@2026`)
 | PN | Role | Untuk mencoba |
 |---|---|---|

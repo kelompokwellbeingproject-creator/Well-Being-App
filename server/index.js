@@ -11,7 +11,8 @@ const { authenticate, requireAuth } = require('./lib/auth');
 function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 'loopback');
+  // Di belakang reverse proxy/hosting (mis. Render) set WB_TRUST_PROXY=1 agar IP & HTTPS terbaca benar.
+  app.set('trust proxy', process.env.WB_TRUST_PROXY === '1' ? 1 : 'loopback');
   // Header keamanan dasar (setara helmet) — sesuaikan dengan kebijakan keamanan TI BRI.
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -29,6 +30,7 @@ function createApp() {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
+  app.get('/healthz', (req, res) => res.json({ ok: true }));
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/analytics', requireAuth, require('./routes/analytics'));
   app.use('/api/provider', requireAuth, require('./routes/provider'));

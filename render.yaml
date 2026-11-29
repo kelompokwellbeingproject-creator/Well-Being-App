@@ -1,0 +1,22 @@
+# Blueprint Render untuk demo prototipe BRI Wellbeing Hub (paket gratis).
+# Catatan: disk paket gratis bersifat sementara — database dummy dibuat ulang setiap kali
+# layanan restart/deploy ulang, sehingga perubahan data saat mencoba akan kembali ke awal.
+services:
+  - type: web
+    name: bri-wellbeing-hub
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TZ
+        value: Asia/Jakarta
+      - key: WB_TRUST_PROXY
+        value: "1"
+      - key: WB_SECURE_COOKIE
+        value: "1"
