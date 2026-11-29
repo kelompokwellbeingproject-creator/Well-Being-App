@@ -1,0 +1,17 @@
+{
+  "name": "bri-wellbeing-hub",
+  "version": "0.1.0",
+  "description": "BRI Wellbeing Hub - prototipe web system Well-being App (HRIS)",
+  "main": "server/index.js",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "seed": "node --no-warnings server/seed.js --reset",
+    "test": "node --no-warnings --test test/*.test.js"
+  },
+  "dependencies": {
+    "chart.js": "^4.4.0",
+    "express": "^4.21.0"
+  }
+}

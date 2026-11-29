@@ -1,0 +1,51 @@
+# 02 · Aturan bisnis → implementasi
+
+Kode BR sesuai kertas kerja. Semua **[parameter]** ada di tabel `settings` dan dapat diubah di **Parameter & Aturan** (Super Admin).
+
+## Rumus skoring & kategori
+1. Likert 1–5. Butir *reverse*: nilai' = 6 − nilai.
+2. Skor dimensi = rata-rata butir dimensi → 0–100: `(rata2 − 1) / 4 × 100`.
+3. Kategori: **Baik** ≥ `cutoff_baik` (70); **Perlu Penguatan** ≥ `cutoff_penguatan` (50); selain itu **Perlu Dukungan**.
+4. Indeks wellbeing = rata-rata 4 dimensi.
+5. Red flag: butir dengan `red_flag_threshold` terjawab ≥ ambang (nilai mentah). Daftar & ambang ditetapkan HSC (saat ini contoh: butir S8).
+Implementasi: `server/lib/rules.js › scoreAnswers()`. *Cut-off masih usulan; tetapkan setelah piloting (mis. norma persentil).*
+
+| BR | Implementasi | Lokasi |
+|---|---|---|
+| BR-01 Halaman hasil | Skor per dimensi, teks suportif, tombol "Lihat program untukmu"; hanya pemilik | `routes/employee.js /results/:id`, `pages/assess.js result` |
+| BR-02 Riwayat | Riwayat + perbandingan naik/tetap/turun (selisih ≥ `trend_delta`) | `rules.compareScores` |
+| BR-03 Prinsip rekomendasi | Hanya urutan; menu Jelajahi menampilkan semua program | `rules.recommend`, `pages/employee.js explore` |
+| BR-04 Pemetaan | Tabel `recommendation_map` (dapat diedit) | `catalog.js REC_MAP` |
+| BR-05 Financial per masa kerja | Early ≤ 4 th masa kerja; Pre-retirement bila usia ≥ 56 − 5; selain itu Mid. `CALC`/`EDU-FIN` di-resolve sesuai tahap; kalkulator tahapnya tampil teratas | `rules.careerStage` |
+| BR-06 Prioritas | Maks `max_recommendations`, round-robin mulai dimensi terendah, skip program non-berulang yang sudah diikuti, semua Baik → challenge & event berjalan | `rules.recommend` |
+| BR-07 Kapan Tahap 3 | Soul = Perlu Dukungan → Tingkat 1; red flag → Tingkat 2 | `rules.riskTier` |
+| BR-08 Alur | T1: layar dukungan + "Bolehkah konselor HSC menghubungi Anda?" → ya: HSC (beban terendah) diberi tahu, SLA `hsc_contact_workdays` hari kerja; tidak: tak ada yang diberi tahu, 1 pengingat setelah `tier1_reminder_days`. T2: kontak darurat 24 jam + HSC diberi tahu (SLA `hsc_urgent_hours`) hanya jika `allow_tier2` di consent | `wellbeing.openReferral/respondTier1`, `jobs.tier1Reminders/referralSla` |
+| BR-09 Consent | 5 poin wajib + persetujuan khusus Tingkat 2 (opsional), versi tersimpan, dapat ditarik | `routes/employee.js /consent` |
+| BR-10 Tidak menerima data individu | Atasan/CTR/RHCBP hanya lewat `analytics.js`; notifikasi rujukan hanya ke HSC | diuji di `test/api.test.js` |
+| BR-11 Hak akses data | Tabel `access_grants`: CTR memberi izin RHCBP (berbatas waktu) untuk rincian demografis RO | `routes/admin.js /grants` |
+| BR-12 Partisipasi | Tabel `participations` (challenge, check-in, MCU, Talks, kalkulator, konten, booking, komunitas) | `logPart()` |
+| BR-13 Nudge | ≥ `nudge_days` tanpa ikut program rekomendasi → 1 pengingat program teringan (`effort`); maks `nudge_max_per_month`/bulan | `jobs.nudges`, `notify.canRemind` |
+| BR-14 Umpan balik | 1–2 pertanyaan opsional setelah check-in; rekap anonim untuk topik Talks (REFLECT) | `/events/:id/feedback`, `/admin/feedback` |
+| BR-15 Periode | Periode berlaku dari bulan jendela sampai jendela berikutnya; Mei–Sep = `YYYY-MEI`, Okt–Apr = `YYYY-OKT`; rekomendasi memakai hasil terakhir dengan penanda "hasil periode lalu" | `rules.periodOf` |
+| BR-16 Perubahan rekomendasi | Otomatis dari hasil terbaru; apresiasi dimensi naik; turun ke Perlu Dukungan → Tahap 3 | `home`, `result` |
+| BR-17 Perubahan jawaban | Draf autosave, kedaluwarsa `draft_retention_days`; setelah kirim terkunci (HTTP 409) | `ownDraft()` |
+| BR-18 Isi ulang sukarela | ≥ `voluntary_retake_days` sejak pengisian terakhir; dashboard memakai hasil terakhir per periode | `wellbeing.eligibility`, `analytics.latestPerPeriod` |
+| BR-19 Pulse check | Maks 1×/hari, tidak mengubah kategori; tren mood agregat mingguan (n ≥ 5) | `maybeMood()`, `analytics.moodWeekly` |
+
+## Anonimitas
+- Kelompok n < `anonymity_min_n` (5) disembunyikan; **supresi komplementer**: bila hanya satu saudara tersembunyi, saudara terkecil ikut disembunyikan agar tak bisa dihitung dari total.
+- Mood mingguan disembunyikan bila < 5 pegawai check-in.
+
+## Notifikasi per role (job `server/lib/jobs.js`, tiap 15 menit + manual)
+| Job | Penerima |
+|---|---|
+| Pengingat H-1 kegiatan (didaftarkan atau komunitas yang diikuti) | Pekerja |
+| Ulang tahun "Tetap sehat selalu ya!" | Pekerja |
+| Pengingat periode assessment (sekali per periode) | Pekerja yang sudah consent & belum mengisi |
+| Nudge BR-13, pengingat dukungan T1 | Pekerja (dibatasi 2/bulan) |
+| Rujukan baru & SLA terlewat | Konselor HSC yang ditugaskan |
+| Alert intervensi unit (% Perlu Dukungan ≥ `critical_pct` pada satu aspek, n ≥ 5) | Atasan unit tsb, Admin RO wilayahnya, Super Admin |
+| Booking/kegiatan baru/siaran | Sesuai target |
+
+## Ringkasan parameter
+Lihat UI Parameter & Aturan atau `server/lib/params.js` (nilai default: cut-off 70/50, maks rekomendasi 5, SLA HSC 3 hari kerja / 24 jam, pengingat penolakan 7 hari, nudge 14 hari & 2/bulan, draf 7 hari, retake 30 hari, n minimal 5, ambang kritis 30%, early ≤ 4 th, pensiun 56, pra-pensiun 5 th, pegawai baru 90 hari, sesi idle 30 menit, retensi 5 th).

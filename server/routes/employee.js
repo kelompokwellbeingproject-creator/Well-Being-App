@@ -1,0 +1,493 @@
+'use strict';
+// API untuk seluruh Pekerja BRI (role dasar PEKERJA). Setiap endpoint hanya mengakses data milik pengguna sendiri.
+const express = require('express');
+const db = require('../db');
+const params = require('../lib/params');
+const R = require('../lib/rules');
+const W = require('../lib/wellbeing');
+const { encrypt, decrypt } = require('../lib/security');
+const { audit, ROLE_LABEL } = require('../lib/auth');
+const { notify, bus, attachStream } = require('../lib/notify');
+
+const router = express.Router();
+const now = () => params.now();
+const iso = () => now().toISOString();
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
+const logPart = (userId, programCode, activity, ref = null) => {
+  const p = programCode ? db.get('SELECT id FROM programs WHERE code=?', programCode) : null;
+  db.run('INSERT INTO participations(user_id,program_id,activity,ref,created_at) VALUES(?,?,?,?,?)', userId, p?.id ?? null, activity, ref, iso());
+};
+
+// ---------------- Profil & status ----------------
+router.get('/me', (req, res) => {
+  const u = req.user;
+  const n = now();
+  const months = W.months();
+  const consent = W.consentOf(u.id);
+  const latest = W.latestResult(u.id);
+  const isNewHire = (n - new Date(u.join_date)) / 864e5 <= params.num('new_hire_days');
+  const mood = db.get('SELECT mood FROM moods WHERE user_id=? AND date=?', u.id, ymd(n));
+  const bd = u.birth_date ? u.birth_date.slice(5) === ymd(n).slice(5) : false;
+  res.json({
+    user: { ...u, roleLabels: u.roles.map((r) => ROLE_LABEL[r]) },
+    stage: W.careerStageOf(u), stageLabel: R.STAGE_LABEL[W.careerStageOf(u)],
+    consent: consent ? { version: consent.version, given_at: consent.given_at, withdrawn_at: consent.withdrawn_at, allow_tier2: !!consent.allow_tier2 } : null,
+    needsConsent: !consent || !!consent.withdrawn_at,
+    needsOnboarding: isNewHire && !u.onboarded_at, isNewHire,
+    hasResult: !!latest, moodToday: mood?.mood || null, birthdayToday: bd,
+    period: { current: R.periodOf(n, months), label: R.periodLabel(R.periodOf(n, months)), windowOpen: R.isWindowOpen(n, months), next: R.nextWindow(n, months) },
+    eligibility: W.eligibility(u),
+    unread: db.get('SELECT count(*) c FROM notifications WHERE user_id=? AND read_at IS NULL', u.id).c,
+    today: n.toISOString(), isProvider: !!u.provider_type,
+  });
+});
+
+router.post('/onboarding/complete', (req, res) => {
+  db.run('UPDATE users SET onboarded_at=? WHERE id=?', iso(), req.user.id);
+  res.json({ ok: true });
+});
+
+router.put('/profile/prefs', (req, res) => {
+  const allowed = ['textSize', 'contrast', 'leaderboard', 'reduceMotion'];
+  const prefs = { ...req.user.prefs };
+  for (const k of allowed) if (k in (req.body || {})) prefs[k] = req.body[k];
+  db.run('UPDATE users SET prefs=? WHERE id=?', JSON.stringify(prefs), req.user.id);
+  res.json({ prefs });
+});
+
+router.get('/profile', (req, res) => {
+  const u = req.user;
+  const parts = db.all(`SELECT p.activity, p.created_at, p.ref, pr.name program, pr.dimension FROM participations p LEFT JOIN programs pr ON pr.id=p.program_id
+    WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 50`, u.id);
+  const counts = db.all('SELECT activity, count(*) c FROM participations WHERE user_id=? GROUP BY activity', u.id);
+  const communities = db.all('SELECT c.* FROM communities c JOIN community_members m ON m.community_id=c.id WHERE m.user_id=?', u.id);
+  res.json({ participations: parts, counts, communities });
+});
+
+// ---------------- Informed consent (BR-09) & hak subjek data (UU PDP) ----------------
+const CONSENT_VERSION = '1.0';
+router.get('/consent/text', (req, res) => res.json({
+  version: CONSENT_VERSION,
+  sections: [
+    { key: 'purpose', title: 'Tujuan pengumpulan data', text: 'Data assessment, mood check-in, dan partisipasi program digunakan untuk memberikan hasil dan rekomendasi program wellbeing yang sesuai untukmu, serta untuk perencanaan program wellbeing BRI secara agregat (tanpa identitas).' },
+    { key: 'access', title: 'Siapa yang dapat melihat data dan dalam bentuk apa', text: 'Hasil individumu hanya bisa dilihat oleh kamu sendiri. Konselor HSC hanya menerima data individu dengan persetujuanmu. RHCBP, atasan, dan CTR/Human Capital hanya melihat data agregat (minimal 5 orang per kelompok) sehingga individu tidak dapat dikenali. Atasan tidak pernah menerima hasil individu.' },
+    { key: 'followup', title: 'Tindak lanjut hasil risiko tinggi', text: 'Jika hasil aspek Soul berada pada kategori Perlu Dukungan, aplikasi akan menawarkan dukungan dan menanyakan apakah konselor HSC boleh menghubungimu. Jika ada jawaban pada item pemicu (red flag), kamu akan melihat kontak darurat 24 jam dan — hanya jika kamu menyetujui poin khusus di bawah — konselor HSC akan diberi tahu (nama, kontak, dan status risiko, tanpa rincian jawaban) agar dapat menghubungimu dalam 1×24 jam.' },
+    { key: 'performance', title: 'Larangan penggunaan untuk penilaian kinerja', text: 'Data wellbeing TIDAK digunakan untuk penilaian kinerja, promosi, mutasi, atau keputusan kepegawaian apa pun (BR-26).' },
+    { key: 'rights', title: 'Hak kamu sebagai subjek data', text: 'Kamu berhak menarik persetujuan kapan saja, mengunduh salinan datamu, dan meminta penghapusan data melalui menu Profil › Privasi Data, sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi. Data kesehatan termasuk data pribadi yang bersifat spesifik dan dilindungi secara khusus.' },
+  ],
+}));
+
+router.post('/consent', (req, res) => {
+  const b = req.body || {};
+  const required = ['purpose', 'access', 'followup', 'performance', 'rights'];
+  if (!required.every((k) => b.agree?.[k] === true)) return bad(res, 'Mohon centang seluruh pernyataan persetujuan untuk melanjutkan.');
+  db.run('INSERT INTO consents(user_id,version,purposes,allow_tier2,given_at) VALUES(?,?,?,?,?)', req.user.id, CONSENT_VERSION, required.join(','), b.allowTier2 ? 1 : 0, iso());
+  audit(req, 'CONSENT_GIVEN', req.user.id, { version: CONSENT_VERSION, allowTier2: !!b.allowTier2 });
+  res.json({ ok: true });
+});
+
+router.post('/consent/withdraw', (req, res) => {
+  db.run('UPDATE consents SET withdrawn_at=? WHERE user_id=? AND withdrawn_at IS NULL', iso(), req.user.id);
+  audit(req, 'CONSENT_WITHDRAWN', req.user.id);
+  res.json({ ok: true });
+});
+
+router.post('/privacy/delete-request', (req, res) => {
+  if (db.get("SELECT 1 FROM deletion_requests WHERE user_id=? AND status='DIAJUKAN'", req.user.id)) return bad(res, 'Permintaan penghapusan sudah diajukan dan sedang diproses.');
+  db.run('INSERT INTO deletion_requests(user_id,reason,status,requested_at) VALUES(?,?,?,?)', req.user.id, String(req.body?.reason || '').slice(0, 500), 'DIAJUKAN', iso());
+  audit(req, 'DELETION_REQUESTED', req.user.id);
+  res.json({ ok: true });
+});
+
+router.get('/privacy/export', (req, res) => {
+  const u = req.user;
+  const data = {
+    profil: { pn: u.pn, nama: u.name, unit: u.unit_name, jabatan: u.position },
+    persetujuan: db.all('SELECT version, allow_tier2, given_at, withdrawn_at FROM consents WHERE user_id=?', u.id),
+    assessment: W.submitted(u.id).map((a) => ({ instrumen: a.instrument_name, periode: a.period_code, dikirim: a.submitted_at, skor: W.dimsOf(a.id),
+      jawaban: db.all('SELECT i.code, i.text, an.value FROM answers an JOIN items i ON i.id=an.item_id WHERE an.assessment_id=?', a.id) })),
+    mood: db.all('SELECT date, mood, note_enc FROM moods WHERE user_id=? ORDER BY date', u.id).map((m) => ({ date: m.date, mood: m.mood, catatan: decrypt(m.note_enc) })),
+    partisipasi: db.all('SELECT activity, ref, created_at FROM participations WHERE user_id=?', u.id),
+    booking: db.all('SELECT type, start_at, status, topic FROM bookings WHERE user_id=?', u.id),
+  };
+  audit(req, 'DATA_EXPORT_SELF', u.id);
+  res.setHeader('Content-Disposition', `attachment; filename="data-wellbeing-${u.pn}.json"`);
+  res.json(data);
+});
+
+// ---------------- Mood check-in / pulse (BR-19) ----------------
+const MOODS = ['CERAH', 'BERAWAN', 'BERANGIN', 'HUJAN', 'BADAI'];
+router.get('/mood', (req, res) => {
+  const days = Math.min(Number(req.query.days) || 30, 180);
+  const from = ymd(new Date(+now() - days * 864e5));
+  res.json(db.all('SELECT date, mood FROM moods WHERE user_id=? AND date>=? ORDER BY date', req.user.id, from));
+});
+router.post('/mood', (req, res) => {
+  const mood = String(req.body?.mood || '');
+  if (!MOODS.includes(mood)) return bad(res, 'Pilihan mood tidak valid.');
+  const today = ymd(now());
+  db.run(`INSERT INTO moods(user_id,date,mood,note_enc,created_at) VALUES(?,?,?,?,?)
+    ON CONFLICT(user_id,date) DO UPDATE SET mood=excluded.mood, note_enc=excluded.note_enc`, req.user.id, today, mood, encrypt(String(req.body?.note || '').slice(0, 500)), iso());
+  // Tren 3 hari terakhir: bila badai/hujan beruntun, tawarkan dukungan (tidak mengubah kategori dimensi, tidak memberi tahu siapa pun).
+  const last = db.all('SELECT mood FROM moods WHERE user_id=? ORDER BY date DESC LIMIT 3', req.user.id).map((r) => r.mood);
+  const offerSupport = mood === 'BADAI' || (last.length === 3 && last.every((m) => m === 'HUJAN' || m === 'BADAI'));
+  res.json({ ok: true, offerSupport });
+});
+
+// ---------------- Assessment ----------------
+router.get('/assessment/status', (req, res) => {
+  const e = W.eligibility(req.user);
+  W.cleanupDrafts();
+  const drafts = db.all(`SELECT a.id, a.updated_at, i.code, i.name, (SELECT count(*) FROM answers WHERE assessment_id=a.id) answered,
+    (SELECT count(*) FROM items WHERE instrument_id=i.id AND is_active=1) total FROM assessments a JOIN instruments i ON i.id=a.instrument_id WHERE a.user_id=? AND a.status='DRAFT'`, req.user.id);
+  const last = W.submitted(req.user.id)[0];
+  const instruments = db.all('SELECT code, name, kind, version, status, description, (SELECT count(*) FROM items WHERE instrument_id=instruments.id AND is_active=1) items FROM instruments WHERE is_active=1');
+  res.json({ eligibility: e, drafts, lastSubmitted: last ? { id: last.id, at: last.submitted_at, period: last.period_code } : null, instruments, draftDays: params.num('draft_retention_days') });
+});
+
+router.post('/assessment/start', (req, res) => {
+  const e = W.eligibility(req.user);
+  if (!e.allowed) return bad(res, e.message, 403);
+  const code = e.mode === 'ENTRANCE' ? 'WB-MINI' : (req.body?.code || e.instrument);
+  const ins = W.instrumentByCode(code);
+  if (!ins) return bad(res, 'Instrumen tidak ditemukan.', 404);
+  W.cleanupDrafts();
+  let a = db.get("SELECT * FROM assessments WHERE user_id=? AND instrument_id=? AND status='DRAFT'", req.user.id, ins.id);
+  if (!a) {
+    const r = db.run('INSERT INTO assessments(user_id,instrument_id,status,started_at,updated_at) VALUES(?,?,?,?,?)', req.user.id, ins.id, 'DRAFT', iso(), iso());
+    a = db.get('SELECT * FROM assessments WHERE id=?', r.lastInsertRowid);
+  }
+  const answers = Object.fromEntries(db.all('SELECT item_id,value FROM answers WHERE assessment_id=?', a.id).map((r) => [r.item_id, r.value]));
+  res.json({
+    id: a.id, mode: e.mode, updated_at: a.updated_at,
+    instrument: { code: ins.code, name: ins.name, version: ins.version, status: ins.status, description: ins.description },
+    items: ins.items.map((i) => ({ id: i.id, code: i.code, dimension: i.dimension, text: i.text })), // ambang red flag tidak dikirim ke klien
+    answers,
+  });
+});
+
+function ownDraft(req, res) {
+  const a = db.get('SELECT * FROM assessments WHERE id=? AND user_id=?', req.params.id, req.user.id);
+  if (!a) { bad(res, 'Assessment tidak ditemukan.', 404); return null; }
+  if (a.status !== 'DRAFT') { bad(res, 'Assessment sudah dikirim dan terkunci, jawaban tidak dapat diubah (BR-17).', 409); return null; }
+  return a;
+}
+router.put('/assessment/:id/answers', (req, res) => {
+  const a = ownDraft(req, res); if (!a) return;
+  const valid = new Set(db.all('SELECT id FROM items WHERE instrument_id=?', a.instrument_id).map((r) => r.id));
+  db.tx(() => {
+    for (const [k, v] of Object.entries(req.body?.answers || {})) {
+      const id = Number(k), val = Number(v);
+      if (!valid.has(id) || !(val >= 1 && val <= 5)) continue;
+      db.run('INSERT INTO answers VALUES(?,?,?) ON CONFLICT(assessment_id,item_id) DO UPDATE SET value=excluded.value', a.id, id, val);
+    }
+    db.run('UPDATE assessments SET updated_at=? WHERE id=?', iso(), a.id);
+  });
+  res.json({ ok: true, savedAt: iso() });
+});
+router.post('/assessment/:id/submit', (req, res) => {
+  const a = ownDraft(req, res); if (!a) return;
+  try {
+    const r = W.submitAssessment(req.user, a);
+    audit(req, 'ASSESSMENT_SUBMITTED', req.user.id, { assessment: a.id });
+    res.json({ id: r.id, tier: r.tier, referralId: r.referralId });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message, missing: e.missing }); }
+});
+
+// ---------------- Hasil (BR-01, BR-02, BR-16) ----------------
+router.get('/results', (req, res) => {
+  const list = W.submitted(req.user.id).map((a) => ({ id: a.id, instrument: a.instrument_name, period: a.period_code, periodLabel: R.periodLabel(a.period_code), at: a.submitted_at, voluntary: !!a.is_voluntary, overall: a.overall, dims: W.dimsOf(a.id) }));
+  res.json(list);
+});
+router.get('/results/:id', (req, res) => {
+  const list = W.submitted(req.user.id);
+  const idx = req.params.id === 'latest' ? 0 : list.findIndex((a) => a.id === Number(req.params.id));
+  if (idx < 0 || !list[idx]) return bad(res, 'Hasil tidak ditemukan.', 404);
+  const a = list[idx];
+  const dims = W.dimsOf(a.id);
+  const prev = list[idx + 1] ? W.dimsOf(list[idx + 1].id) : null;
+  const cmp = prev ? R.compareScores(prev, dims, params.num('trend_delta')) : null;
+  const referral = db.get('SELECT id, tier, status FROM referrals WHERE assessment_id=? AND user_id=?', a.id, req.user.id);
+  res.json({ id: a.id, instrument: a.instrument_name, period: a.period_code, periodLabel: R.periodLabel(a.period_code), at: a.submitted_at, overall: a.overall,
+    dims, compare: cmp, prevPeriodLabel: list[idx + 1] ? R.periodLabel(list[idx + 1].period_code) : null, isLatest: idx === 0, referral,
+    cutoffs: W.cutoffs() });
+});
+
+// ---------------- Tindak lanjut risiko tinggi (BR-07, BR-08) ----------------
+router.get('/support/:id', (req, res) => {
+  const r = db.get('SELECT id, tier, status, consent_contact, due_at, created_at FROM referrals WHERE id=? AND user_id=?', req.params.id, req.user.id);
+  if (!r) return bad(res, 'Data tidak ditemukan.', 404);
+  const rhcbp = db.all("SELECT u.id, u.name, u.phone, u.email, ro.name ro_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='ADMIN_RO' LEFT JOIN units ro ON ro.id=u.ro_id WHERE u.ro_id=? OR ? IN ('KP', '')", req.user.ro_id || '', req.user.ro_id || '');
+  res.json({ ...r, emergency: params.str('emergency_contact'), rhcbp: rhcbp.slice(0, 3), slaDays: params.num('hsc_contact_workdays'), slaHours: params.num('hsc_urgent_hours') });
+});
+router.post('/support/:id/respond', (req, res) => {
+  const r = db.get('SELECT * FROM referrals WHERE id=? AND user_id=?', req.params.id, req.user.id);
+  if (!r) return bad(res, 'Data tidak ditemukan.', 404);
+  if (r.tier !== 1 || !['MENUNGGU_PERSETUJUAN', 'DITOLAK'].includes(r.status)) return bad(res, 'Status tidak dapat diubah.', 409);
+  W.respondTier1(req.user, r, !!req.body?.agree);
+  audit(req, req.body?.agree ? 'REFERRAL_CONSENT_YES' : 'REFERRAL_CONSENT_NO', req.user.id, { referral: r.id });
+  res.json({ ok: true });
+});
+
+// ---------------- Beranda & rekomendasi (BR-03 s.d. BR-06) ----------------
+router.get('/home', (req, res) => {
+  const u = req.user;
+  const latest = W.latestResult(u.id);
+  const recs = W.recommendationsFor(u, latest);
+  const n = now();
+  const events = db.all(`SELECT e.*, (SELECT status FROM event_regs WHERE event_id=e.id AND user_id=?) my_status FROM events e
+    WHERE e.start_at >= ? AND (e.ro_id IS NULL OR e.ro_id=?) AND (e.community_id IS NULL OR e.community_id IN (SELECT community_id FROM community_members WHERE user_id=?))
+    ORDER BY e.start_at LIMIT 5`, u.id, n.toISOString(), u.ro_id || '', u.id);
+  const order = latest ? Object.entries(latest.dims).sort((a, b) => a[1].score - b[1].score).map(([d]) => d) : R.DIMENSIONS;
+  const stage = W.careerStageOf(u);
+  const contents = db.all('SELECT id,title,type,dimension,summary,duration_min,series,career_stage FROM contents WHERE career_stage IS NULL OR career_stage=? ORDER BY published_at DESC', stage)
+    .sort((a, b) => order.indexOf(a.dimension) - order.indexOf(b.dimension)).slice(0, 6);
+  let appreciation = [];
+  const list = W.submitted(u.id);
+  if (list[1]) {
+    const cmp = R.compareScores(W.dimsOf(list[1].id), latest.dims, params.num('trend_delta'));
+    appreciation = Object.entries(cmp).filter(([, v]) => v.trend === 'naik').map(([d]) => d);
+  }
+  const challenges = db.all(`SELECT DISTINCT pr.code, pr.name, pr.dimension FROM participations p JOIN programs pr ON pr.id=p.program_id WHERE p.user_id=? AND p.activity='JOIN_CHALLENGE'`, u.id);
+  res.json({ latest: latest ? { id: latest.id, period: latest.period_code, periodLabel: R.periodLabel(latest.period_code), dims: latest.dims, overall: latest.overall } : null,
+    recommendations: recs, events, contents, appreciation, challenges, eligibility: W.eligibility(u) });
+});
+
+router.get('/programs', (req, res) => {
+  const part = W.participatedSet(req.user.id);
+  const rows = W.programsFor(req.user).filter((p) => !req.query.dim || p.dimension === req.query.dim);
+  const stage = W.careerStageOf(req.user);
+  rows.sort((a, b) => (a.kind === 'KALKULATOR' && b.kind === 'KALKULATOR' ? (b.career_stage === stage) - (a.career_stage === stage) : 0));
+  res.json(rows.map((p) => ({ ...p, joined: part.has(p.id) })));
+});
+router.get('/programs/:code', (req, res) => {
+  const p = db.get('SELECT * FROM programs WHERE code=? AND is_active=1', req.params.code);
+  if (!p) return bad(res, 'Program tidak ditemukan.', 404);
+  const events = db.all(`SELECT e.*, (SELECT status FROM event_regs WHERE event_id=e.id AND user_id=?) my_status, (SELECT count(*) FROM event_regs WHERE event_id=e.id AND status!='BATAL') registered
+    FROM events e WHERE program_id=? AND start_at>=? AND (ro_id IS NULL OR ro_id=?) ORDER BY start_at LIMIT 10`, req.user.id, p.id, iso(), req.user.ro_id || '');
+  const contents = db.all('SELECT id,title,type,dimension,summary,duration_min FROM contents WHERE program_code=? OR (dimension=? AND program_code IS NULL) ORDER BY published_at DESC LIMIT 4', p.code, p.dimension);
+  const joined = !!db.get('SELECT 1 FROM participations WHERE user_id=? AND program_id=?', req.user.id, p.id);
+  res.json({ ...p, events, contents, joined });
+});
+router.post('/programs/:code/join', (req, res) => {
+  const p = db.get('SELECT * FROM programs WHERE code=? AND is_active=1', req.params.code);
+  if (!p) return bad(res, 'Program tidak ditemukan.', 404);
+  const act = p.kind === 'CHALLENGE' ? 'JOIN_CHALLENGE' : p.kind === 'PENGINGAT' ? 'MCU_REMINDER_ON' : 'JOIN_PROGRAM';
+  if (!db.get('SELECT 1 FROM participations WHERE user_id=? AND program_id=? AND activity=?', req.user.id, p.id, act)) logPart(req.user.id, p.code, act, p.code);
+  res.json({ ok: true });
+});
+
+// ---------------- Challenge & gamifikasi ----------------
+router.get('/challenges/:code', (req, res) => {
+  const p = db.get("SELECT * FROM programs WHERE code=? AND kind='CHALLENGE'", req.params.code);
+  if (!p) return bad(res, 'Challenge tidak ditemukan.', 404);
+  const since = ymd(new Date(+now() - 30 * 864e5));
+  const joined = !!db.get("SELECT 1 FROM participations WHERE user_id=? AND program_id=? AND activity='JOIN_CHALLENGE'", req.user.id, p.id);
+  const mine = db.all('SELECT * FROM challenge_logs WHERE user_id=? AND program_id=? ORDER BY date DESC LIMIT 30', req.user.id, p.id);
+  const tot = db.get('SELECT coalesce(sum(minutes),0) minutes, coalesce(sum(km),0) km, coalesce(sum(kcal),0) kcal, count(*) days FROM challenge_logs WHERE user_id=? AND program_id=? AND date>=?', req.user.id, p.id, since);
+  // Poin: 60% kalori + 40% waktu (diadaptasi dari praktik gamifikasi korporasi)
+  const board = db.all(`SELECT u.id, u.name, un.name unit, sum(l.minutes) minutes, sum(l.kcal) kcal, sum(l.km) km, round(sum(l.kcal)*0.06 + sum(l.minutes)*0.4) points, u.prefs
+    FROM challenge_logs l JOIN users u ON u.id=l.user_id LEFT JOIN units un ON un.id=u.unit_id WHERE l.program_id=? AND l.date>=? GROUP BY u.id ORDER BY points DESC LIMIT 10`, p.id, since)
+    .map((r, i) => { const hide = JSON.parse(r.prefs || '{}').leaderboard === false; return { rank: i + 1, me: r.id === req.user.id, name: hide ? 'Insan BRILiaN' : r.name.split(' ')[0] + ' ' + (r.name.split(' ')[1]?.[0] || '') + '.', unit: hide ? '' : r.unit, minutes: r.minutes, kcal: r.kcal, km: Math.round(r.km * 10) / 10, points: r.points }; });
+  const totalAll = db.get('SELECT count(DISTINCT user_id) people, coalesce(sum(minutes),0) minutes, coalesce(sum(kcal),0) kcal, coalesce(sum(km),0) km FROM challenge_logs WHERE program_id=? AND date>=?', p.id, since);
+  res.json({ program: p, joined, mine, total: { ...tot, points: Math.round(tot.kcal * 0.06 + tot.minutes * 0.4) }, board, community: totalAll });
+});
+router.post('/challenges/:code/log', (req, res) => {
+  const p = db.get("SELECT * FROM programs WHERE code=? AND kind='CHALLENGE'", req.params.code);
+  if (!p) return bad(res, 'Challenge tidak ditemukan.', 404);
+  const b = req.body || {};
+  const minutes = Math.round(Number(b.minutes) || 0), km = Math.max(0, Number(b.km) || 0), kcal = Math.round(Number(b.kcal) || minutes * 6);
+  if (minutes <= 0 || minutes > 600) return bad(res, 'Durasi aktivitas harus 1-600 menit.');
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : ymd(now());
+  if (date > ymd(now())) return bad(res, 'Tanggal tidak boleh di masa depan.');
+  if (!db.get("SELECT 1 FROM participations WHERE user_id=? AND program_id=? AND activity='JOIN_CHALLENGE'", req.user.id, p.id)) logPart(req.user.id, p.code, 'JOIN_CHALLENGE', p.code);
+  db.run('INSERT INTO challenge_logs(user_id,program_id,date,minutes,km,kcal,activity,created_at) VALUES(?,?,?,?,?,?,?,?)', req.user.id, p.id, date, minutes, km, kcal, String(b.activity || 'Aktivitas').slice(0, 40), iso());
+  res.json({ ok: true });
+});
+
+// ---------------- Kalender & kegiatan ----------------
+router.get('/events', (req, res) => {
+  const u = req.user;
+  const from = req.query.from || ymd(new Date(now().getFullYear(), now().getMonth(), 1));
+  const to = req.query.to || ymd(new Date(now().getFullYear(), now().getMonth() + 1, 1));
+  let rows = db.all(`SELECT e.*, pr.code program_code, pr.name program_name, c.name community_name, c.emoji, ro.name ro_name,
+    (SELECT status FROM event_regs WHERE event_id=e.id AND user_id=?) my_status,
+    (SELECT feedback_rating FROM event_regs WHERE event_id=e.id AND user_id=?) my_rating,
+    (SELECT count(*) FROM event_regs WHERE event_id=e.id AND status!='BATAL') registered,
+    (SELECT 1 FROM community_members WHERE community_id=e.community_id AND user_id=?) my_comm
+    FROM events e LEFT JOIN programs pr ON pr.id=e.program_id LEFT JOIN communities c ON c.id=e.community_id LEFT JOIN units ro ON ro.id=e.ro_id
+    WHERE e.start_at >= ? AND e.start_at < ? AND (e.ro_id IS NULL OR e.ro_id=?) ORDER BY e.start_at`, u.id, u.id, u.id, new Date(from + 'T00:00:00').toISOString(), new Date(to + 'T00:00:00').toISOString(), u.ro_id || '');
+  if (req.query.program) rows = rows.filter((e) => e.program_code === req.query.program);
+  if (req.query.mine === '1') rows = rows.filter((e) => e.my_status || e.my_comm);
+  res.json(rows);
+});
+function eventFor(req, res) {
+  const e = db.get('SELECT e.*, pr.code program_code FROM events e LEFT JOIN programs pr ON pr.id=e.program_id WHERE e.id=?', req.params.id);
+  if (!e || (e.ro_id && e.ro_id !== req.user.ro_id)) { bad(res, 'Kegiatan tidak ditemukan.', 404); return null; }
+  return e;
+}
+router.post('/events/:id/register', (req, res) => {
+  const e = eventFor(req, res); if (!e) return;
+  if (new Date(e.start_at) < now()) return bad(res, 'Kegiatan sudah berlangsung.');
+  const count = db.get("SELECT count(*) c FROM event_regs WHERE event_id=? AND status!='BATAL'", e.id).c;
+  if (e.quota && count >= e.quota) return bad(res, 'Maaf, kuota kegiatan sudah penuh.');
+  db.run(`INSERT INTO event_regs(event_id,user_id,status,registered_at) VALUES(?,?,?,?) ON CONFLICT(event_id,user_id) DO UPDATE SET status='TERDAFTAR'`, e.id, req.user.id, 'TERDAFTAR', iso());
+  if (e.program_code === 'MCU') logPart(req.user.id, 'MCU', 'MCU_REGISTER', `event:${e.id}`);
+  else logPart(req.user.id, e.program_code, 'REGISTER_EVENT', `event:${e.id}`);
+  res.json({ ok: true });
+});
+router.post('/events/:id/cancel', (req, res) => {
+  const e = eventFor(req, res); if (!e) return;
+  db.run("UPDATE event_regs SET status='BATAL' WHERE event_id=? AND user_id=?", e.id, req.user.id);
+  res.json({ ok: true });
+});
+router.post('/events/:id/checkin', (req, res) => {
+  const e = eventFor(req, res); if (!e) return;
+  const n = now(); const start = new Date(e.start_at), end = new Date(e.end_at || +start + 2 * 36e5);
+  if (n < new Date(+start - 60 * 60e3) || n > new Date(+end + 24 * 36e5)) return bad(res, 'Check-in hanya dapat dilakukan saat kegiatan berlangsung.');
+  db.run(`INSERT INTO event_regs(event_id,user_id,status,registered_at,checkin_at) VALUES(?,?,?,?,?) ON CONFLICT(event_id,user_id) DO UPDATE SET status='HADIR', checkin_at=excluded.checkin_at`, e.id, req.user.id, 'HADIR', iso(), iso());
+  logPart(req.user.id, e.program_code, 'CHECKIN', `event:${e.id}`);
+  res.json({ ok: true });
+});
+router.post('/events/:id/feedback', (req, res) => { // BR-14 (opsional)
+  const e = eventFor(req, res); if (!e) return;
+  const reg = db.get('SELECT * FROM event_regs WHERE event_id=? AND user_id=?', e.id, req.user.id);
+  if (!reg || reg.status !== 'HADIR') return bad(res, 'Umpan balik dapat diberikan setelah check-in kegiatan.');
+  const rating = Math.min(5, Math.max(1, Number(req.body?.rating) || 0));
+  db.run('UPDATE event_regs SET feedback_rating=?, feedback_text=? WHERE event_id=? AND user_id=?', rating || null, String(req.body?.text || '').slice(0, 500) || null, e.id, req.user.id);
+  res.json({ ok: true });
+});
+
+// ---------------- Booking konseling / konsultasi ----------------
+const BOOK_TYPES = { HSC: { provider: 'HSC', label: 'Konseling HSC — Teman Cerita', program: 'HSC' }, CFP: { provider: 'CFP', label: 'Konsultasi Certified Financial Planner', program: 'CFP' },
+  KESEHATAN: { provider: 'DOKTER', label: 'Konsultasi Kesehatan BRIMEDIKA', program: 'KONS-KES' }, RHCBP: { provider: 'RHCBP', label: 'Ngobrol dengan RHCBP', program: 'RHCBP' } };
+router.get('/booking/:type', (req, res) => {
+  const t = BOOK_TYPES[req.params.type]; if (!t) return bad(res, 'Jenis layanan tidak dikenal.', 404);
+  const providers = t.provider === 'RHCBP'
+    ? db.all("SELECT u.id, u.name, u.position, ro.name ro_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='ADMIN_RO' LEFT JOIN units ro ON ro.id=u.ro_id ORDER BY (u.ro_id=?) DESC, u.name", req.user.ro_id || '')
+    : db.all("SELECT u.id, u.name, u.position FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='PIHAK_KETIGA' WHERE u.provider_type=? AND u.is_active=1", t.provider);
+  const ids = providers.map((p) => p.id);
+  const slots = ids.length ? db.all(`SELECT * FROM provider_slots WHERE is_booked=0 AND start_at>? AND provider_id IN (${ids.map(() => '?').join(',')}) ORDER BY start_at LIMIT 300`, iso(), ...ids) : [];
+  res.json({ type: req.params.type, label: t.label, providers: providers.map((p) => ({ ...p, slots: slots.filter((s) => s.provider_id === p.id) })).filter((p) => p.slots.length || t.provider !== 'RHCBP' || p.ro_name) });
+});
+router.post('/bookings', (req, res) => {
+  const t = BOOK_TYPES[req.body?.type]; if (!t) return bad(res, 'Jenis layanan tidak dikenal.');
+  const slot = db.get('SELECT * FROM provider_slots WHERE id=?', req.body.slotId);
+  if (!slot || slot.is_booked || new Date(slot.start_at) < now()) return bad(res, 'Jadwal sudah tidak tersedia. Silakan pilih jadwal lain.', 409);
+  const r = db.tx(() => {
+    db.run('UPDATE provider_slots SET is_booked=1 WHERE id=?', slot.id);
+    return db.run('INSERT INTO bookings(user_id,type,provider_id,slot_id,start_at,mode,status,topic,notes_enc,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)', req.user.id, req.body.type, slot.provider_id, slot.id, slot.start_at, slot.mode, 'DIJADWALKAN', String(req.body.topic || '').slice(0, 120), encrypt(String(req.body.notes || '').slice(0, 1000)), iso());
+  });
+  logPart(req.user.id, t.program, 'BOOKING', `booking:${r.lastInsertRowid}`);
+  const when = new Date(slot.start_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  notify(slot.provider_id, { type: 'BOOKING', title: `Booking baru: ${t.label}`, body: `${when} · ${slot.mode}`, link: '#/provider', key: `bk:${r.lastInsertRowid}` });
+  notify(req.user.id, { type: 'BOOKING', title: 'Booking berhasil ✅', body: `${t.label} · ${when}`, link: '#/my-bookings', key: `bku:${r.lastInsertRowid}` });
+  res.json({ ok: true, id: Number(r.lastInsertRowid) });
+});
+router.get('/my/bookings', (req, res) => {
+  res.json(db.all(`SELECT b.id, b.type, b.start_at, b.mode, b.status, b.topic, u.name provider FROM bookings b LEFT JOIN users u ON u.id=b.provider_id WHERE b.user_id=? ORDER BY b.start_at DESC`, req.user.id)
+    .map((b) => ({ ...b, label: BOOK_TYPES[b.type]?.label })));
+});
+router.post('/bookings/:id/cancel', (req, res) => {
+  const b = db.get('SELECT * FROM bookings WHERE id=? AND user_id=?', req.params.id, req.user.id);
+  if (!b || b.status !== 'DIJADWALKAN') return bad(res, 'Booking tidak dapat dibatalkan.');
+  db.tx(() => { db.run("UPDATE bookings SET status='DIBATALKAN' WHERE id=?", b.id); if (b.slot_id) db.run('UPDATE provider_slots SET is_booked=0 WHERE id=?', b.slot_id); });
+  notify(b.provider_id, { type: 'BOOKING', title: 'Booking dibatalkan pegawai', body: new Date(b.start_at).toLocaleString('id-ID'), link: '#/provider', key: `bkc:${b.id}` });
+  res.json({ ok: true });
+});
+
+// ---------------- Konten edukasi ----------------
+router.get('/contents', (req, res) => {
+  const q = req.query;
+  let rows = db.all(`SELECT c.id,c.title,c.type,c.dimension,c.summary,c.duration_min,c.career_stage,c.series,c.published_at,
+    (SELECT 1 FROM content_views v WHERE v.content_id=c.id AND v.user_id=?) viewed FROM contents c ORDER BY published_at DESC`, req.user.id);
+  if (q.dim) rows = rows.filter((r) => r.dimension === q.dim);
+  if (q.series) rows = rows.filter((r) => r.series === q.series);
+  if (q.stage) rows = rows.filter((r) => r.career_stage === q.stage);
+  if (q.type) rows = rows.filter((r) => r.type === q.type);
+  if (q.q) rows = rows.filter((r) => (r.title + r.summary).toLowerCase().includes(String(q.q).toLowerCase()));
+  res.json(rows);
+});
+router.get('/contents/:id', (req, res) => {
+  const c = db.get('SELECT * FROM contents WHERE id=?', req.params.id);
+  if (!c) return bad(res, 'Konten tidak ditemukan.', 404);
+  const first = db.run('INSERT OR IGNORE INTO content_views VALUES(?,?,?)', c.id, req.user.id, iso()).changes;
+  if (first) logPart(req.user.id, c.program_code, c.series ? 'WATCH_TALKS' : 'READ_CONTENT', `content:${c.id}`);
+  res.json(c);
+});
+
+// ---------------- Kalkulator finansial (BR-05) ----------------
+router.post('/finance/log', (req, res) => {
+  const code = `CALC-${String(req.body?.calc || '').toUpperCase()}`;
+  if (!db.get('SELECT 1 FROM programs WHERE code=?', code)) return bad(res, 'Kalkulator tidak dikenal.');
+  logPart(req.user.id, code, 'USE_CALCULATOR', code);
+  res.json({ ok: true });
+});
+
+// ---------------- Komunitas & saluran chat ----------------
+router.get('/communities', (req, res) => {
+  res.json(db.all(`SELECT c.*, (SELECT count(*) FROM community_members m WHERE m.community_id=c.id) members,
+    (SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) joined,
+    (SELECT body FROM messages WHERE community_id=c.id ORDER BY id DESC LIMIT 1) last_message FROM communities c ORDER BY c.dimension, c.name`, req.user.id));
+});
+function joinCommunity(user, c) {
+  const r = db.run('INSERT OR IGNORE INTO community_members VALUES(?,?,?)', c.id, user.id, iso());
+  if (r.changes) logPart(user.id, c.dimension === 'PHYSIC' ? 'BSC' : 'COMM', 'JOIN_COMMUNITY', c.code);
+  return r.changes;
+}
+router.post('/communities/interests', (req, res) => { // pilih minat -> otomatis tergabung ke saluran chat
+  const codes = Array.isArray(req.body?.codes) ? req.body.codes : [];
+  let joined = 0;
+  for (const code of codes) { const c = db.get('SELECT * FROM communities WHERE code=?', code); if (c) joined += joinCommunity(req.user, c); }
+  res.json({ ok: true, joined });
+});
+router.post('/communities/:id/join', (req, res) => {
+  const c = db.get('SELECT * FROM communities WHERE id=?', req.params.id); if (!c) return bad(res, 'Komunitas tidak ditemukan.', 404);
+  joinCommunity(req.user, c); res.json({ ok: true });
+});
+router.post('/communities/:id/leave', (req, res) => {
+  db.run('DELETE FROM community_members WHERE community_id=? AND user_id=?', req.params.id, req.user.id); res.json({ ok: true });
+});
+function member(req, res) {
+  const c = db.get('SELECT * FROM communities WHERE id=?', req.params.id);
+  if (!c) { bad(res, 'Komunitas tidak ditemukan.', 404); return null; }
+  if (!db.get('SELECT 1 FROM community_members WHERE community_id=? AND user_id=?', c.id, req.user.id)) { bad(res, 'Gabung komunitas untuk membuka saluran chat.', 403); return null; }
+  return c;
+}
+router.get('/communities/:id/messages', (req, res) => {
+  const c = member(req, res); if (!c) return;
+  const after = Number(req.query.after) || 0;
+  const msgs = db.all(`SELECT m.id, m.body, m.created_at, m.user_id, u.name, un.name unit FROM messages m JOIN users u ON u.id=m.user_id LEFT JOIN units un ON un.id=u.unit_id
+    WHERE m.community_id=? AND m.id>? ORDER BY m.id DESC LIMIT 100`, c.id, after).reverse();
+  const events = db.all('SELECT id,title,start_at,location FROM events WHERE community_id=? AND start_at>=? ORDER BY start_at LIMIT 3', c.id, iso());
+  res.json({ community: c, messages: msgs.map((m) => ({ ...m, mine: m.user_id === req.user.id })), events });
+});
+router.post('/communities/:id/messages', (req, res) => {
+  const c = member(req, res); if (!c) return;
+  const body = String(req.body?.body || '').trim().slice(0, 1000);
+  if (!body) return bad(res, 'Pesan tidak boleh kosong.');
+  const r = db.run('INSERT INTO messages(community_id,user_id,body,created_at) VALUES(?,?,?,?)', c.id, req.user.id, body, iso());
+  const msg = { id: Number(r.lastInsertRowid), community_id: c.id, body, created_at: iso(), user_id: req.user.id, name: req.user.name, unit: req.user.unit_name };
+  bus.emit('chat', { userIds: db.all('SELECT user_id FROM community_members WHERE community_id=?', c.id).map((x) => x.user_id), msg });
+  res.json(msg);
+});
+
+// ---------------- Timeline ----------------
+router.get('/timeline', (req, res) => {
+  res.json(db.all(`SELECT p.*, c.name community, c.emoji, (SELECT count(*) FROM post_likes WHERE post_id=p.id) likes,
+    (SELECT 1 FROM post_likes WHERE post_id=p.id AND user_id=?) liked FROM posts p LEFT JOIN communities c ON c.id=p.community_id ORDER BY p.created_at DESC LIMIT 50`, req.user.id));
+});
+router.post('/posts/:id/like', (req, res) => {
+  const r = db.run('INSERT OR IGNORE INTO post_likes VALUES(?,?)', req.params.id, req.user.id);
+  if (!r.changes) db.run('DELETE FROM post_likes WHERE post_id=? AND user_id=?', req.params.id, req.user.id);
+  res.json({ liked: !!r.changes });
+});
+
+// ---------------- Notifikasi ----------------
+router.get('/notifications', (req, res) => res.json(db.all('SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC, id DESC LIMIT 100', req.user.id)));
+router.post('/notifications/read-all', (req, res) => { db.run('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL', iso(), req.user.id); res.json({ ok: true }); });
+router.post('/notifications/:id/read', (req, res) => { db.run('UPDATE notifications SET read_at=? WHERE id=? AND user_id=?', iso(), req.params.id, req.user.id); res.json({ ok: true }); });
+router.get('/stream', (req, res) => attachStream(req, res));
+
+module.exports = router;

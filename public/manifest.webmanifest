@@ -1,0 +1,10 @@
+{
+  "name": "BRI Wellbeing Hub",
+  "short_name": "Wellbeing",
+  "start_url": "/#/home",
+  "display": "standalone",
+  "background_color": "#F3F7FD",
+  "theme_color": "#0857C3",
+  "lang": "id",
+  "icons": [{ "src": "/assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

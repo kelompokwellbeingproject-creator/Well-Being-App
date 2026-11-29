@@ -1,0 +1,65 @@
+# 04 · Daftar endpoint API
+
+Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permintaan POST/PUT/DELETE wajib header `X-Requested-With: wellbeing-hub` (proteksi CSRF).
+
+## Autentikasi
+| Metode | Path | Keterangan |
+|---|---|---|
+| POST | /auth/login | `{pn, password}`; kunci 15 menit setelah 5 gagal |
+| POST | /auth/logout | |
+| GET | /auth/demo-accounts | Hanya prototipe (`WB_HIDE_DEMO=1` untuk mematikan) |
+
+## Pekerja (role PEKERJA)
+| Metode | Path | Keterangan |
+|---|---|---|
+| GET | /me | Profil, tahap karier, status consent/onboarding, periode, kelayakan assessment, jumlah notifikasi |
+| POST | /onboarding/complete | Selesai welcoming |
+| GET/PUT | /profile, /profile/prefs | Partisipasi; preferensi aksesibilitas |
+| GET/POST | /consent/text, /consent, /consent/withdraw | BR-09 |
+| POST/GET | /privacy/delete-request, /privacy/export | Hak subjek data |
+| GET/POST | /mood | Check-in harian |
+| GET | /assessment/status | Kelayakan, draf, instrumen |
+| POST | /assessment/start | Buat/lanjut draf (`{code}`) |
+| PUT | /assessment/:id/answers | Autosave |
+| POST | /assessment/:id/submit | Skor + Tahap 3 → `{id, tier, referralId}` |
+| GET | /results, /results/:id\|latest | Riwayat & detail |
+| GET/POST | /support/:id, /support/:id/respond | Layar dukungan & jawaban "boleh dihubungi" |
+| GET | /home | Ringkasan beranda + rekomendasi |
+| GET/POST | /programs, /programs/:code, /programs/:code/join | Katalog |
+| GET/POST | /challenges/:code, /challenges/:code/log | Challenge & leaderboard |
+| GET/POST | /events, /events/:id/register\|cancel\|checkin\|feedback | Kalender |
+| GET/POST | /booking/:type, /bookings, /my/bookings, /bookings/:id/cancel | Booking |
+| GET | /contents, /contents/:id | Konten |
+| POST | /finance/log | Catat penggunaan kalkulator |
+| GET/POST | /communities, /communities/interests, /communities/:id/join\|leave, /communities/:id/messages | Komunitas & chat |
+| GET/POST | /timeline, /posts/:id/like | Timeline |
+| GET/POST | /notifications, /notifications/read-all, /notifications/:id/read | |
+| GET | /stream | Server-Sent Events (notifikasi & chat real-time) |
+
+## Dashboard agregat
+| GET | /analytics/overview?view=unit\|ro\|ctr&period=&groupBy=&unit= | Cakupan ditegakkan di server |
+|---|---|---|
+| GET | /analytics/export.csv | Ekspor agregat (tersupresi) |
+
+## Pihak ketiga / RHCBP
+| GET | /provider/overview | Rujukan (HSC) + booking + slot |
+|---|---|---|
+| PUT | /provider/referrals/:id, /provider/bookings/:id | Ubah status |
+| POST/DELETE | /provider/slots, /provider/slots/:id | Ketersediaan |
+
+## Admin RO & Super Admin
+| Path | Role |
+|---|---|
+| GET /admin/units | RO, CTR |
+| GET/POST/PUT/DELETE /admin/events | RO (wilayahnya), CTR |
+| GET /admin/feedback | RO, CTR |
+| GET/POST/PUT /admin/programs | RO (program wilayah), CTR |
+| POST /admin/broadcast | RO, CTR |
+| GET/POST/DELETE /admin/contents | CTR |
+| GET/PUT /admin/instruments, PUT /admin/items/:id, POST /admin/instruments/:id/items | CTR |
+| GET/PUT /admin/params, /admin/mapping | CTR |
+| GET/PUT /admin/users | CTR |
+| GET/POST/DELETE /admin/grants | CTR |
+| GET /admin/audit, /admin/deletion-requests; POST /admin/deletion-requests/:id/process | CTR |
+| GET /admin/jobs; POST /admin/jobs/run | CTR |
+| GET /admin/research/summary, /admin/research/export.csv | CTR |

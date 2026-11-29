@@ -1,0 +1,193 @@
+// Shell aplikasi: autentikasi, navigasi per role, router, mood check-in harian, notifikasi real-time.
+import { api, html, state, $, on, toast, has, initials, ymd } from './core.js';
+import { icon } from './art.js';
+import { moodModal } from './pages/mood.js';
+
+const P = (file, fn) => () => import(`./pages/${file}.js`).then((m) => m[fn]);
+const ROUTES = [
+  { path: '/login', page: P('auth', 'login'), bare: true, public: true },
+  { path: '/welcome', page: P('auth', 'welcome'), bare: true, title: 'Selamat Datang' },
+  { path: '/consent', page: P('auth', 'consent'), title: 'Persetujuan Penggunaan Data' },
+  { path: '/assessment', page: P('assess', 'assessment'), title: 'Wellbeing Assessment' },
+  { path: '/result/:id', page: P('assess', 'result'), title: 'Hasil Wellbeing-mu', back: '#/history' },
+  { path: '/history', page: P('assess', 'history'), title: 'Hasil & Riwayat' },
+  { path: '/support/:id', page: P('assess', 'support'), title: 'Kami di Sini untukmu' },
+  { path: '/home', page: P('employee', 'home'), title: 'Beranda' },
+  { path: '/explore', page: P('employee', 'explore'), title: 'Jelajahi Program' },
+  { path: '/pillar/:dim', page: P('employee', 'pillar'), title: 'Wellbeing Corner', back: '#/explore' },
+  { path: '/program/:code', page: P('employee', 'program'), title: 'Program', back: '#/explore' },
+  { path: '/challenge/:code', page: P('employee', 'challenge'), title: 'Challenge', back: '#/explore' },
+  { path: '/booking/:type', page: P('employee', 'booking'), title: 'Booking Layanan', back: '#/explore' },
+  { path: '/my-bookings', page: P('employee', 'myBookings'), title: 'Booking & Kegiatan Saya' },
+  { path: '/content', page: P('employee', 'contents'), title: 'Konten Edukasi' },
+  { path: '/content/:id', page: P('employee', 'contentDetail'), title: 'Konten Edukasi', back: '#/content' },
+  { path: '/finance', page: P('finance', 'financeHome'), title: 'Happy Financial — Kalkulator' },
+  { path: '/finance/:calc', page: P('finance', 'calculator'), title: 'Kalkulator Finansial', back: '#/finance' },
+  { path: '/community', page: P('employee', 'communities'), title: 'Komunitas' },
+  { path: '/community/:id', page: P('employee', 'communityChat'), title: 'Saluran Komunitas', back: '#/community' },
+  { path: '/calendar', page: P('employee', 'calendar'), title: 'Wellbeing Calendar' },
+  { path: '/timeline', page: P('employee', 'timeline'), title: 'Timeline Wellbeing' },
+  { path: '/notifications', page: P('employee', 'notifications'), title: 'Notifikasi' },
+  { path: '/profile', page: P('employee', 'profile'), title: 'Profil Saya' },
+  { path: '/unit', page: P('dash', 'unitDash'), title: 'Wellbeing Unit', roles: ['ATASAN'] },
+  { path: '/ro/dashboard', page: P('dash', 'roDash'), title: 'Dashboard Regional Office', roles: ['ADMIN_RO'] },
+  { path: '/ro/events', page: P('admin', 'eventsAdmin'), title: 'Kelola Wellbeing Calendar', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/ro/programs', page: P('admin', 'programsAdmin'), title: 'Kelola Program', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/ro/feedback', page: P('admin', 'feedbackAdmin'), title: 'Umpan Balik Program', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/broadcast', page: P('admin', 'broadcast'), title: 'Siaran Informasi', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/provider', page: P('admin', 'provider'), title: 'Klien & Jadwal Layanan', roles: ['PIHAK_KETIGA', 'ADMIN_RO'] },
+  { path: '/ctr/dashboard', page: P('dash', 'ctrDash'), title: 'Dashboard HC — Monitoring Wellbeing', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/research', page: P('admin', 'research'), title: 'Mode Piloting & Riset', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/instrument', page: P('admin', 'instrumentAdmin'), title: 'Instrumen Assessment', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/rules', page: P('admin', 'rulesAdmin'), title: 'Parameter & Aturan Bisnis', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/content', page: P('admin', 'contentAdmin'), title: 'Kelola Konten Edukasi', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/users', page: P('admin', 'usersAdmin'), title: 'Pengguna & Hak Akses', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/privacy', page: P('admin', 'privacyAdmin'), title: 'Privasi, Audit & Izin Akses', roles: ['SUPER_ADMIN'] },
+];
+
+function navGroups() {
+  const g = [];
+  const employee = state.me?.user?.unit_id;
+  if (employee) {
+    g.push({ title: 'Wellbeing Saya', items: [
+      ['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Jelajahi Program'], ['#/history', 'clipboard', 'Hasil & Riwayat'],
+      ['#/calendar', 'calendar', 'Wellbeing Calendar'], ['#/community', 'users', 'Komunitas'], ['#/content', 'book', 'Konten Edukasi'],
+      ['#/finance', 'wallet', 'Kalkulator Finansial'], ['#/timeline', 'activity', 'Timeline'], ['#/my-bookings', 'list', 'Booking Saya']] });
+  }
+  if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit']] });
+  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/ro/dashboard', 'chart', 'Dashboard RO'], ['#/ro/events', 'calendar', 'Kelola Kalender'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
+  if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
+  if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
+    ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/research', 'flask', 'Piloting & Riset'], ['#/ctr/instrument', 'file', 'Instrumen'],
+    ['#/ctr/rules', 'sliders', 'Parameter & Aturan'], ['#/ro/events', 'calendar', 'Kalender Nasional'], ['#/ro/programs', 'grid', 'Program'],
+    ['#/ctr/content', 'book', 'Konten'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
+  return g;
+}
+const homeRoute = () => (state.me?.user?.unit_id ? '#/home' : has('PIHAK_KETIGA') ? '#/provider' : has('SUPER_ADMIN') ? '#/ctr/dashboard' : '#/profile');
+
+function applyPrefs() {
+  const p = state.me?.user?.prefs || {};
+  const r = document.documentElement;
+  r.dataset.text = p.textSize || 'md'; r.dataset.contrast = p.contrast ? 'high' : ''; r.dataset.motion = p.reduceMotion ? 'reduce' : '';
+}
+
+function shell() {
+  const u = state.me.user;
+  const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Jelajahi'], ['#/calendar', 'calendar', 'Kalender'], ['#/community', 'users', 'Komunitas'], ['#/profile', 'user', 'Profil']]
+    : [['#/provider', 'clipboard', 'Klien'], ['#/notifications', 'bell', 'Notifikasi'], ['#/profile', 'user', 'Profil']];
+  $('#root').innerHTML = html`
+  <div class="app" id="app">
+    <aside class="sidebar" aria-label="Navigasi utama">
+      <div class="brand"><div class="brand-logo"><img src="/assets/bri-logo.png" alt="BRI"></div><div class="brand-name">Wellbeing Hub<small>INSAN BRILIAN</small></div></div>
+      ${navGroups().map((grp) => html`<div class="nav-group"><div class="nav-title">${grp.title}</div>${grp.items.map(([h, i, l]) => html`<a class="nav-link" href="${h}">${icon(i, 18)}<span>${l}</span></a>`)}</div>`)}
+      <div class="nav-group"><div class="nav-title">Akun</div>
+        <a class="nav-link" href="#/notifications">${icon('bell', 18)}<span>Notifikasi</span><span class="count" data-unread hidden></span></a>
+        <a class="nav-link" href="#/profile">${icon('settings', 18)}<span>Profil, Privasi & Tampilan</span></a>
+        <button class="nav-link link-btn" data-logout style="width:100%;color:#E8F1FF">${icon('logout', 18)}<span>Keluar</span></button></div>
+      <div class="me-card"><div class="avatar">${initials(u.name)}</div><div class="small" style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${u.name}</b><span style="opacity:.75">PN ${u.pn} · ${u.unit_name || u.position}</span></div></div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn only-mobile" data-drawer aria-label="Buka menu">${icon('menu')}</button>
+        <a class="icon-btn" data-back hidden aria-label="Kembali">${icon('back')}</a>
+        <h1 id="page-title">Beranda</h1>
+        <a class="icon-btn" href="#/notifications" aria-label="Notifikasi">${icon('bell')}<span class="dot" data-unread hidden></span></a>
+        <a class="icon-btn" href="#/profile" aria-label="Profil" style="font-weight:800;font-size:.8rem">${initials(u.name)}</a>
+      </header>
+      <main id="view" tabindex="-1"></main>
+    </div>
+    <nav class="bottomnav" aria-label="Navigasi bawah" style="grid-template-columns:repeat(${bottom.length},1fr)">${bottom.map(([h, i, l]) => html`<a href="${h}">${icon(i, 22)}<span>${l}</span></a>`)}</nav>
+  </div>`;
+  const app = $('#app');
+  on(app, 'click', '[data-drawer]', () => app.classList.toggle('drawer'));
+  on(app, 'click', '.sidebar a', () => app.classList.remove('drawer'));
+  app.addEventListener('click', (e) => { if (app.classList.contains('drawer') && !e.target.closest('.sidebar') && !e.target.closest('[data-drawer]')) app.classList.remove('drawer'); });
+  on(app, 'click', '[data-logout]', async () => { await api.post('/api/auth/logout'); state.me = null; es?.close(); location.hash = '#/login'; });
+  setUnread(state.me.unread);
+}
+
+export function setUnread(n) {
+  state.unread = Math.max(0, n);
+  document.querySelectorAll('[data-unread]').forEach((el) => { el.hidden = !state.unread; el.textContent = state.unread > 99 ? '99+' : state.unread; });
+}
+
+let es;
+function connectStream() {
+  es?.close();
+  if (!window.EventSource) return;
+  es = new EventSource('/api/stream');
+  es.addEventListener('notification', (e) => { const n = JSON.parse(e.data); setUnread(state.unread + 1); toast(`🔔 ${n.title}`); });
+  es.addEventListener('chat', (e) => window.dispatchEvent(new CustomEvent('wb-chat', { detail: JSON.parse(e.data) })));
+}
+
+export async function refreshMe() {
+  state.me = await api.get('/api/me');
+  applyPrefs();
+  return state.me;
+}
+
+function match(hash) {
+  const [path, qs] = hash.replace(/^#/, '').split('?');
+  for (const r of ROUTES) {
+    const keys = [];
+    const re = new RegExp('^' + r.path.replace(/:(\w+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '$');
+    const m = (path || '/home').match(re);
+    if (m) return { route: r, params: Object.fromEntries(keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])), query: Object.fromEntries(new URLSearchParams(qs || '')) };
+  }
+  return null;
+}
+
+let shellReady = false;
+// Ganti #root dengan elemen baru agar listener halaman sebelumnya (login/welcoming) tidak tertinggal.
+function freshRoot() { const old = $('#root'); const n = old.cloneNode(false); old.replaceWith(n); return n; }
+async function router() {
+  const hash = location.hash || '#/home';
+  const m = match(hash);
+  document.querySelectorAll('.modal-wrap').forEach((x) => x.remove()); document.body.classList.remove('no-scroll');
+  if (!m) { location.hash = homeRoute(); return; }
+  if (!state.me && !m.route.public) {
+    try { await refreshMe(); } catch { location.hash = '#/login'; return; }
+  }
+  if (m.route.public) { shellReady = false; const root = freshRoot(); const fn = await m.route.page(); return fn(root, m.params, m.query); }
+  const me = state.me;
+  const p = m.route.path;
+  // Alur wajib: welcoming (pegawai baru) → consent → mini assessment (entrance)
+  if (me.needsOnboarding && p !== '/welcome') { location.hash = '#/welcome'; return; }
+  if (me.user.unit_id && !me.needsOnboarding) {
+    if (me.needsConsent && !me.hasResult && !['/consent', '/profile', '/welcome'].includes(p)) { location.hash = '#/consent'; return; }
+    if (!me.needsConsent && !me.hasResult && !['/assessment', '/consent', '/profile', '/support/:id', '/result/:id', '/welcome'].includes(p)) { location.hash = '#/assessment'; return; }
+  }
+  if (p === '/home' && !me.user.unit_id) { location.hash = homeRoute(); return; }
+  if (m.route.roles && !m.route.roles.some(has)) { toast('Anda tidak memiliki akses ke halaman ini.', 'error'); location.hash = homeRoute(); return; }
+  if (m.route.bare) { shellReady = false; const root = freshRoot(); const fn = await m.route.page(); return fn(root, m.params, m.query); }
+  if (!shellReady || !$('#view')) { freshRoot(); shell(); shellReady = true; connectStream(); }
+  document.querySelectorAll('.nav-link, .bottomnav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + p.replace(/\/:.*/, '') || hash.startsWith(a.getAttribute('href') + '?') || hash === a.getAttribute('href')));
+  $('#page-title').textContent = m.route.title || 'Wellbeing Hub';
+  document.title = `${m.route.title || 'Beranda'} · BRI Wellbeing Hub`;
+  const back = $('[data-back]'); back.hidden = !m.route.back; if (m.route.back) back.href = m.route.back;
+  // Elemen #view diganti baru setiap navigasi agar event listener halaman sebelumnya tidak menumpuk.
+  const old = $('#view'); const view = old.cloneNode(false); old.replaceWith(view);
+  view.innerHTML = '<div class="loading"><span class="spinner"></span> Memuat…</div>';
+  window.scrollTo(0, 0);
+  try {
+    const fn = await m.route.page();
+    await fn(view, m.params, m.query);
+  } catch (e) {
+    console.error(e);
+    view.innerHTML = html`<div class="card"><div class="alert danger">${icon('x')}<div><b>Halaman tidak dapat dimuat.</b><br>${e.message}</div></div></div>`;
+  }
+  maybeMood(p);
+}
+
+// BR-19: pulse/mood check-in muncul maksimal 1x per hari saat membuka app.
+function maybeMood(path) {
+  const me = state.me;
+  if (!me?.user?.unit_id || me.moodToday || !me.hasResult || ['/assessment', '/consent', '/support/:id', '/result/:id'].includes(path)) return;
+  const key = `wb-mood-asked-${me.user.id}-${ymd(new Date(me.today))}`;
+  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* storage tidak tersedia */ }
+  setTimeout(() => moodModal(), 600);
+}
+
+export const rerender = () => router();
+window.addEventListener('hashchange', router);
+router();

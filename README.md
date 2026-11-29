@@ -1,1 +1,40 @@
-# Well-Being-App
+# BRI Wellbeing Hub — Prototipe Web System
+
+Web system **Well-being App BRI** sesuai *Kertas Kerja Pengembangan Aplikasi Well-being BRI*: mini wellbeing assessment, hasil & rekomendasi 4 aspek (Physic, Soul, Social, Financial), tindak lanjut risiko tinggi, booking konseling, challenge, komunitas, wellbeing calendar, notifikasi per role, dashboard agregat, dan mode piloting/riset.
+
+> Seluruh data pegawai adalah **dummy** (simulasi HRIS). Instrumen assessment berstatus **PILOT** — menunggu expert judgement.
+
+## Menjalankan
+Prasyarat: Node.js **22.13+** (memakai `node:sqlite` bawaan).
+
+```bash
+npm install
+```
+```bash
+npm start
+```
+Buka http://localhost:3000. Database & data dummy dibuat otomatis saat pertama jalan (`data/wellbeing.db`). Reset data: `npm run seed`. Uji otomatis: `npm test`.
+
+## Akun demo (password semua: `Wellbeing@2026`)
+| PN | Role | Untuk mencoba |
+|---|---|---|
+| 12345678 | Pekerja (Rina, Mid Career) | Beranda, hasil & riwayat, rekomendasi, challenge, booking, kalkulator, komunitas |
+| 23456789 | Pekerja baru BFLP (Bima) | Welcoming + mood tracker → consent → mini assessment (entrance) |
+| 90000003 | Atasan — Group Head | Wellbeing Unit (agregat, ada sub-unit < 5 yang disupresi) |
+| 90000004 | Atasan — RCEO Jakarta 1 | Wellbeing Unit level RO |
+| 90000002 | Admin RO / RHCBP Jakarta 1 | Dashboard RO, kelola kalender & program, siaran, sesi RHCBP |
+| 90000005 | Pihak ketiga — Konselor HSC | Rujukan Tingkat 1/2 + SLA, jadwal & slot |
+| 90000006 | Pihak ketiga — CFP | Klien konsultasi finansial |
+| 90000001 | Super Admin — CTR Group | Dashboard HC, riset, instrumen, parameter, peta rekomendasi, role, izin akses, audit |
+
+Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) untuk menguji jendela pengisian Mei/Oktober tanpa menunggu.
+
+## Dokumentasi
+- [docs/01-prd-dan-role.md](docs/01-prd-dan-role.md) — ruang lingkup, matriks hak akses, fitur & kriteria penerimaan
+- [docs/02-aturan-bisnis.md](docs/02-aturan-bisnis.md) — BR-01…BR-19 → implementasi, rumus skoring, parameter
+- [docs/03-model-data.md](docs/03-model-data.md) — ERD & kamus data
+- [docs/04-api.md](docs/04-api.md) — daftar endpoint
+- [docs/05-keamanan-privasi.md](docs/05-keamanan-privasi.md) — UU PDP, POJK 11/2022, audit, enkripsi
+- [docs/06-uat.md](docs/06-uat.md) — skenario UAT & non-fungsional
+- [docs/07-rekomendasi-tambahan.md](docs/07-rekomendasi-tambahan.md) — saran tambahan dari tim pengembang
+- [docs/08-uiux.md](docs/08-uiux.md) — sitemap & design system
