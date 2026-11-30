@@ -4,23 +4,36 @@ import { icon, mascot, weather } from '../art.js';
 import { moodPicker, bindPicker, saveMood } from './mood.js';
 import { refreshMe } from '../app.js';
 
+const WELCOME_LINES = [
+  'Halo, Insan BRILiaN! 👋 Selamat datang di rumah wellbeing-mu.',
+  'Kamu sudah bekerja keras hari ini. Yuk luangkan sebentar untuk dirimu sendiri 💙',
+  'Tubuh sehat, pikiran tenang, hati hangat, keuangan aman — kita jaga bareng-bareng.',
+  'Setiap langkah kecil hari ini adalah hadiah untuk dirimu di masa depan 🌱',
+  'Tidak apa-apa untuk tidak selalu baik-baik saja. Kami di sini untukmu.',
+];
+const timeGreet = () => { const h = new Date().getHours(); return h < 11 ? ['Selamat pagi', '☀️'] : h < 15 ? ['Selamat siang', '🌤️'] : h < 18 ? ['Selamat sore', '🌇'] : ['Selamat malam', '🌙']; };
+const reduceMotion = () => document.documentElement.dataset.motion === 'reduce' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 export async function login(root) {
   document.title = 'Masuk · BRI Wellbeing Hub';
   let demos = [];
   try { demos = await api.get('/api/auth/demo-accounts'); } catch { /* */ }
+  const [g, gi] = timeGreet();
   root.innerHTML = html`<div class="auth">
-    <section class="auth-art">
-      <div class="row"><span style="background:#fff;border-radius:12px;padding:8px 10px;display:inline-flex"><img src="assets/bri-logo.png" alt="BRI" height="30"></span></div>
-      <div>
-        <h1>BRI Wellbeing Hub</h1>
-        <p class="lead" style="opacity:.92;max-width:460px">Satu akses untuk informasi kegiatan, layanan, dan informasi well-being Insan BRILiaN — fisik, mental, sosial, dan finansial.</p>
-        <div class="hero-mascots mt">${DIMS.map((d) => mascot(d, 76, 'bounce'))}</div>
+    <section class="auth-art" aria-label="Sambutan">
+      <div class="bubbles" aria-hidden="true">${[...Array(12)].map((_, n) => html`<i style="--x:${(n * 37) % 100}%;--d:${8 + (n % 5) * 2}s;--s:${10 + (n % 4) * 10}px;--delay:-${n * 1.3}s"></i>`)}</div>
+      <div class="row" style="position:relative;z-index:1"><span style="background:#fff;border-radius:12px;padding:8px 10px;display:inline-flex"><img src="assets/bri-logo.png" alt="BRI" height="30"></span></div>
+      <div style="position:relative;z-index:1">
+        <p class="auth-greet">${g}, Insan BRILiaN ${gi}</p>
+        <h1 class="auth-title">Selamat datang di<br><span>BRI Wellbeing Hub</span></h1>
+        <div class="speech" aria-live="polite"><span data-speech></span><i class="caret" aria-hidden="true"></i></div>
+        <div class="hero-mascots auth-mascots">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.18}s" title="${DIM[d].happy}">${mascot(d, 78)}<small>${DIM[d].happy.replace('Happy ', '')}</small></div>`)}</div>
       </div>
-      <p class="small hide-sm" style="opacity:.8">🔒 Data wellbeing individumu hanya dapat dilihat oleh kamu sendiri. Atasan hanya melihat data agregat minimal 5 orang.</p>
+      <p class="small hide-sm" style="opacity:.85;position:relative;z-index:1">🔒 Hasil wellbeing-mu hanya bisa dilihat olehmu sendiri.</p>
     </section>
     <section class="auth-form">
-      <form novalidate>
-        <h2>Masuk</h2>
+      <form novalidate class="auth-card">
+        <h2>Masuk ke akunmu</h2>
         <p class="muted">Gunakan Personal Number (PN) dan password yang sama dengan SSO BRI.</p>
         <label class="field"><span>Personal Number (8 digit)</span><input name="pn" inputmode="numeric" autocomplete="username" maxlength="8" pattern="\\d{8}" required placeholder="contoh: 12345678" autofocus></label>
         <label class="field"><span>Password SSO</span><input name="password" type="password" autocomplete="current-password" required></label>
@@ -31,6 +44,20 @@ export async function login(root) {
         <p class="xs muted mt">Prototipe — data pegawai bersifat dummy (simulasi HRIS).</p>
       </form>
     </section></div>`;
+  // Kalimat sambutan bergantian dengan efek ketik
+  const el = $('[data-speech]', root);
+  let line = 0, stop = false;
+  const type = async () => {
+    while (!stop && document.body.contains(el)) {
+      const t = WELCOME_LINES[line++ % WELCOME_LINES.length];
+      if (reduceMotion()) { el.textContent = t; await new Promise((r) => setTimeout(r, 5000)); continue; }
+      for (let c = 1; c <= t.length && !stop; c++) { el.textContent = t.slice(0, c); await new Promise((r) => setTimeout(r, 28)); }
+      await new Promise((r) => setTimeout(r, 2600));
+    }
+  };
+  type();
+  window.addEventListener('hashchange', () => { stop = true; }, { once: true });
+
   const form = $('form', root);
   on(form, 'click', '[data-pn]', (e, b) => { form.pn.value = b.dataset.pn; form.password.value = 'Wellbeing@2026'; form.requestSubmit(); });
   form.addEventListener('submit', async (e) => {
@@ -40,10 +67,28 @@ export async function login(root) {
     if (!/^\d{8}$/.test(f.pn)) { err.textContent = 'Personal Number harus 8 digit angka.'; err.hidden = false; return; }
     try {
       await api.post('/api/auth/login', f);
-      await refreshMe();
+      const me = await refreshMe();
+      stop = true;
+      await welcomeSplash(me);
       location.hash = '#/home';
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   });
+}
+
+// Layar sambutan singkat setelah berhasil masuk.
+function welcomeSplash(me) {
+  const first = me.user.name.split(' ')[0];
+  const fresh = me.needsOnboarding || !me.hasResult;
+  const [g] = timeGreet();
+  const sub = fresh ? 'Senang kamu bergabung! Yuk mulai perjalanan wellbeing-mu bersama kami.'
+    : me.birthdayToday ? 'Selamat ulang tahun! Tetap sehat selalu ya 🎂'
+    : 'Senang melihatmu kembali. Yuk cek kondisi wellbeing-mu hari ini.';
+  const el = document.createElement('div');
+  el.className = 'splash'; el.setAttribute('role', 'status');
+  el.innerHTML = String(html`<div class="splash-inner"><div class="hero-mascots splash-mascots">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.12}s">${mascot(d, 72)}</div>`)}</div>
+    <h1>${g}, ${first}! 👋</h1><p>${sub}</p><div class="splash-bar"><i></i></div></div>`);
+  document.body.append(el);
+  return new Promise((r) => setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); r(); }, 350); }, reduceMotion() ? 600 : 1700));
 }
 
 // Fitur welcoming untuk pegawai baru (BFLP, Executive Hire, Magang, Trainee) + mood tracker.

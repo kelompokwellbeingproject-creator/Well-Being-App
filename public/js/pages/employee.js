@@ -13,40 +13,40 @@ const recCard = (p, extra = '') => html`<a class="rec" href="${p.action || '#/pr
 const evDate = (d) => html`<div class="ev-date"><small>${new Date(d).toLocaleDateString('id-ID', { month: 'short' })}</small><b>${new Date(d).getDate()}</b></div>`;
 const greet = () => { const h = new Date().getHours(); return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam'; };
 
-// ================= Beranda =================
+// ================= Beranda (ringkas: kondisi, rekomendasi, agenda) =================
+const SUPPORT_SHORT = { BAIK: 'Pertahankan!', PENGUATAN: 'Bisa makin kuat', DUKUNGAN: 'Butuh perhatian' };
 export async function home(view) {
   const [d, me] = [await api.get('/api/home'), state.me];
   const first = me.user.name.split(' ')[0];
   const recs = d.recommendations;
+  const L = d.latest;
+  const missing = DIMS.filter((k) => !L?.dims[k]);
   view.innerHTML = html`<div class="stack">
     ${me.birthdayToday ? html`<div class="alert ok">🎂<div><b>Selamat ulang tahun, ${first}!</b> Tetap sehat selalu ya! Semoga tahun ini penuh kebahagiaan dan energi positif.</div></div>` : ''}
-    <div class="hero"><div class="row gap" style="position:relative;z-index:1;align-items:flex-start">
-      <div style="flex:1;min-width:240px"><p class="small mb0" style="opacity:.85">${new Date(me.today).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-        <h1 class="mb0">${greet()}, ${first} 👋</h1>
-        <p style="opacity:.92">${d.latest ? 'Ini ringkasan wellbeing dan program yang kami siapkan untukmu.' : 'Selamat datang di BRI Wellbeing Hub.'}</p>
-        <div class="row gap">${d.eligibility.allowed && d.eligibility.mode === 'PERIODIC' ? html`<a class="btn orange" href="#/assessment">${icon('clipboard', 18)} Isi assessment ${me.period.label}</a>` : ''}
-          <a class="btn" href="#/result/latest">${icon('chart', 18)} Hasil wellbeing-ku</a></div></div>
-      <button class="card pad-sm" data-mood style="cursor:pointer;text-align:center;border:0;min-width:150px;font:inherit;color:var(--text)">
-        ${me.moodToday ? html`${weather(me.moodToday, 64)}<div class="small"><b>Mood hari ini</b><br>${MOODS[me.moodToday].label} · ${MOODS[me.moodToday].feel}</div>` : html`${weather('BERAWAN', 64)}<div class="small"><b>Bagaimana perasaanmu?</b><br><span class="muted">Ketuk untuk check-in</span></div>`}</button>
-    </div></div>
-    ${d.appreciation.length ? html`<div class="alert ok">🎉<div><b>${d.appreciation.map((x) => DIM[x].label).join(' & ')} kamu meningkat!</b> Terus pertahankan kebiasaan baikmu.</div></div>` : ''}
-    <div class="pillars">${DIMS.map((k) => html`<a class="pillar" href="#/pillar/${k}" style="background:${DIM[k].soft};color:${DIM[k].color}">${mascot(k, 64)}${DIM[k].happy}
-      ${d.latest?.dims[k] ? html`<small>${CAT[d.latest.dims[k].category].label}</small>` : html`<small>${DIM[k].tag}</small>`}</a>`)}</div>
+    <div class="hero hero-compact"><div class="row gap" style="position:relative;z-index:1">
+      <div style="flex:1;min-width:220px"><p class="small mb0" style="opacity:.85">${new Date(me.today).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+        <h1 class="mb0">${greet()}, ${first} 👋</h1><p class="mb0" style="opacity:.92">Semoga harimu menyenangkan. Ini kondisi wellbeing dan program pilihan untukmu.</p></div>
+      <button class="mood-chip" data-mood aria-label="Mood check-in hari ini">${weather(me.moodToday || 'BERAWAN', 44)}<span>${me.moodToday ? html`<b>${MOODS[me.moodToday].label}</b><br>${MOODS[me.moodToday].feel}` : html`<b>Mood hari ini?</b><br>Ketuk untuk check-in`}</span></button></div></div>
+    ${d.eligibility.allowed && d.eligibility.mode === 'PERIODIC' ? html`<a class="alert warn" href="#/assessment" style="text-decoration:none">${icon('clipboard')}<div><b>Saatnya cek wellbeing periode ${me.period.label}.</b> Hanya ±3 menit untuk melihat perkembanganmu. <u>Isi sekarang</u></div></a>` : ''}
+
+    <section class="card"><div class="card-head"><div><h2 class="mb0">Kondisi wellbeing-mu</h2>
+        <p class="small muted mb0">${L ? html`Berdasarkan assessment ${L.periodLabel}${recs.isPastPeriod ? ' · hasil periode lalu' : ''}. Ketuk pilar untuk melihat rinciannya.` : 'Kamu belum mengisi assessment. Isi dulu supaya kondisimu tampil di sini.'}</p></div>
+        ${L ? html`<a class="small bold" href="#/history">Riwayat hasil</a>` : ''}</div>
+      <div class="cond-grid">${DIMS.map((k) => L?.dims[k] ? html`<a class="cond" href="#/result/${L.id}/${k}" style="--c:${DIM[k].color};--s:${DIM[k].soft}">
+          ${mascot(k, 46)}<div class="cond-body"><b>${DIM[k].happy}</b><div class="cond-score">${Math.round(L.dims[k].score)}<small>/100</small></div>${catBadge(L.dims[k].category)}</div>
+          <div class="progress"><i style="width:${L.dims[k].score}%;background:${DIM[k].color}"></i></div><span class="cond-more">${SUPPORT_SHORT[L.dims[k].category]} · Lihat rincian ›</span></a>`
+        : html`<a class="cond empty-cond" href="#/assessment" style="--c:${DIM[k].color};--s:${DIM[k].soft}">${mascot(k, 46)}<span class="dot-new" aria-hidden="true">!</span>
+          <div class="cond-body"><b>${DIM[k].happy}</b><div class="small muted">Belum diisi</div></div><span class="cond-more">Isi assessment ›</span></a>`)}</div>
+      ${missing.length === 4 ? html`<a class="btn orange mt" href="#/assessment">${icon('clipboard', 18)} Isi assessment (±3 menit)</a>` : ''}</section>
+
     <div class="grid g-main">
-      <div class="card"><div class="card-head"><h2>✨ Rekomendasi untukmu</h2><a class="small bold" href="#/explore">Jelajahi semua program</a></div>
-        ${recs.isPastPeriod ? html`<p class="xs"><span class="badge gray">Hasil periode lalu · ${d.latest.periodLabel}</span> Rekomendasi tetap memakai hasil terakhirmu sampai kamu mengisi ulang.</p>` : ''}
-        <div class="list">${recs.items.length ? recs.items.map((p) => recCard(p)) : empty('Belum ada rekomendasi. Coba jelajahi program yang ada.')}</div>
-        <p class="xs muted mt mb0">Hasil assessment hanya menentukan urutan rekomendasi. Seluruh program tetap terbuka untuk semua Insan BRILiaN.</p></div>
-      <div class="stack">
-        <div class="card"><div class="card-head"><h3>Kegiatan mendatang</h3><a class="small bold" href="#/calendar">Kalender</a></div>
-          <div class="list">${d.events.length ? d.events.map((e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div style="min-width:0"><b class="small">${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div>${e.my_status === 'TERDAFTAR' ? html`<span class="badge ok xs">Terdaftar</span>` : ''}</div></a>`) : empty('Belum ada kegiatan.', '📅')}</div></div>
-        ${d.latest ? html`<div class="card"><div class="card-head"><h3>Hasil terakhir</h3><span class="badge gray">${d.latest.periodLabel}</span></div>
-          ${DIMS.filter((k) => d.latest.dims[k]).map((k) => html`<div class="mb" style="margin-bottom:10px"><div class="row between small"><b>${DIM[k].label}</b>${catBadge(d.latest.dims[k].category)}</div>
-            <div class="progress" style="margin-top:4px"><i style="width:${d.latest.dims[k].score}%;background:${DIM[k].color}"></i></div></div>`)}
-          <a class="small bold" href="#/result/latest">Lihat detail hasil →</a></div>` : ''}
-      </div></div>
-    <div class="card"><div class="card-head"><h2>📚 Konten untukmu</h2><a class="small bold" href="#/content">Semua konten</a></div>
-      <div class="grid g3">${d.contents.map(contentCard)}</div></div>
+      <section class="card"><div class="card-head"><h2 class="mb0">✨ Rekomendasi untukmu</h2></div>
+        <div class="list">${recs.items.length ? recs.items.map((p) => recCard(p)) : empty('Belum ada rekomendasi.')}</div>
+        <div class="row between mt"><p class="xs muted mb0" style="max-width:420px">Rekomendasi hanya mengurutkan. Semua program tetap terbuka untukmu.</p>
+          <a class="btn" href="#/explore">${icon('compass', 18)} Jelajahi semua program</a></div></section>
+      <section class="card"><div class="card-head"><h3 class="mb0">Agenda terdekat</h3><a class="small bold" href="#/calendar">Kalender</a></div>
+        <div class="list">${d.events.slice(0, 3).length ? d.events.slice(0, 3).map((e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div style="min-width:0"><b class="small">${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div>${e.my_status === 'TERDAFTAR' ? html`<span class="badge ok xs">Terdaftar</span>` : ''}</div></a>`) : empty('Belum ada kegiatan.', '📅')}</div></section>
+    </div>
   </div>`;
   on(view, 'click', '[data-mood]', () => moodModal());
   window.addEventListener('wb-mood', () => rerender(), { once: true });
@@ -62,28 +62,60 @@ export async function explore(view, params, query) {
   let dim = query.dim || '';
   const draw = () => {
     const list = progs.filter((p) => !dim || p.dimension === dim);
-    $('[data-list]', view).innerHTML = html`${DIMS.filter((k) => !dim || k === dim).map((k) => html`<div class="mt"><div class="row gap mb">${mascot(k, 40)}<h3 class="mb0" style="color:${DIM[k].color}">${DIM[k].happy}</h3><a class="small bold" href="#/pillar/${k}">Buka Wellbeing Corner →</a></div>
+    $('[data-list]', view).innerHTML = html`${DIMS.filter((k) => !dim || k === dim).map((k) => html`<div class="mt"><div class="row gap mb">${mascot(k, 40)}<h3 class="mb0" style="color:${DIM[k].color}">${DIM[k].happy}</h3><a class="small bold" href="#/pillar/${k}?tab=ringkasan">Buka ${DIM[k].happy} →</a></div>
       <div class="grid g-auto">${list.filter((p) => p.dimension === k).map((p) => recCard(p, p.joined ? html`<span class="badge ok xs">Sudah diikuti</span>` : html`<span class="leaf">${KIND_LABEL[p.kind]}</span>`))}</div></div>`)}`;
   };
-  view.innerHTML = html`<div class="card"><p class="muted">Semua program wellbeing BRI terbuka untuk seluruh Insan BRILiaN. Pilih pilar untuk menyaring.</p>
+  view.innerHTML = html`<div class="card"><p class="muted">Semua program wellbeing BRI dalam satu daftar — terbuka untuk seluruh Insan BRILiaN. Pilih aspek untuk menyaring.</p>
     <div class="chips"><button class="chip" aria-pressed="${!dim}" data-dim="">Semua</button>${DIMS.map((k) => html`<button class="chip" aria-pressed="${dim === k}" data-dim="${k}">${DIM[k].happy}</button>`)}</div>
     <div data-list></div></div>`;
   on(view, 'click', '[data-dim]', (e, b) => { dim = b.dataset.dim; $$('[data-dim]', view).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
   draw();
 }
 
-export async function pillar(view, params) {
+const TABS = [['ringkasan', 'Ringkasan'], ['program', 'Program & layanan'], ['kegiatan', 'Kegiatan'], ['komunitas', 'Komunitas'], ['konten', 'Konten']];
+export async function pillar(view, params, query) {
   const k = params.dim;
-  if (!DIM[k]) { location.hash = '#/explore'; return; }
-  document.getElementById('page-title').textContent = `Wellbeing Corner · ${DIM[k].happy}`;
-  const [progs, contents, comms, events] = await Promise.all([api.get(`/api/programs?dim=${k}`), api.get(`/api/contents?dim=${k}`), api.get('/api/communities'), api.get(`/api/events?from=${ymd(today())}&to=${ymd(new Date(+today() + 45 * 864e5))}`)]);
-  const evs = events.filter((e) => e.dimension === k).slice(0, 4);
-  view.innerHTML = html`<div class="stack">
-    <div class="card" style="background:${DIM[k].soft};border:0"><div class="row gap nowrap">${mascot(k, 96, 'bounce')}<div><h1 style="color:${DIM[k].color}">${DIM[k].happy}</h1><p class="lead mb0">${DIM[k].tag}</p></div></div></div>
-    <div class="grid g-main"><div class="card"><h3>Layanan & program</h3><div class="list">${progs.map((p) => recCard(p, p.joined ? html`<span class="badge ok xs">Sudah diikuti</span>` : ''))}</div></div>
-      <div class="stack"><div class="card"><h3>Kegiatan terdekat</h3><div class="list">${evs.length ? evs.map((e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div><b class="small">${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div></div></a>`) : empty('Belum ada kegiatan.', '📅')}</div></div>
-        <div class="card"><h3>Komunitas</h3><div class="list">${comms.filter((c) => c.dimension === k).map((c) => html`<a class="rec" href="${c.joined ? '#/community/' + c.id : '#/community'}"><div class="rec-ico" style="background:${DIM[k].soft};font-size:1.4rem">${c.emoji}</div><div class="grow"><b class="small">${c.name}</b><div class="xs muted">${c.members} anggota</div></div>${c.joined ? html`<span class="badge ok xs">Anggota</span>` : ''}</a>`)}</div></div></div></div>
-    <div class="card"><div class="card-head"><h3>Konten pilihan untukmu</h3><a class="small bold" href="#/content?dim=${k}">Lihat semua</a></div><div class="grid g3">${contents.slice(0, 6).map(contentCard)}</div></div></div>`;
+  if (!DIM[k]) { location.hash = '#/home'; return; }
+  const tab = TABS.find(([t]) => t === query.tab) ? query.tab : 'ringkasan';
+  document.getElementById('page-title').textContent = DIM[k].happy;
+  const head = html`<div class="pillar-head" style="--c:${DIM[k].color};--s:${DIM[k].soft}">${mascot(k, 64, 'bounce')}<div><h1 class="mb0" style="color:${DIM[k].color}">${DIM[k].happy}</h1><p class="mb0 muted">${DIM[k].tag}</p></div></div>
+    <nav class="tabs" aria-label="Bagian ${DIM[k].happy}">${TABS.map(([t, l]) => html`<a class="tab ${t === tab ? 'active' : ''}" href="#/pillar/${k}?tab=${t}" aria-current="${t === tab ? 'page' : 'false'}">${l}</a>`)}</nav>`;
+  const range = `from=${ymd(today())}&to=${ymd(new Date(+today() + 60 * 864e5))}`;
+  let body;
+  if (tab === 'ringkasan') {
+    const [detail, progs, events, contents] = await Promise.all([api.get(`/api/results/latest/dimension/${k}`).catch(() => null), api.get(`/api/programs?dim=${k}`), api.get(`/api/events?${range}`), api.get(`/api/contents?dim=${k}`)]);
+    const evs = events.filter((e) => e.dimension === k);
+    const recs = detail?.recommendations?.length ? detail.recommendations : progs.slice(0, 3);
+    const weak = detail ? detail.indicators.filter((i) => i.status === 'PERHATIAN') : [];
+    body = html`<div class="grid g-main">
+      <section class="card"><h3>Kondisimu di aspek ini</h3>
+        ${detail ? html`<div class="row gap nowrap"><div class="score-ring" style="--v:${detail.score};--c:${DIM[k].color}"><span>${Math.round(detail.score)}</span></div>
+            <div><div class="row">${catBadge(detail.category)}<span class="xs muted">${detail.periodLabel}</span></div>
+            <p class="small mb0" style="margin-top:6px">${weak.length ? html`Yang paling perlu perhatian: <b>${weak.slice(0, 2).map((w) => w.indicator).join(', ')}</b>.` : 'Tidak ada indikator yang perlu perhatian khusus. Pertahankan!'}</p></div></div>
+            <a class="btn sm mt" href="#/result/${detail.id}/${k}">Lihat rincian indikator</a>`
+          : html`<div class="alert warn">${icon('clipboard')}<div>Aspek ini belum dinilai. <a href="#/assessment"><b>Isi assessment</b></a> untuk melihat kondisimu.</div></div>`}
+        <h3 class="mt">Disarankan untukmu</h3><div class="list">${recs.map((p) => recCard(p))}</div></section>
+      <section class="card"><h3>Di aspek ini ada</h3><div class="list">
+        ${[['program', 'grid', `${progs.length} program & layanan`], ['kegiatan', 'calendar', `${evs.length} kegiatan dalam 60 hari`], ['komunitas', 'users', 'Komunitas sesuai minat'], ['konten', 'book', `${contents.length} artikel, video & audio`]]
+          .map(([t, i, l]) => html`<a class="rec" href="#/pillar/${k}?tab=${t}"><div class="rec-ico" style="background:${DIM[k].soft};color:${DIM[k].color}">${icon(i, 20)}</div><div class="grow"><b class="small">${l}</b></div>${icon('right', 18)}</a>`)}
+        ${k === 'FINANCIAL' ? html`<a class="rec" href="#/finance"><div class="rec-ico" style="background:${DIM[k].soft};color:${DIM[k].color}">${icon('wallet', 20)}</div><div class="grow"><b class="small">Kalkulator finansial sesuai tahap kariermu</b></div>${icon('right', 18)}</a>` : ''}
+      </div></section></div>`;
+  } else if (tab === 'program') {
+    const progs = await api.get(`/api/programs?dim=${k}`);
+    body = html`<section class="card"><p class="small muted">Semua program terbuka untuk seluruh Insan BRILiaN.</p><div class="grid g-auto">${progs.map((p) => recCard(p, p.joined ? html`<span class="badge ok xs">Sudah diikuti</span>` : html`<span class="leaf">${KIND_LABEL[p.kind]}</span>`))}</div></section>`;
+  } else if (tab === 'kegiatan') {
+    const evs = (await api.get(`/api/events?${range}`)).filter((e) => e.dimension === k);
+    body = html`<section class="card"><div class="list">${evs.length ? evs.map((e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div style="min-width:0;flex:1"><b>${e.emoji || ''} ${e.title}</b><div class="small muted">${fmtTime(e.start_at)} · ${e.location}</div></div>${e.my_status && e.my_status !== 'BATAL' ? html`<span class="badge ok">${e.my_status}</span>` : html`<span class="badge">Lihat & daftar</span>`}</a>`) : empty('Belum ada kegiatan dalam 60 hari ke depan.', '📅')}</div></section>`;
+  } else if (tab === 'komunitas') {
+    const comms = (await api.get('/api/communities')).filter((c) => c.dimension === k);
+    body = html`<section class="card"><p class="small muted">Gabung komunitas, kamu langsung masuk ke saluran chat-nya.</p><div class="grid g-auto">${comms.map((c) => html`<div class="rec"><div class="rec-ico" style="background:${DIM[k].soft};font-size:1.5rem">${c.emoji}</div><div class="grow"><b class="small">${c.name}</b><div class="xs muted">${c.description}</div><div class="xs muted">${c.members} anggota</div></div>
+      ${c.joined ? html`<a class="btn sm" href="#/community/${c.id}">Buka chat</a>` : html`<button class="btn sm primary" data-join="${c.id}">Gabung</button>`}</div>`)}</div>${comms.length ? '' : empty('Belum ada komunitas di aspek ini.')}</section>`;
+  } else {
+    const contents = await api.get(`/api/contents?dim=${k}`);
+    body = html`<section class="card"><div class="grid g3">${contents.map(contentCard)}</div>${contents.length ? '' : empty('Belum ada konten.')}</section>`;
+  }
+  view.innerHTML = html`<div class="stack">${head}${body}</div>`;
+  on(view, 'click', '[data-join]', async (e, b) => { await api.post(`/api/communities/${b.dataset.join}/join`); toast('Kamu tergabung! Saluran chat sudah bisa dibuka 🎉', 'success'); location.hash = `#/community/${b.dataset.join}`; });
 }
 
 const INFO_PAGES = {

@@ -1,6 +1,6 @@
 // Shell aplikasi: autentikasi, navigasi per role, router, mood check-in harian, notifikasi real-time.
 import { api, html, state, $, on, toast, has, initials, ymd } from './core.js';
-import { icon } from './art.js';
+import { icon, mascot } from './art.js';
 import { moodModal } from './pages/mood.js';
 
 const P = (file, fn) => () => import(`./pages/${file}.js`).then((m) => m[fn]);
@@ -10,18 +10,19 @@ const ROUTES = [
   { path: '/consent', page: P('auth', 'consent'), title: 'Persetujuan Penggunaan Data' },
   { path: '/assessment', page: P('assess', 'assessment'), title: 'Wellbeing Assessment' },
   { path: '/result/:id', page: P('assess', 'result'), title: 'Hasil Wellbeing-mu', back: '#/history' },
+  { path: '/result/:id/:dim', page: P('assess', 'dimDetail'), title: 'Rincian Hasil per Pilar', back: '#/result/latest' },
   { path: '/history', page: P('assess', 'history'), title: 'Hasil & Riwayat' },
   { path: '/support/:id', page: P('assess', 'support'), title: 'Kami di Sini untukmu' },
   { path: '/home', page: P('employee', 'home'), title: 'Beranda' },
-  { path: '/explore', page: P('employee', 'explore'), title: 'Jelajahi Program' },
-  { path: '/pillar/:dim', page: P('employee', 'pillar'), title: 'Wellbeing Corner', back: '#/explore' },
+  { path: '/explore', page: P('employee', 'explore'), title: 'Jelajahi Semua Program', back: '#/home' },
+  { path: '/pillar/:dim', page: P('employee', 'pillar'), title: 'Wellbeing Corner' },
   { path: '/program/:code', page: P('employee', 'program'), title: 'Program', back: '#/explore' },
   { path: '/challenge/:code', page: P('employee', 'challenge'), title: 'Challenge', back: '#/explore' },
   { path: '/booking/:type', page: P('employee', 'booking'), title: 'Booking Layanan', back: '#/explore' },
   { path: '/my-bookings', page: P('employee', 'myBookings'), title: 'Booking & Kegiatan Saya' },
   { path: '/content', page: P('employee', 'contents'), title: 'Konten Edukasi' },
   { path: '/content/:id', page: P('employee', 'contentDetail'), title: 'Konten Edukasi', back: '#/content' },
-  { path: '/finance', page: P('finance', 'financeHome'), title: 'Happy Financial — Kalkulator' },
+  { path: '/finance', page: P('finance', 'financeHome'), title: 'Kalkulator Finansial', back: '#/pillar/FINANCIAL?tab=ringkasan' },
   { path: '/finance/:calc', page: P('finance', 'calculator'), title: 'Kalkulator Finansial', back: '#/finance' },
   { path: '/community', page: P('employee', 'communities'), title: 'Komunitas' },
   { path: '/community/:id', page: P('employee', 'communityChat'), title: 'Saluran Komunitas', back: '#/community' },
@@ -45,15 +46,16 @@ const ROUTES = [
   { path: '/ctr/privacy', page: P('admin', 'privacyAdmin'), title: 'Privasi, Audit & Izin Akses', roles: ['SUPER_ADMIN'] },
 ];
 
+// Sub-menu per aspek (dropdown). Ringkasan/Program/Kegiatan/Komunitas/Konten adalah tab di halaman pilar.
+const ASPECTS = [
+  ['PHYSIC', 'Happy Physic', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Program & challenge'], ['kegiatan', 'Kegiatan'], ['komunitas', 'Komunitas olahraga'], ['konten', 'Konten kesehatan']]],
+  ['SOUL', 'Happy Soul', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Layanan & program'], ['#/booking/HSC', 'Konseling Teman Cerita'], ['kegiatan', 'Kegiatan'], ['konten', 'Konten mental health']]],
+  ['SOCIAL', 'Happy Social', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Program'], ['komunitas', 'Komunitas & chat'], ['kegiatan', 'Kegiatan'], ['konten', 'BRILiaN Talks & konten']]],
+  ['FINANCIAL', 'Happy Financial', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Program'], ['#/finance', 'Kalkulator finansial'], ['#/booking/CFP', 'Konsultasi CFP'], ['konten', 'Edukasi finansial']]],
+];
+const subHref = (dim, t) => (t.startsWith('#') ? t : `#/pillar/${dim}?tab=${t}`);
 function navGroups() {
   const g = [];
-  const employee = state.me?.user?.unit_id;
-  if (employee) {
-    g.push({ title: 'Wellbeing Saya', items: [
-      ['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Jelajahi Program'], ['#/history', 'clipboard', 'Hasil & Riwayat'],
-      ['#/calendar', 'calendar', 'Wellbeing Calendar'], ['#/community', 'users', 'Komunitas'], ['#/content', 'book', 'Konten Edukasi'],
-      ['#/finance', 'wallet', 'Kalkulator Finansial'], ['#/timeline', 'activity', 'Timeline'], ['#/my-bookings', 'list', 'Booking Saya']] });
-  }
   if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit']] });
   if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/ro/dashboard', 'chart', 'Dashboard RO'], ['#/ro/events', 'calendar', 'Kelola Kalender'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
@@ -62,6 +64,40 @@ function navGroups() {
     ['#/ctr/rules', 'sliders', 'Parameter & Aturan'], ['#/ro/events', 'calendar', 'Kalender Nasional'], ['#/ro/programs', 'grid', 'Program'],
     ['#/ctr/content', 'book', 'Konten'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;
+}
+const navLink = ([h, i, l]) => html`<a class="nav-link" href="${h}">${icon(i, 18)}<span>${l}</span></a>`;
+function employeeNav() {
+  if (!state.me?.user?.unit_id) return '';
+  let open = [];
+  try { open = JSON.parse(localStorage.getItem('wb-nav-open') || '[]'); } catch { /* */ }
+  return html`<div class="nav-group">${navLink(['#/home', 'home', 'Beranda'])}</div>
+    <div class="nav-group"><div class="nav-title">Wellbeing 4 Aspek</div>
+      ${ASPECTS.map(([d, label, subs]) => html`<div class="nav-acc ${open.includes(d) ? 'open' : ''}" data-acc="${d}">
+        <button type="button" class="nav-link acc-head" aria-expanded="${open.includes(d)}" data-acc-toggle="${d}"><span class="acc-ico">${mascot(d, 24)}</span><span>${label}</span><span class="chev" aria-hidden="true">${icon('right', 16)}</span></button>
+        <div class="acc-body">${subs.map(([t, l]) => html`<a class="nav-link nav-sub" href="${subHref(d, t)}">${l}</a>`)}</div></div>`)}</div>
+    <div class="nav-group"><div class="nav-title">Aktivitas Saya</div>
+      ${[['#/history', 'clipboard', 'Hasil assessment'], ['#/calendar', 'calendar', 'Kalender kegiatan'], ['#/community', 'users', 'Komunitas saya'], ['#/my-bookings', 'list', 'Booking & kegiatan saya'], ['#/timeline', 'activity', 'Kabar & timeline']].map(navLink)}</div>`;
+}
+// Akordeon: hanya satu aspek terbuka agar sidebar tetap ringkas.
+function setAcc(d, open) {
+  const el = document.querySelector(`[data-acc="${d}"]`); if (!el) return;
+  if (open) document.querySelectorAll('.nav-acc.open').forEach((x) => { if (x !== el) { x.classList.remove('open'); x.querySelector('.acc-head').setAttribute('aria-expanded', 'false'); } });
+  el.classList.toggle('open', open); el.querySelector('.acc-head').setAttribute('aria-expanded', open);
+  try { localStorage.setItem('wb-nav-open', JSON.stringify(open ? [d] : [])); } catch { /* */ }
+}
+function markActive(hash) {
+  const path = hash.split('?')[0];
+  document.querySelectorAll('.sidebar a.nav-link, .bottomnav a').forEach((a) => {
+    const h = a.getAttribute('href');
+    const on_ = hash === h || (!h.includes('?') && (path === h || path.startsWith(h + '/')));
+    a.classList.toggle('active', on_);
+  });
+  // Buka otomatis dropdown aspek yang sedang aktif
+  document.querySelectorAll('.nav-acc').forEach((acc) => {
+    const act = !!acc.querySelector('a.active') || path === `#/pillar/${acc.dataset.acc}`;
+    acc.classList.toggle('current', act);
+    if (act && !acc.classList.contains('open')) setAcc(acc.dataset.acc, true);
+  });
 }
 const homeRoute = () => (state.me?.user?.unit_id ? '#/home' : has('PIHAK_KETIGA') ? '#/provider' : has('SUPER_ADMIN') ? '#/ctr/dashboard' : '#/profile');
 
@@ -73,13 +109,14 @@ function applyPrefs() {
 
 function shell() {
   const u = state.me.user;
-  const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Jelajahi'], ['#/calendar', 'calendar', 'Kalender'], ['#/community', 'users', 'Komunitas'], ['#/profile', 'user', 'Profil']]
+  const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Program'], ['#/history', 'clipboard', 'Hasil'], ['#/calendar', 'calendar', 'Kalender'], ['#/profile', 'user', 'Profil']]
     : [['#/provider', 'clipboard', 'Klien'], ['#/notifications', 'bell', 'Notifikasi'], ['#/profile', 'user', 'Profil']];
   $('#root').innerHTML = html`
   <div class="app" id="app">
     <aside class="sidebar" aria-label="Navigasi utama">
       <div class="brand"><div class="brand-logo"><img src="assets/bri-logo.png" alt="BRI"></div><div class="brand-name">Wellbeing Hub<small>INSAN BRILIAN</small></div></div>
-      ${navGroups().map((grp) => html`<div class="nav-group"><div class="nav-title">${grp.title}</div>${grp.items.map(([h, i, l]) => html`<a class="nav-link" href="${h}">${icon(i, 18)}<span>${l}</span></a>`)}</div>`)}
+      ${employeeNav()}
+      ${navGroups().map((grp) => html`<div class="nav-group"><div class="nav-title">${grp.title}</div>${grp.items.map(navLink)}</div>`)}
       <div class="nav-group"><div class="nav-title">Akun</div>
         <a class="nav-link" href="#/notifications">${icon('bell', 18)}<span>Notifikasi</span><span class="count" data-unread hidden></span></a>
         <a class="nav-link" href="#/profile">${icon('settings', 18)}<span>Profil, Privasi & Tampilan</span></a>
@@ -101,6 +138,7 @@ function shell() {
   const app = $('#app');
   on(app, 'click', '[data-drawer]', () => app.classList.toggle('drawer'));
   on(app, 'click', '.sidebar a', () => app.classList.remove('drawer'));
+  on(app, 'click', '[data-acc-toggle]', (e, b) => setAcc(b.dataset.accToggle, !b.closest('.nav-acc').classList.contains('open')));
   app.addEventListener('click', (e) => { if (app.classList.contains('drawer') && !e.target.closest('.sidebar') && !e.target.closest('[data-drawer]')) app.classList.remove('drawer'); });
   on(app, 'click', '[data-logout]', async () => { await api.post('/api/auth/logout'); state.me = null; es?.close(); location.hash = '#/login'; });
   setUnread(state.me.unread);
@@ -162,13 +200,14 @@ async function router() {
   if (me.needsOnboarding && p !== '/welcome') { location.hash = '#/welcome'; return; }
   if (me.user.unit_id && !me.needsOnboarding) {
     if (me.needsConsent && !me.hasResult && !['/consent', '/profile', '/welcome'].includes(p)) { location.hash = '#/consent'; return; }
-    if (!me.needsConsent && !me.hasResult && !['/assessment', '/consent', '/profile', '/support/:id', '/result/:id', '/welcome'].includes(p)) { location.hash = '#/assessment'; return; }
+    let skipped = false; try { skipped = sessionStorage.getItem('wb-skip-entrance') === String(me.user.id); } catch { /* */ }
+    if (!skipped && !me.needsConsent && !me.hasResult && !['/assessment', '/consent', '/profile', '/support/:id', '/result/:id', '/result/:id/:dim', '/welcome'].includes(p)) { location.hash = '#/assessment'; return; }
   }
   if (p === '/home' && !me.user.unit_id) { location.hash = homeRoute(); return; }
   if (m.route.roles && !m.route.roles.some(has)) { toast('Anda tidak memiliki akses ke halaman ini.', 'error'); location.hash = homeRoute(); return; }
   if (m.route.bare) { shellReady = false; const root = freshRoot(); const fn = await m.route.page(); return fn(root, m.params, m.query); }
   if (!shellReady || !$('#view')) { freshRoot(); shell(); shellReady = true; connectStream(); }
-  document.querySelectorAll('.nav-link, .bottomnav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + p.replace(/\/:.*/, '') || hash.startsWith(a.getAttribute('href') + '?') || hash === a.getAttribute('href')));
+  markActive(hash);
   $('#page-title').textContent = m.route.title || 'Wellbeing Hub';
   document.title = `${m.route.title || 'Beranda'} · BRI Wellbeing Hub`;
   const back = $('[data-back]'); back.hidden = !m.route.back; if (m.route.back) back.href = m.route.back;

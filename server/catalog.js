@@ -160,4 +160,54 @@ const CONTENTS = [
   ['Financial Series #3: Mengelola Keuangan Keluarga', 'PODCAST', 'FINANCIAL', 'Diskusi terbuka soal uang bersama pasangan.', 35, null, 'Financial Series', 'TALKS-FIN'],
 ];
 
-module.exports = { INSTRUMENTS, PROGRAMS, REC_MAP, COMMUNITIES, CONTENTS };
+
+// Indikator per butir (untuk rincian hasil per pilar) + tips singkat yang suportif.
+const INDICATORS = {
+  PHYSIC: {
+    P1: ['Aktivitas fisik', 'Mulai dari jalan cepat 15 menit setelah makan siang, lalu tambah perlahan hingga 150 menit per minggu.'],
+    P2: ['Kualitas tidur', 'Coba tidur & bangun di jam yang sama, dan jauhkan gawai 30 menit sebelum tidur.'],
+    P3: ['Pola makan', 'Isi setengah piring dengan sayur & buah, kurangi minuman manis.'],
+    P4: ['Pemeriksaan kesehatan (MCU)', 'Daftar Mini MCU di kantormu dan konsultasikan hasilnya dengan dokter BRIMEDIKA.'],
+    P5: ['Keluhan fisik saat bekerja', 'Atur posisi layar sejajar mata dan lakukan peregangan 5 menit tiap 2 jam.'],
+    P6: ['Kecukupan minum air', 'Siapkan botol minum di meja; targetkan 8 gelas sehari.'],
+    P7: ['Kebiasaan duduk lama', 'Pasang pengingat untuk berdiri & bergerak sebentar setiap jam.'],
+    P8: ['Energi fisik', 'Energi tumbuh dari tidur cukup, makan teratur, dan gerak rutin — mulai dari satu kebiasaan.'],
+  },
+  SOUL: {
+    S1: ['Manajemen stres', 'Teknik napas 4-7-8 selama 3 menit bisa membantu meredakan tekanan.'],
+    S2: ['Kelelahan emosional', 'Beri jeda singkat di sela pekerjaan dan ceritakan bebanmu pada orang yang kamu percaya.'],
+    S3: ['Semangat terhadap pekerjaan', 'Diskusikan beban dan harapanmu dengan atasan atau RHCBP; burnout bisa dipulihkan.'],
+    S4: ['Makna pekerjaan', 'Ingat kembali dampak pekerjaanmu bagi nasabah dan rekan — catat satu hal yang kamu syukuri.'],
+    S5: ['Batas kerja & waktu istirahat', 'Tetapkan jam berhenti memeriksa pesan kerja di luar jam kantor.'],
+    S6: ['Akses bantuan mental', 'Teman Cerita HSC siap mendengarkan secara rahasia — kamu bisa booking kapan saja.'],
+    S7: ['Ketenangan & semangat', 'Luangkan waktu untuk hal yang kamu nikmati, sekecil apa pun.'],
+    S8: ['Harapan & optimisme', 'Jika hari terasa sangat berat, kamu tidak sendiri. Hubungi Teman Cerita HSC atau kontak darurat 24 jam.'],
+  },
+  SOCIAL: {
+    C1: ['Dukungan rekan kerja', 'Mulai dari hal kecil: ajak rekan makan siang atau menawarkan bantuan.'],
+    C2: ['Keamanan psikologis di tim', 'Sampaikan ide dengan bertanya "bagaimana kalau…"; ruang aman tumbuh dari kebiasaan kecil.'],
+    C3: ['Dihargai atasan', 'Manfaatkan sesi one-on-one atau ngobrol dengan RHCBP untuk menyampaikan masukan.'],
+    C4: ['Keterlibatan komunitas', 'Pilih satu komunitas sesuai minatmu — kamu langsung tergabung di saluran chatnya.'],
+    C5: ['Rasa keterhubungan', 'Ikut kegiatan bersama atau BRILiaN Talks bisa membantu merasa lebih terhubung.'],
+    C6: ['Relasi keluarga & teman', 'Jadwalkan waktu berkualitas tanpa gawai bersama orang terdekat.'],
+    C7: ['Kontribusi sosial', 'Ikut Relawan Bakti BUMN atau aksi donor darah terdekat.'],
+  },
+  FINANCIAL: {
+    F1: ['Dana darurat', 'Hitung target dana darurat dengan kalkulator dan sisihkan otomatis di tanggal gajian.'],
+    F2: ['Rasa aman finansial', 'Mulai dari mencatat pemasukan & pengeluaran sebulan untuk melihat gambaran utuh.'],
+    F3: ['Perencanaan pengeluaran', 'Coba metode 50/30/20 untuk membagi penghasilan.'],
+    F4: ['Beban cicilan', 'Cek rasio cicilanmu; idealnya ≤ 30% penghasilan. Prioritaskan utang berbunga tinggi.'],
+    F5: ['Rencana jangka panjang', 'Tentukan satu tujuan (pensiun/pendidikan anak) dan hitung kebutuhannya.'],
+    F6: ['Proteksi & asuransi', 'Pastikan proteksi kesehatan dan jiwa memadai sebelum berinvestasi.'],
+    F7: ['Kebiasaan menabung/investasi', 'Mulai dengan nominal kecil tapi rutin setiap bulan.'],
+  },
+};
+// Butir Mini Assessment memakai indikator yang sama dengan butir 30-item.
+const MINI_TO_FULL = { MP1: 'P1', MP2: 'P2', MP3: 'P3', MS1: 'S1', MS2: 'S2', MS3: 'S7', MC1: 'C1', MC2: 'C2', MC3: 'C4', MF1: 'F1', MF2: 'F2', MF3: 'F3' };
+function indicatorOf(code) {
+  const c = MINI_TO_FULL[code] || code;
+  for (const d of Object.values(INDICATORS)) if (d[c]) return { indicator: d[c][0], tip: d[c][1] };
+  return { indicator: null, tip: null };
+}
+
+module.exports = { INSTRUMENTS, PROGRAMS, REC_MAP, COMMUNITIES, CONTENTS, INDICATORS, indicatorOf };

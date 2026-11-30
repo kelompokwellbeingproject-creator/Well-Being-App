@@ -92,7 +92,8 @@ function seed() {
       const { lastInsertRowid: iid } = db.run('INSERT INTO instruments(code,name,kind,version,status,description) VALUES(?,?,?,?,?,?)', ins.code, ins.name, ins.kind, ins.version, ins.status, ins.description);
       itemsByInst[ins.code] = { id: Number(iid), items: [] };
       ins.items.forEach(([code, dim, text, rev, rf], i) => {
-        const { lastInsertRowid } = db.run('INSERT INTO items(instrument_id,code,dimension,text,reverse,red_flag_threshold,order_no) VALUES(?,?,?,?,?,?,?)', iid, code, dim, text, rev ? 1 : 0, rf ?? null, i + 1);
+        const ind = C.indicatorOf(code);
+        const { lastInsertRowid } = db.run('INSERT INTO items(instrument_id,code,dimension,text,indicator,tip,reverse,red_flag_threshold,order_no) VALUES(?,?,?,?,?,?,?,?,?)', iid, code, dim, text, ind.indicator, ind.tip, rev ? 1 : 0, rf ?? null, i + 1);
         itemsByInst[ins.code].items.push({ id: Number(lastInsertRowid), code, dimension: dim, reverse: rev ? 1 : 0, red_flag_threshold: rf ?? null });
       });
     }

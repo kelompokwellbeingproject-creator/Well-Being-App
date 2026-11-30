@@ -2,24 +2,24 @@
 
 **Platform:** web responsif + PWA (dapat dipasang di ponsel). Layout desktop: sidebar; mobile: bottom navigation (Beranda, Jelajahi, Kalender, Komunitas, Profil).
 
-## Sitemap
+## Sitemap (v2 — hasil enhancement UX)
+Prinsip: **satu tempat untuk satu hal**. Beranda = ringkasan pribadi; menu 4 aspek = semua isi per pilar; "Jelajahi semua program" hanya diakses dari Beranda/navigasi bawah.
 ```
-Login (PN + password SSO)
-├─ Welcoming pegawai baru (4 slide + mood tracker) → Informed consent → Mini Assessment
-├─ Pekerja
-│  ├─ Beranda (sapaan, mood, 4 pilar, Rekomendasi untukmu, kegiatan, hasil terakhir, konten)
-│  ├─ Jelajahi Program → Wellbeing Corner per pilar → Detail program / Challenge / Booking
-│  ├─ Hasil & Riwayat → Detail hasil → (Layar dukungan Tingkat 1/2)
-│  ├─ Assessment (periodik Mei/Okt · sukarela)
-│  ├─ Wellbeing Calendar (detail kegiatan: daftar, check-in, umpan balik)
-│  ├─ Komunitas (pilih minat) → Saluran chat
-│  ├─ Konten edukasi → Detail
-│  ├─ Kalkulator finansial (8) · Timeline · Booking saya · Notifikasi
-│  └─ Profil (data HRIS, partisipasi, mood, aksesibilitas, privasi data)
-├─ Atasan: Wellbeing Unit
-├─ Admin RO: Dashboard RO · Kelola kalender · Program · Umpan balik · Siaran · Sesi RHCBP
-├─ Pihak ketiga: Klien & jadwal (rujukan HSC, booking, slot)
-└─ Super Admin CTR: Dashboard HC · Piloting & riset · Instrumen · Parameter & aturan · Kalender nasional · Program · Konten · Siaran · Umpan balik · Pengguna & role · Privasi & audit
+Login (animasi + sambutan bergantian) → layar "Halo, <nama>!"
+├─ Welcoming pegawai baru → Informed consent → Mini Assessment
+├─ Beranda
+│  ├─ Kondisi wellbeing-mu: 4 kartu pilar (skor & kategori; "Belum diisi" bila belum dinilai) → Rincian per pilar
+│  ├─ Rekomendasi untukmu (maks 5) → [Jelajahi semua program]
+│  └─ Agenda terdekat (3)
+├─ Wellbeing 4 Aspek (dropdown, satu terbuka)
+│  ├─ Happy Physic: Ringkasan & kondisiku · Program & challenge · Kegiatan · Komunitas olahraga · Konten kesehatan
+│  ├─ Happy Soul: Ringkasan · Layanan & program · Konseling Teman Cerita · Kegiatan · Konten mental health
+│  ├─ Happy Social: Ringkasan · Program · Komunitas & chat · Kegiatan · BRILiaN Talks & konten
+│  └─ Happy Financial: Ringkasan · Program · Kalkulator finansial · Konsultasi CFP · Edukasi finansial
+├─ Aktivitas Saya: Hasil assessment (→ rincian indikator per pilar) · Kalender · Komunitas saya · Booking & kegiatan · Kabar & timeline
+├─ Akun: Notifikasi · Profil, privasi & tampilan
+└─ Menu role (Atasan / Admin RO / Pihak ketiga / Super Admin) — tidak berubah
+Navigasi bawah (mobile): Beranda · Program · Hasil · Kalender · Profil
 ```
 
 ## Design system

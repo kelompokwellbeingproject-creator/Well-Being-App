@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS instruments(
 CREATE TABLE IF NOT EXISTS items(
   id INTEGER PRIMARY KEY, instrument_id INTEGER NOT NULL REFERENCES instruments(id),
   code TEXT NOT NULL, dimension TEXT NOT NULL CHECK(dimension IN ('PHYSIC','SOUL','SOCIAL','FINANCIAL')),
-  text TEXT NOT NULL, reverse INTEGER NOT NULL DEFAULT 0, red_flag_threshold INTEGER,
+  text TEXT NOT NULL, indicator TEXT, tip TEXT, reverse INTEGER NOT NULL DEFAULT 0, red_flag_threshold INTEGER,
   order_no INTEGER NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, UNIQUE(instrument_id, code));
 
 CREATE TABLE IF NOT EXISTS assessments(

@@ -49,6 +49,13 @@ function tx(fn) {
 
 const SCHEMA = require('./schema');
 
-function migrate() { exec(SCHEMA); }
+function migrate() {
+  exec(SCHEMA);
+  // Migrasi ringan untuk database yang dibuat versi sebelumnya.
+  const cols = all('PRAGMA table_info(items)').map((c) => c.name);
+  if (!cols.includes('indicator')) exec('ALTER TABLE items ADD COLUMN indicator TEXT; ALTER TABLE items ADD COLUMN tip TEXT;');
+  const { indicatorOf } = require('./catalog');
+  for (const it of all('SELECT id, code FROM items WHERE indicator IS NULL')) { const x = indicatorOf(it.code); if (x.indicator) run('UPDATE items SET indicator=?, tip=? WHERE id=?', x.indicator, x.tip, it.id); }
+}
 
 module.exports = { open, all, get, run, exec, tx, migrate, DATA_DIR, DB_FILE, raw: () => db };

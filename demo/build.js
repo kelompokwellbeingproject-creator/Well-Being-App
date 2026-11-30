@@ -41,6 +41,7 @@ const swapServerModules = {
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }
 @media (max-width: 960px) { .demo-badge { bottom: 78px; } }
+@media (min-width: 961px) { .demo-badge { left: 280px; } }
 `);
   let html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
   html = html.replace(/\s*<link rel="manifest"[^>]*>/, '')

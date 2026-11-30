@@ -53,7 +53,8 @@ export async function assessment(view, params, query) {
     const done = Object.keys(answers).length;
     view.innerHTML = html`<div style="max-width:860px">
       ${a.mode === 'ENTRANCE' ? html`<div class="hero mb"><div class="row gap nowrap"><div class="hero-mascots">${mascot('PHYSIC', 54)}${mascot('SOUL', 54)}</div><div style="position:relative;z-index:1">
-        <h2 class="mb0">Kenalan dulu, yuk! 👋</h2><p class="mb0" style="opacity:.92">Jawab ${total} pertanyaan singkat ini agar Wellbeing Hub bisa menyesuaikan program, info, dan kegiatan yang paling relevan untukmu.</p></div></div></div>` : ''}
+        <h2 class="mb0">Kenalan dulu, yuk! 👋</h2><p class="mb0" style="opacity:.92">Jawab ${total} pertanyaan singkat ini agar Wellbeing Hub bisa menyesuaikan program, info, dan kegiatan yang paling relevan untukmu.</p>
+        <button class="link-btn" data-skip style="color:#fff;text-decoration:underline;margin-top:6px">Lewati dulu, lihat-lihat aplikasinya</button></div></div></div>` : ''}
       <div class="card mb pad-sm"><div class="row between"><b>${a.instrument.name}</b><span class="small muted" data-saved>${done}/${total} terjawab · draf tersimpan otomatis</span></div>
         <div class="progress mt" aria-label="Progres"><i style="width:${(done / total) * 100}%"></i></div>
         <div class="chips mt">${pages.map((x, k) => html`<button class="chip" aria-pressed="${k === page}" data-go="${k}">${DIM[x.dim].happy} ${x.items.every((i) => answers[i.id]) ? '✓' : ''}</button>`)}</div></div>
@@ -82,6 +83,8 @@ export async function assessment(view, params, query) {
   });
   const go = async (k) => { await flush(); page = k; draw(); window.scrollTo(0, 0); };
   on(view, 'click', '[data-go]', (e, b) => go(Number(b.dataset.go)));
+  // Pegawai boleh menunda assessment awal; pilar akan ditandai "Belum diisi" di Beranda. Jawaban yang sudah ada tersimpan sebagai draf.
+  on(view, 'click', '[data-skip]', async () => { await flush(); try { sessionStorage.setItem('wb-skip-entrance', String(state.me.user.id)); } catch { /* */ } location.hash = '#/home'; });
   on(view, 'click', '[data-prev]', () => go(page - 1));
   on(view, 'click', '[data-next]', () => {
     const miss = pages[page].items.filter((i) => !answers[i.id]);
@@ -122,10 +125,10 @@ export async function result(view, params) {
     ${up.length ? html`<div class="alert ok">🎉<div><b>${up.map((d) => DIM[d].label).join(', ')} kamu meningkat</b> dibanding periode ${r.prevPeriodLabel}. Kerja bagus — pertahankan ya!</div></div>` : ''}
     ${pendingSupport ? html`<div class="alert warn">${icon('heart')}<div>Kami ingin memastikan kamu mendapat dukungan yang tepat. <a href="#/support/${r.referral.id}"><b>Lihat pilihan dukungan</b></a></div></div>` : ''}
     <div class="grid g-main">
-      <div class="grid g2">${ordered.map((d) => html`<div class="dim-card" style="background:${DIM[d].soft}">
+      <div class="grid g2">${ordered.map((d) => html`<a class="dim-card dim-link" href="#/result/${r.id}/${d}" style="background:${DIM[d].soft}" aria-label="Lihat rincian ${DIM[d].happy}">
         ${ring(r.dims[d].score, DIM[d].color)}
         <div style="min-width:0"><div class="row"><h3 class="mb0" style="color:${DIM[d].color}">${DIM[d].happy}</h3>${catBadge(r.dims[d].category)}</div>
-          <p class="small mb0 mt" style="margin-top:6px">${SUPPORTIVE[d][r.dims[d].category]}</p>${r.compare ? html`<div class="xs mt" style="margin-top:6px">vs ${r.prevPeriodLabel}: ${trendTxt(r.compare[d])}</div>` : ''}</div></div>`)}</div>
+          <p class="small mb0 mt" style="margin-top:6px">${SUPPORTIVE[d][r.dims[d].category]}</p>${r.compare ? html`<div class="xs mt" style="margin-top:6px">vs ${r.prevPeriodLabel}: ${trendTxt(r.compare[d])}</div>` : ''}<span class="cond-more" style="color:${DIM[d].color}">Lihat rincian indikator ›</span></div></a>`)}</div>
       <div class="card"><h3>Peta keseimbangan</h3><div class="chart-box"><canvas id="radar" aria-label="Grafik radar skor per dimensi"></canvas></div>
         <p class="xs muted mb0">Skor 0–100 · Baik ≥ ${r.cutoffs.baik} · Perlu Penguatan ${r.cutoffs.penguatan}–${r.cutoffs.baik - 0.1} · Perlu Dukungan &lt; ${r.cutoffs.penguatan}</p></div>
     </div>
@@ -189,4 +192,33 @@ export async function support(view, params, query) {
   const respond = async (agree) => { try { await api.post(`/api/support/${r.id}/respond`, { agree }); toast(agree ? 'Terima kasih, HSC akan menghubungimu.' : 'Baik, pilihanmu kami hormati.', 'success'); rerender(); } catch (e) { toast(e.message, 'error'); } };
   on(view, 'click', '[data-yes]', () => respond(true));
   on(view, 'click', '[data-no]', () => respond(false));
+}
+
+// Rincian per pilar: indikator mana yang sudah kuat dan mana yang perlu perhatian.
+const ANSWER = ['', 'Sangat Tidak Setuju', 'Tidak Setuju', 'Netral', 'Setuju', 'Sangat Setuju'];
+const IND_STATUS = { KUAT: ['Kekuatanmu', 'ok'], CUKUP: ['Cukup', 'mid'], PERHATIAN: ['Perlu perhatian', 'low'] };
+export async function dimDetail(view, params) {
+  const k = String(params.dim).toUpperCase();
+  const d = await api.get(`/api/results/${params.id}/dimension/${k}`);
+  document.getElementById('page-title').textContent = `Rincian ${DIM[k].happy}`;
+  const back = document.querySelector('[data-back]'); if (back) back.href = `#/result/${d.id}`;
+  const count = (st) => d.indicators.filter((i) => i.status === st).length;
+  const diff = d.prev ? Math.round((d.score - d.prev.score) * 10) / 10 : null;
+  view.innerHTML = html`<div class="stack" style="max-width:960px">
+    <div class="chips">${DIMS.map((x) => html`<a class="chip" href="#/result/${d.id}/${x}" aria-pressed="${x === k}">${DIM[x].happy}</a>`)}</div>
+    <div class="card" style="background:${DIM[k].soft};border:0"><div class="row gap">
+      ${mascot(k, 80, 'bounce')}<div style="flex:1;min-width:220px"><p class="small muted mb0">${d.instrument} · ${d.periodLabel}</p><h2 class="mb0" style="color:${DIM[k].color}">${DIM[k].happy}</h2>
+        <div class="row" style="margin-top:6px">${catBadge(d.category)}${d.prev ? html`<span class="trend ${diff >= 5 ? 'naik' : diff <= -5 ? 'turun' : 'tetap'}">${diff > 0 ? '▲ +' : diff < 0 ? '▼ ' : '● '}${diff} vs ${d.prev.periodLabel}</span>` : ''}</div>
+        <p class="small mb0" style="margin-top:8px">${SUPPORTIVE[k][d.category]}</p></div>
+      <div class="score-ring" style="--v:${d.score};--c:${DIM[k].color};width:96px;height:96px"><span style="width:78px;height:78px;font-size:1.5rem">${Math.round(d.score)}</span></div></div></div>
+    <div class="grid g3">${['KUAT', 'CUKUP', 'PERHATIAN'].map((st) => html`<div class="card stat"><div class="v">${count(st)}</div><div class="l"><span class="badge ${IND_STATUS[st][1]}">${IND_STATUS[st][0]}</span></div></div>`)}</div>
+    <section class="card"><h3>Indikator ${DIM[k].label}</h3><p class="small muted">Diurutkan dari yang paling perlu perhatian. Skor indikator 0–100 dari jawabanmu.</p>
+      <div class="list">${d.indicators.map((i) => html`<div class="ind ind-${i.status.toLowerCase()}">
+        <div class="row between nowrap"><b>${i.indicator}</b><span class="badge ${IND_STATUS[i.status][1]}">${IND_STATUS[i.status][0]}</span></div>
+        <div class="progress" style="margin:8px 0"><i style="width:${Math.max(4, i.score)}%;background:${i.status === 'KUAT' ? 'var(--ok)' : i.status === 'CUKUP' ? '#F2B34A' : 'var(--low)'}"></i></div>
+        <p class="xs muted mb0">“${i.text}” — jawabanmu: <b>${ANSWER[i.answer]}</b></p>
+        ${i.status !== 'KUAT' && i.tip ? html`<p class="small mb0" style="margin-top:6px">💡 ${i.tip}</p>` : ''}</div>`)}</div></section>
+    <section class="card"><div class="card-head"><h3 class="mb0">Program yang bisa membantu</h3><a class="small bold" href="#/pillar/${k}?tab=program">Semua program ${DIM[k].label}</a></div>
+      <div class="list">${d.recommendations.map((p) => html`<a class="rec" href="${p.action || '#/program/' + p.code}"><div class="rec-ico" style="background:${DIM[k].soft};color:${DIM[k].color}">${icon('sparkle', 22)}</div><div class="grow"><h4>${p.name}</h4><p class="small muted mb0">${p.description}</p></div>${icon('right', 18)}</a>`)}</div></section>
+    <p class="xs muted">${icon('lock', 14)} Rincian ini hanya dapat dilihat olehmu.</p></div>`;
 }

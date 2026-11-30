@@ -214,6 +214,31 @@ router.get('/results/:id', (req, res) => {
     cutoffs: W.cutoffs() });
 });
 
+// Rincian hasil per pilar: indikator (butir) mana yang sudah kuat dan mana yang perlu perhatian. Hanya milik sendiri.
+router.get('/results/:id/dimension/:dim', (req, res) => {
+  const dim = String(req.params.dim).toUpperCase();
+  if (!R.DIMENSIONS.includes(dim)) return bad(res, 'Pilar tidak dikenal.', 404);
+  const list = W.submitted(req.user.id);
+  const a = req.params.id === 'latest' ? list[0] : list.find((x) => x.id === Number(req.params.id));
+  if (!a) return bad(res, 'Hasil tidak ditemukan.', 404);
+  const dims = W.dimsOf(a.id);
+  if (!dims[dim]) return bad(res, 'Pilar ini belum dinilai pada assessment tersebut.', 404);
+  const rows = db.all(`SELECT i.code, i.text, i.indicator, i.tip, i.reverse, an.value FROM answers an JOIN items i ON i.id=an.item_id
+    WHERE an.assessment_id=? AND i.dimension=? ORDER BY i.order_no`, a.id, dim);
+  const indicators = rows.map((r) => {
+    const v = r.reverse ? 6 - r.value : r.value;
+    const score = ((v - 1) / 4) * 100;
+    return { code: r.code, indicator: r.indicator || r.text, text: r.text, tip: r.tip, answer: r.value, score, status: score >= 75 ? 'KUAT' : score >= 50 ? 'CUKUP' : 'PERHATIAN' };
+  }).sort((x, y) => x.score - y.score);
+  const idx = list.indexOf(a);
+  const prev = list[idx + 1] ? W.dimsOf(list[idx + 1].id)[dim] : null;
+  const recs = R.recommend({ dims: { [dim]: dims[dim] }, stage: W.careerStageOf(req.user), programs: W.programsFor(req.user), map: db.all('SELECT * FROM recommendation_map'),
+    participated: W.participatedSet(req.user.id), max: 3, ongoing: W.ongoingPrograms(req.user).filter((p) => p.dimension === dim) });
+  res.json({ id: a.id, dimension: dim, period: a.period_code, periodLabel: R.periodLabel(a.period_code), instrument: a.instrument_name, at: a.submitted_at,
+    score: dims[dim].score, category: dims[dim].category, prev: prev ? { score: prev.score, category: prev.category, periodLabel: R.periodLabel(list[idx + 1].period_code) } : null,
+    indicators, recommendations: recs });
+});
+
 // ---------------- Tindak lanjut risiko tinggi (BR-07, BR-08) ----------------
 router.get('/support/:id', (req, res) => {
   const r = db.get('SELECT id, tier, status, consent_contact, due_at, created_at FROM referrals WHERE id=? AND user_id=?', req.params.id, req.user.id);
