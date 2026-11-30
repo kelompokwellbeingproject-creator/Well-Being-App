@@ -53,7 +53,7 @@ export async function assessment(view, params, query) {
     const done = Object.keys(answers).length;
     view.innerHTML = html`<div style="max-width:860px">
       ${a.mode === 'ENTRANCE' ? html`<div class="hero mb"><div class="row gap nowrap"><div class="hero-mascots">${mascot('PHYSIC', 54)}${mascot('SOUL', 54)}</div><div style="position:relative;z-index:1">
-        <h2 class="mb0">Kenalan dulu, yuk! 👋</h2><p class="mb0" style="opacity:.92">Jawab ${total} pertanyaan singkat ini agar Wellbeing Hub bisa menyesuaikan program, info, dan kegiatan yang paling relevan untukmu.</p>
+        <h2 class="mb0">Kenalan dulu, yuk! 👋</h2><p class="mb0" style="opacity:.92">Jawab ${total} pertanyaan singkat ini agar BRIVANA bisa menyesuaikan program, info, dan kegiatan yang paling relevan untukmu.</p>
         <button class="link-btn" data-skip style="color:#fff;text-decoration:underline;margin-top:6px">Lewati dulu, lihat-lihat aplikasinya</button></div></div></div>` : ''}
       <div class="card mb pad-sm"><div class="row between"><b>${a.instrument.name}</b><span class="small muted" data-saved>${done}/${total} terjawab · draf tersimpan otomatis</span></div>
         <div class="progress mt" aria-label="Progres"><i style="width:${(done / total) * 100}%"></i></div>

@@ -8,7 +8,12 @@ export function html(strs, ...vals) { let o = strs[0]; vals.forEach((v, i) => { 
 export const state = { me: null, unread: 0 };
 
 // Identitas aplikasi — satu tempat untuk mengganti logo/nama (mis. logo BRIVana: taruh file di public/assets/ lalu ubah `logo`).
-export const BRAND = { logo: 'assets/bri-logo.png', logoAlt: 'BRI', name: 'Wellbeing Hub', tagline: 'INSAN BRILIAN' };
+export const BRAND = {
+  name: 'BRIVANA', tagline: 'Your Journey to Better Living',
+  icon: 'assets/brivana-icon.svg', iconSmall: 'assets/brivana-icon-small.svg', mark: 'assets/brivana-mark.svg', markWhite: 'assets/brivana-mark-white.svg',
+};
+// Wordmark: "BRI" biru tua + "VANA" biru cerah (versi negatif di latar gelap).
+export const wordmark = (negative = false, cls = '') => raw(`<span class="wordmark ${negative ? 'neg' : ''} ${cls}" aria-label="BRIVANA"><b>BRI</b><i>VANA</i></span>`);
 
 async function request(method, url, body) {
   // Versi HTML statis: permintaan dilayani oleh "server" yang berjalan di browser (lihat demo/).

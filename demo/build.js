@@ -44,9 +44,10 @@ const swapServerModules = {
 @media (min-width: 961px) { .demo-badge { left: 280px; } }
 `);
   let html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
-  html = html.replace(/\s*<link rel="manifest"[^>]*>/, '')
+  fs.copyFileSync(path.join(pub, 'manifest.webmanifest'), path.join(OUT, 'manifest.webmanifest'));
+  html = html
     .replace('<script type="module" src="js/app.js"></script>', '<script src="app.js" defer></script>')
-    .replace('<title>BRI Wellbeing Hub</title>', '<title>BRI Wellbeing Hub (Demo)</title>');
+    .replace('<title>BRIVANA — Your Journey to Better Living</title>', '<title>BRIVANA (Demo)</title>');
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
   const size = (fs.statSync(path.join(OUT, 'app.js')).size / 1024).toFixed(0);

@@ -1,5 +1,5 @@
 // Shell aplikasi: autentikasi, navigasi per role, router, mood check-in harian, notifikasi real-time.
-import { api, html, state, $, on, toast, has, initials, ymd, BRAND } from './core.js';
+import { api, html, state, $, on, toast, has, initials, ymd, BRAND, wordmark } from './core.js';
 import { icon, mascot } from './art.js';
 import { moodModal } from './pages/mood.js';
 
@@ -114,7 +114,7 @@ function shell() {
   $('#root').innerHTML = html`
   <div class="app" id="app">
     <aside class="sidebar" aria-label="Navigasi utama">
-      <div class="brand"><div class="brand-logo"><img src="${BRAND.logo}" alt="${BRAND.logoAlt}"></div><div class="brand-name lbl">${BRAND.name}<small>${BRAND.tagline}</small></div></div>
+      <div class="brand"><img class="brand-icon" src="${BRAND.icon}" alt="BRIVANA" width="40" height="40"><div class="brand-name lbl">${wordmark(true)}<small>${BRAND.tagline}</small></div></div>
       ${employeeNav()}
       ${navGroups().map((grp) => html`<div class="nav-group"><div class="nav-title">${grp.title}</div>${grp.items.map(navLink)}</div>`)}
       <div class="nav-group"><div class="nav-title">Akun</div>
@@ -230,8 +230,8 @@ async function router() {
   if (m.route.bare) { shellReady = false; const root = freshRoot(); const fn = await m.route.page(); return fn(root, m.params, m.query); }
   if (!shellReady || !$('#view')) { freshRoot(); shell(); shellReady = true; connectStream(); }
   markActive(hash);
-  $('#page-title').textContent = m.route.title || 'Wellbeing Hub';
-  document.title = `${m.route.title || 'Beranda'} · BRI Wellbeing Hub`;
+  $('#page-title').textContent = m.route.title || 'BRIVANA';
+  document.title = `${m.route.title || 'Beranda'} · BRIVANA`;
   const back = $('[data-back]'); back.hidden = !m.route.back; if (m.route.back) back.href = m.route.back;
   // Elemen #view diganti baru setiap navigasi agar event listener halaman sebelumnya tidak menumpuk.
   const old = $('#view'); const view = old.cloneNode(false); old.replaceWith(view);

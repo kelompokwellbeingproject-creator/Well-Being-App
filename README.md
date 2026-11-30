@@ -1,4 +1,6 @@
-# BRI Wellbeing Hub — Prototipe Web System
+# BRIVANA — Your Journey to Better Living
+
+Prototipe web system **Well-being App BRI** (sebelumnya bernama kerja *BRI Wellbeing Hub*).
 
 Web system **Well-being App BRI** sesuai *Kertas Kerja Pengembangan Aplikasi Well-being BRI*: mini wellbeing assessment, hasil & rekomendasi 4 aspek (Physic, Soul, Social, Financial), tindak lanjut risiko tinggi, booking konseling, challenge, komunitas, wellbeing calendar, notifikasi per role, dashboard agregat, dan mode piloting/riset.
 

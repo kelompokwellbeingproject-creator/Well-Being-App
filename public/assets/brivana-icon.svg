@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="BRIVANA">
+  <!-- Logo tunggal: empat kelopak tumbuh di atas pita BRI Blue bertuliskan BRI -->
+  <defs><clipPath id="r"><rect width="120" height="120" rx="28"/></clipPath></defs>
+  <g clip-path="url(#r)">
+    <rect width="120" height="120" fill="#0A7BD8"/>
+    <rect y="77" width="120" height="43" fill="#00529C"/>
+    <g transform="translate(26 8) scale(.57)">
+      <circle cx="60" cy="13" r="8.5" fill="#FFFFFF"/>
+      <path d="M6 57c22-6 47-2 60 16-1 17-9 28-23 28C20 101 7 83 6 57z" fill="#A9DCF7"/>
+      <path d="M114 57c-22-6-47-2-60 16 1 17 9 28 23 28 23 0 36-18 37-44z" fill="#00529C"/>
+      <path d="M60 101c-14-8-20-22-17-38 2-12 9-21 14-26l3 9 3-9c5 5 12 14 14 26 3 16-3 30-17 38z" fill="#FFFFFF"/>
+    </g>
+    <text x="60" y="110" text-anchor="middle" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="30" font-weight="800" fill="#FFFFFF" letter-spacing="1">BRI</text>
+  </g>
+</svg>

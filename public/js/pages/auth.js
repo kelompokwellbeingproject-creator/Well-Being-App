@@ -1,5 +1,5 @@
 // Login (PN + password SSO), welcoming pegawai baru, dan informed consent (BR-09).
-import { api, html, state, $, on, toast, formData, DIM, DIMS, MOODS, BRAND } from '../core.js';
+import { api, html, state, $, on, toast, formData, DIM, DIMS, MOODS, BRAND, wordmark } from '../core.js';
 import { icon, mascot, weather } from '../art.js';
 import { moodPicker, bindPicker, saveMood } from './mood.js';
 import { refreshMe } from '../app.js';
@@ -15,17 +15,18 @@ const timeGreet = () => { const h = new Date().getHours(); return h < 11 ? ['Sel
 const reduceMotion = () => document.documentElement.dataset.motion === 'reduce' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export async function login(root) {
-  document.title = 'Masuk · BRI Wellbeing Hub';
+  document.title = 'Masuk · BRIVANA';
   let demos = [];
   try { demos = await api.get('/api/auth/demo-accounts'); } catch { /* */ }
   const [g, gi] = timeGreet();
   root.innerHTML = html`<div class="auth">
     <section class="auth-art" aria-label="Sambutan">
       <div class="bubbles" aria-hidden="true">${[...Array(12)].map((_, n) => html`<i style="--x:${(n * 37) % 100}%;--d:${8 + (n % 5) * 2}s;--s:${10 + (n % 4) * 10}px;--delay:-${n * 1.3}s"></i>`)}</div>
-      <div class="row" style="position:relative;z-index:1"><span style="background:#fff;border-radius:12px;padding:8px 10px;display:inline-flex"><img src="${BRAND.logo}" alt="${BRAND.logoAlt}" height="30"></span></div>
+      <div class="auth-logo"><img src="${BRAND.markWhite}" alt="" width="54" height="56"><div>${wordmark(true)}<small>${BRAND.tagline}</small></div></div>
       <div style="position:relative;z-index:1">
         <p class="auth-greet">${g}, Insan BRILiaN ${gi}</p>
-        <h1 class="auth-title">Selamat datang di<br><span>BRI Wellbeing Hub</span></h1>
+        <h1 class="auth-title">Selamat datang di<br><span>BRIVANA</span></h1>
+        <p class="auth-sub">Ruang tumbuh yang teduh untuk merawat diri — fisik, mental, sosial, dan finansial.</p>
         <div class="speech" aria-live="polite"><span data-speech></span><i class="caret" aria-hidden="true"></i></div>
         <div class="hero-mascots auth-mascots">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.18}s" title="${DIM[d].happy}">${mascot(d, 78)}<small>${DIM[d].happy.replace('Happy ', '')}</small></div>`)}</div>
       </div>
@@ -85,7 +86,8 @@ function welcomeSplash(me) {
     : 'Senang melihatmu kembali. Yuk cek kondisi wellbeing-mu hari ini.';
   const el = document.createElement('div');
   el.className = 'splash'; el.setAttribute('role', 'status');
-  el.innerHTML = String(html`<div class="splash-inner"><div class="hero-mascots splash-mascots">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.12}s">${mascot(d, 72)}</div>`)}</div>
+  el.innerHTML = String(html`<div class="splash-inner"><img class="splash-mark" src="${BRAND.markWhite}" alt="" width="92" height="95"><div class="splash-wm">${wordmark(true)}</div>
+    <div class="hero-mascots splash-mascots">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.12}s">${mascot(d, 52)}</div>`)}</div>
     <h1>${g}, ${first}! 👋</h1><p>${sub}</p><div class="splash-bar"><i></i></div></div>`);
   document.body.append(el);
   return new Promise((r) => setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); r(); }, 350); }, reduceMotion() ? 600 : 1700));
@@ -98,7 +100,7 @@ export async function welcome(root) {
   const slides = [
     html`<div class="onb-slide"><div class="hero-mascots" style="justify-content:center">${DIMS.map((d) => mascot(d, 80, 'bounce'))}</div>
       <h1 class="mt">Selamat datang di keluarga besar BRI, ${first}! 🎉</h1>
-      <p class="lead muted">Kami senang kamu bergabung sebagai <b>${me.user.employment_type}</b> di <b>${me.user.unit_name}</b>. BRI Wellbeing Hub akan menemanimu menjaga keseimbangan fisik, mental, sosial, dan finansial sejak hari pertama.</p></div>`,
+      <p class="lead muted">Kami senang kamu bergabung sebagai <b>${me.user.employment_type}</b> di <b>${me.user.unit_name}</b>. BRIVANA akan menemanimu menjaga keseimbangan fisik, mental, sosial, dan finansial sejak hari pertama.</p></div>`,
     html`<div class="onb-slide"><h2>Mengenal BRI dalam 1 menit</h2>
       <div class="grid g2 mt" style="text-align:left">
         <div class="card flat"><h3>🏦 Bank Rakyat Indonesia</h3><p class="small muted mb0">Sejak 1895 melayani rakyat Indonesia, kini menjadi salah satu bank dengan jaringan terluas hingga pelosok negeri.</p></div>
@@ -114,7 +116,7 @@ export async function welcome(root) {
   ];
   let i = 0;
   root.innerHTML = html`<div style="min-height:100vh;padding:24px 16px;background:var(--bg)"><div class="onb card">
-    <div class="row between"><img src="${BRAND.logo}" alt="${BRAND.logoAlt}" height="28"><span class="badge orange">Welcoming Insan BRILiaN Baru</span></div>
+    <div class="row between"><span class="row nowrap" style="gap:8px"><img src="${BRAND.icon}" alt="" width="34" height="34">${wordmark()}</span><span class="badge orange">Welcoming Insan BRILiaN Baru</span></div>
     <div data-slide></div>
     <div class="dots mb" data-dots></div>
     <div class="row between"><button class="btn ghost" data-prev>Sebelumnya</button><button class="btn primary" data-next>Lanjut</button></div>

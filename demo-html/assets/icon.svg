@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0857C3"/><path d="M32 50C18 40 11 32 11 23c0-6 5-11 11-11 4 0 8 2 10 6 2-4 6-6 10-6 6 0 11 5 11 11 0 9-7 17-21 27z" fill="#fff"/><path d="M20 30h7l3-6 4 12 3-6h7" stroke="#F37021" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="BRIVANA">
+  <!-- Versi ≤32 px: tulisan BRI dilepas, hanya pita BRI Blue -->
+  <defs><clipPath id="r"><rect width="120" height="120" rx="28"/></clipPath></defs>
+  <g clip-path="url(#r)">
+    <rect width="120" height="120" fill="#0A7BD8"/>
+    <rect y="98" width="120" height="22" fill="#00529C"/>
+    <g transform="translate(14 8) scale(.77)">
+      <circle cx="60" cy="13" r="9" fill="#FFFFFF"/>
+      <path d="M6 57c22-6 47-2 60 16-1 17-9 28-23 28C20 101 7 83 6 57z" fill="#A9DCF7"/>
+      <path d="M114 57c-22-6-47-2-60 16 1 17 9 28 23 28 23 0 36-18 37-44z" fill="#00529C"/>
+      <path d="M60 101c-14-8-20-22-17-38 2-12 9-21 14-26l3 9 3-9c5 5 12 14 14 26 3 16-3 30-17 38z" fill="#FFFFFF"/>
+    </g>
+  </g>
+</svg>

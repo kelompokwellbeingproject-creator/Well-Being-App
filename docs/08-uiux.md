@@ -22,8 +22,15 @@ Login (animasi + sambutan bergantian) → layar "Halo, <nama>!"
 Navigasi bawah (mobile): Beranda · Program · Hasil · Kalender · Profil
 ```
 
+## Identitas: BRIVANA
+- **Nama:** BRI + *Vana* (Sanskerta: hutan, ruang tumbuh yang teduh), bergema dengan *nirvana*. Tagline: *Your Journey to Better Living*.
+- **Logo** (SVG di `public/assets/`): `brivana-mark.svg` (lotus berwarna), `brivana-mark-white.svg` (versi negatif di latar biru), `brivana-icon.svg` (logo tunggal dengan pita BRI — sidebar, ikon aplikasi), `brivana-icon-small.svg` (≤ 32 px tanpa tulisan BRI — favicon), PNG 180/192/512 untuk ikon layar utama HP.
+- **Aturan pakai:** sidebar terbuka = logo tunggal + wordmark BRIVANA (BRI putih, VANA Sky Blue di latar gelap); sidebar ringkas/favicon = logo tunggal saja.
+- **Palet:** BRI Blue #00529C · Nusantara Blue #0A7BD8 · Sky Blue #7CC8F2. Nama & path logo diatur di `BRAND` (`public/js/core.js`).
+- Logo di repo adalah rekonstruksi vektor dari konsep desain; ganti file SVG dengan file master dari desainer bila tersedia (nama file tetap).
+
 ## Design system
-- **Warna BRI:** #0857C3 (utama), #307FE2, #71C5E8; aksen oranye #F37021 untuk ajakan utama.
+- **Warna:** palet BRIVANA di atas; aksen oranye #F37021 untuk ajakan utama.
 - **Warna 4 aspek:** Physic biru #307FE2 · Soul merah muda #E8578A · Social hijau #1FA27A · Financial emas #E59A12.
 - **Kategori:** Baik (hijau) · Perlu Penguatan (kuning) · Perlu Dukungan (merah lembut) — tanpa label "buruk".
 - **Logo/maskot 4 aspek:** karakter SVG ceria (Happy Physic, Happy Soul, Happy Social, Happy Financial).

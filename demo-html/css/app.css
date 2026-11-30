@@ -1,7 +1,7 @@
-/* BRI Wellbeing Hub — Design System
-   Warna identitas BRI: #0857C3 (utama), #307FE2, #71C5E8. Nada: hangat, suportif, tidak menghakimi. */
+/* BRIVANA — Design System
+   Palet BRIVANA: BRI Blue #00529C, Nusantara Blue #0A7BD8, Sky Blue #7CC8F2 (selaras identitas BRI). Nada: hangat, suportif, tidak menghakimi. */
 :root {
-  --bri-900: #04306B; --bri-800: #06448F; --bri-700: #0857C3; --bri-500: #307FE2; --bri-300: #71C5E8; --bri-100: #E6F0FC; --bri-50: #F3F7FD;
+  --bri-900: #003A70; --bri-800: #00529C; --bri-700: #0868C0; --bri-500: #0A7BD8; --bri-300: #7CC8F2; --bri-100: #E6F0FC; --bri-50: #F3F7FD;
   --orange: #F37021; --orange-soft: #FFEDE3;
   --physic: #307FE2; --soul: #E8578A; --social: #1FA27A; --financial: #E59A12;
   --ok: #138A65; --ok-bg: #E3F6EF; --mid: #A86400; --mid-bg: #FFF2D6; --low: #C7354F; --low-bg: #FDE8EC;
@@ -35,7 +35,7 @@ img, svg { max-width: 100%; }
 
 /* ---------- Layout ---------- */
 .app { display: grid; grid-template-columns: 264px 1fr; min-height: 100vh; }
-.sidebar { background: linear-gradient(180deg, var(--bri-800), var(--bri-900)); color: #fff; padding: 20px 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.sidebar { background: linear-gradient(180deg, #00529C, #00447F); color: #fff; padding: 20px 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; }
 .brand-logo { background: #fff; border-radius: 10px; padding: 6px 8px; display: grid; place-items: center; }
 .brand-logo img { height: 26px; display: block; }
@@ -45,7 +45,7 @@ img, svg { max-width: 100%; }
 .nav-title { font-size: .7rem; text-transform: uppercase; letter-spacing: .09em; opacity: .6; padding: 6px 10px; font-weight: 700; }
 .nav-link { display: flex; align-items: center; gap: 10px; color: #E8F1FF; padding: 9px 12px; border-radius: 10px; font-weight: 600; font-size: .93rem; }
 .nav-link:hover { background: rgba(255, 255, 255, .09); text-decoration: none; }
-.nav-link.active { background: #fff; color: var(--bri-700); }
+.nav-link.active { background: #0A7BD8; color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
 .nav-link .count { margin-left: auto; background: var(--orange); color: #fff; border-radius: 99px; padding: 0 7px; font-size: .72rem; }
 .sidebar .me-card { margin-top: auto; background: rgba(255, 255, 255, .08); border-radius: 12px; padding: 10px; display: flex; gap: 10px; align-items: center; }
 .avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--bri-300); color: var(--bri-900); display: grid; place-items: center; font-weight: 800; flex: none; font-size: .9rem; }
@@ -321,7 +321,7 @@ a.tab:hover { color: var(--bri-700); }
 .ind-perhatian { border-left-color: var(--low); } .ind-cukup { border-left-color: #F2B34A; } .ind-kuat { border-left-color: var(--ok); }
 
 /* Login: animasi & sambutan */
-.auth-art { background: linear-gradient(130deg, #06448F, #0857C3, #307FE2, #71C5E8, #0857C3); background-size: 300% 300%; animation: grad 14s ease infinite; }
+.auth-art { background: linear-gradient(130deg, #00447F, #00529C, #0A7BD8, #7CC8F2, #00529C); background-size: 300% 300%; animation: grad 14s ease infinite; }
 @keyframes grad { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 .bubbles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .bubbles i { position: absolute; bottom: -40px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: rgba(255, 255, 255, .16); animation: rise var(--d) linear infinite; animation-delay: var(--delay); }
@@ -341,7 +341,7 @@ a.tab:hover { color: var(--bri-700); }
 @keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-10px) rotate(-3deg); } 55% { transform: translateY(0) rotate(2deg); } }
 .auth-card { animation: slideUp .6s .15s both; }
 @media (max-width: 860px) { .auth-title { font-size: 1.6rem; } .speech { min-height: 64px; font-size: .9rem; } .auth-mascots .mascot { width: 56px; height: 56px; } }
-.splash { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: linear-gradient(140deg, #0857C3, #307FE2 60%, #71C5E8); color: #fff; text-align: center; padding: 24px; animation: fade .25s; }
+.splash { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: linear-gradient(140deg, #00529C, #0A7BD8 60%, #7CC8F2); color: #fff; text-align: center; padding: 24px; animation: fade .25s; }
 .splash.out { opacity: 0; transition: opacity .35s; }
 .splash h1 { color: #fff; font-size: 2rem; animation: slideUp .5s .2s both; }
 .splash p { font-size: 1.05rem; opacity: .95; max-width: 460px; margin: 0 auto 18px; animation: slideUp .5s .35s both; }
@@ -364,6 +364,26 @@ a.tab:hover { color: var(--bri-700); }
   .app.mini .nav-acc .acc-head { justify-content: center; }
   .app.mini .me-card { justify-content: center; padding: 8px 0; }
 }
+
+/* ===================== Identitas BRIVANA ===================== */
+.wordmark { font-weight: 800; letter-spacing: -.01em; white-space: nowrap; font-style: normal; line-height: 1; }
+.wordmark b { color: #00529C; font-weight: 800; } .wordmark i { color: #0A7BD8; font-style: normal; }
+.wordmark.neg b { color: #fff; } .wordmark.neg i { color: #7CC8F2; }
+.brand { gap: 12px; }
+.brand-icon { border-radius: 11px; flex: none; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
+.brand-name .wordmark { font-size: 1.3rem; display: block; }
+.brand-name small { margin-top: 4px; font-size: .66rem; letter-spacing: .01em; opacity: .8; }
+.app.mini .brand-icon { width: 44px; height: 44px; }
+.auth-logo { display: flex; align-items: center; gap: 12px; position: relative; z-index: 1; }
+.auth-logo .wordmark { font-size: 1.9rem; display: block; }
+.auth-logo small { display: block; font-size: .82rem; opacity: .9; margin-top: 4px; font-weight: 600; }
+.auth-title span { background: linear-gradient(90deg, #fff, #BFE6FB); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.auth-sub { opacity: .92; max-width: 460px; margin-top: -4px; animation: slideUp .7s .18s both; }
+.splash-mark { animation: slideUp .5s both, hop 2.4s ease-in-out .5s infinite; }
+.splash-wm .wordmark { font-size: 2.6rem; display: inline-block; margin: 6px 0 14px; animation: slideUp .5s .1s both; }
+.splash-wm .wordmark i { color: #E3F5FF; }
+.onb .wordmark { font-size: 1.35rem; }
+@media (max-width: 860px) { .auth-logo .wordmark { font-size: 1.5rem; } .auth-logo img { width: 44px; height: 46px; } }
 
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }
