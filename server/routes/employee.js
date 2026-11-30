@@ -49,7 +49,7 @@ router.post('/onboarding/complete', (req, res) => {
 });
 
 router.put('/profile/prefs', (req, res) => {
-  const allowed = ['textSize', 'contrast', 'leaderboard', 'reduceMotion'];
+  const allowed = ['textSize', 'contrast', 'leaderboard', 'reduceMotion', 'navMode'];
   const prefs = { ...req.user.prefs };
   for (const k of allowed) if (k in (req.body || {})) prefs[k] = req.body[k];
   db.run('UPDATE users SET prefs=? WHERE id=?', JSON.stringify(prefs), req.user.id);

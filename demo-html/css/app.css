@@ -351,6 +351,20 @@ a.tab:hover { color: var(--bri-700); }
 @keyframes load { from { transform: scaleX(0); } }
 :root[data-motion="reduce"] .bubbles, :root[data-motion="reduce"] .caret { display: none; }
 
+/* Menu samping ringkas (ikon saja) — opsi tampilan di layar lebar */
+@media (min-width: 961px) {
+  .app { transition: grid-template-columns .2s; }
+  .app.mini { grid-template-columns: 78px 1fr; }
+  .app.mini .sidebar { padding: 16px 10px; overflow-x: hidden; }
+  .app.mini .lbl, .app.mini .nav-title, .app.mini .chev, .app.mini .acc-body, .app.mini .nav-link .count { display: none !important; }
+  .app.mini .brand { justify-content: center; padding: 4px 0 12px; }
+  .app.mini .brand-logo img { height: 20px; }
+  .app.mini .nav-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .12); }
+  .app.mini .nav-link { justify-content: center; padding: 10px 0; }
+  .app.mini .nav-acc .acc-head { justify-content: center; }
+  .app.mini .me-card { justify-content: center; padding: 8px 0; }
+}
+
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }
 @media (max-width: 960px) { .demo-badge { bottom: 78px; } }

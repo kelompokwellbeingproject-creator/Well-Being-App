@@ -1,5 +1,5 @@
 // Shell aplikasi: autentikasi, navigasi per role, router, mood check-in harian, notifikasi real-time.
-import { api, html, state, $, on, toast, has, initials, ymd } from './core.js';
+import { api, html, state, $, on, toast, has, initials, ymd, BRAND } from './core.js';
 import { icon, mascot } from './art.js';
 import { moodModal } from './pages/mood.js';
 
@@ -65,7 +65,7 @@ function navGroups() {
     ['#/ctr/content', 'book', 'Konten'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;
 }
-const navLink = ([h, i, l]) => html`<a class="nav-link" href="${h}">${icon(i, 18)}<span>${l}</span></a>`;
+const navLink = ([h, i, l]) => html`<a class="nav-link" href="${h}" title="${l}">${icon(i, 18)}<span class="lbl">${l}</span></a>`;
 function employeeNav() {
   if (!state.me?.user?.unit_id) return '';
   let open = [];
@@ -73,7 +73,7 @@ function employeeNav() {
   return html`<div class="nav-group">${navLink(['#/home', 'home', 'Beranda'])}</div>
     <div class="nav-group"><div class="nav-title">Wellbeing 4 Aspek</div>
       ${ASPECTS.map(([d, label, subs]) => html`<div class="nav-acc ${open.includes(d) ? 'open' : ''}" data-acc="${d}">
-        <button type="button" class="nav-link acc-head" aria-expanded="${open.includes(d)}" data-acc-toggle="${d}"><span class="acc-ico">${mascot(d, 24)}</span><span>${label}</span><span class="chev" aria-hidden="true">${icon('right', 16)}</span></button>
+        <button type="button" class="nav-link acc-head" aria-expanded="${String(open.includes(d))}" data-acc-toggle="${d}" title="${label}"><span class="acc-ico">${mascot(d, 24)}</span><span class="lbl">${label}</span><span class="chev" aria-hidden="true">${icon('right', 16)}</span></button>
         <div class="acc-body">${subs.map(([t, l]) => html`<a class="nav-link nav-sub" href="${subHref(d, t)}">${l}</a>`)}</div></div>`)}</div>
     <div class="nav-group"><div class="nav-title">Aktivitas Saya</div>
       ${[['#/history', 'clipboard', 'Hasil assessment'], ['#/calendar', 'calendar', 'Kalender kegiatan'], ['#/community', 'users', 'Komunitas saya'], ['#/my-bookings', 'list', 'Booking & kegiatan saya'], ['#/timeline', 'activity', 'Kabar & timeline']].map(navLink)}</div>`;
@@ -114,18 +114,19 @@ function shell() {
   $('#root').innerHTML = html`
   <div class="app" id="app">
     <aside class="sidebar" aria-label="Navigasi utama">
-      <div class="brand"><div class="brand-logo"><img src="assets/bri-logo.png" alt="BRI"></div><div class="brand-name">Wellbeing Hub<small>INSAN BRILIAN</small></div></div>
+      <div class="brand"><div class="brand-logo"><img src="${BRAND.logo}" alt="${BRAND.logoAlt}"></div><div class="brand-name lbl">${BRAND.name}<small>${BRAND.tagline}</small></div></div>
       ${employeeNav()}
       ${navGroups().map((grp) => html`<div class="nav-group"><div class="nav-title">${grp.title}</div>${grp.items.map(navLink)}</div>`)}
       <div class="nav-group"><div class="nav-title">Akun</div>
-        <a class="nav-link" href="#/notifications">${icon('bell', 18)}<span>Notifikasi</span><span class="count" data-unread hidden></span></a>
-        <a class="nav-link" href="#/profile">${icon('settings', 18)}<span>Profil, Privasi & Tampilan</span></a>
-        <button class="nav-link link-btn" data-logout style="width:100%;color:#E8F1FF">${icon('logout', 18)}<span>Keluar</span></button></div>
-      <div class="me-card"><div class="avatar">${initials(u.name)}</div><div class="small" style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${u.name}</b><span style="opacity:.75">PN ${u.pn} · ${u.unit_name || u.position}</span></div></div>
+        <a class="nav-link" href="#/notifications" title="Notifikasi">${icon('bell', 18)}<span class="lbl">Notifikasi</span><span class="count" data-unread hidden></span></a>
+        <a class="nav-link" href="#/profile" title="Profil, privasi & tampilan">${icon('settings', 18)}<span class="lbl">Profil, Privasi & Tampilan</span></a>
+        <button class="nav-link link-btn" data-logout style="width:100%;color:#E8F1FF" title="Keluar">${icon('logout', 18)}<span class="lbl">Keluar</span></button>
+        <button class="nav-link link-btn nav-collapse" data-navmode style="width:100%;color:#E8F1FF" title="Ubah tampilan menu">${icon('sidebar', 18)}<span class="lbl">Ringkas menu</span></button></div>
+      <div class="me-card"><div class="avatar">${initials(u.name)}</div><div class="small lbl" style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${u.name}</b><span style="opacity:.75">PN ${u.pn} · ${u.unit_name || u.position}</span></div></div>
     </aside>
     <div class="main">
       <header class="topbar">
-        <button class="icon-btn only-mobile" data-drawer aria-label="Buka menu">${icon('menu')}</button>
+        <button class="icon-btn" data-drawer aria-label="Buka/ringkas menu samping" title="Buka/ringkas menu samping">${icon('menu')}</button>
         <a class="icon-btn" data-back hidden aria-label="Kembali">${icon('back')}</a>
         <h1 id="page-title">Beranda</h1>
         <a class="icon-btn" href="#/notifications" aria-label="Notifikasi">${icon('bell')}<span class="dot" data-unread hidden></span></a>
@@ -136,12 +137,33 @@ function shell() {
     <nav class="bottomnav" aria-label="Navigasi bawah" style="grid-template-columns:repeat(${bottom.length},1fr)">${bottom.map(([h, i, l]) => html`<a href="${h}">${icon(i, 22)}<span>${l}</span></a>`)}</nav>
   </div>`;
   const app = $('#app');
-  on(app, 'click', '[data-drawer]', () => app.classList.toggle('drawer'));
+  applyNavMode();
+  // Desktop: tombol ☰ mengganti menu samping lengkap ⇄ ringkas (ikon). Mobile: membuka laci menu.
+  on(app, 'click', '[data-drawer]', () => (isMobile() ? app.classList.toggle('drawer') : setNavMode(navMode() === 'mini' ? 'full' : 'mini')));
+  on(app, 'click', '[data-navmode]', () => setNavMode(navMode() === 'mini' ? 'full' : 'mini'));
   on(app, 'click', '.sidebar a', () => app.classList.remove('drawer'));
-  on(app, 'click', '[data-acc-toggle]', (e, b) => setAcc(b.dataset.accToggle, !b.closest('.nav-acc').classList.contains('open')));
+  on(app, 'click', '[data-acc-toggle]', (e, b) => {
+    if (navMode() === 'mini' && !isMobile()) { location.hash = `#/pillar/${b.dataset.accToggle}?tab=ringkasan`; return; }
+    setAcc(b.dataset.accToggle, !b.closest('.nav-acc').classList.contains('open'));
+  });
   app.addEventListener('click', (e) => { if (app.classList.contains('drawer') && !e.target.closest('.sidebar') && !e.target.closest('[data-drawer]')) app.classList.remove('drawer'); });
   on(app, 'click', '[data-logout]', async () => { await api.post('/api/auth/logout'); state.me = null; es?.close(); location.hash = '#/login'; });
   setUnread(state.me.unread);
+}
+
+// Mode menu samping: 'full' (lengkap) atau 'mini' (ikon saja). Disimpan di preferensi akun.
+const isMobile = () => window.matchMedia('(max-width: 960px)').matches;
+const navMode = () => state.me?.user?.prefs?.navMode || 'full';
+function applyNavMode() {
+  const app = document.getElementById('app'); if (!app) return;
+  const mini = navMode() === 'mini';
+  app.classList.toggle('mini', mini);
+  const b = app.querySelector('[data-navmode] .lbl'); if (b) b.textContent = mini ? 'Perluas menu' : 'Ringkas menu';
+}
+export async function setNavMode(mode) {
+  state.me.user.prefs = { ...(state.me.user.prefs || {}), navMode: mode };
+  applyNavMode();
+  try { await api.put('/api/profile/prefs', { navMode: mode }); } catch { /* preferensi tetap berlaku di sesi ini */ }
 }
 
 export function setUnread(n) {

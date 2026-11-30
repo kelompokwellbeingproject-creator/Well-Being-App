@@ -7,6 +7,9 @@ export function html(strs, ...vals) { let o = strs[0]; vals.forEach((v, i) => { 
 
 export const state = { me: null, unread: 0 };
 
+// Identitas aplikasi — satu tempat untuk mengganti logo/nama (mis. logo BRIVana: taruh file di public/assets/ lalu ubah `logo`).
+export const BRAND = { logo: 'assets/bri-logo.png', logoAlt: 'BRI', name: 'Wellbeing Hub', tagline: 'INSAN BRILIAN' };
+
 async function request(method, url, body) {
   // Versi HTML statis: permintaan dilayani oleh "server" yang berjalan di browser (lihat demo/).
   if (window.WB_DEMO) {

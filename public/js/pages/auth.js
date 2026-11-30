@@ -1,5 +1,5 @@
 // Login (PN + password SSO), welcoming pegawai baru, dan informed consent (BR-09).
-import { api, html, state, $, on, toast, formData, DIM, DIMS, MOODS } from '../core.js';
+import { api, html, state, $, on, toast, formData, DIM, DIMS, MOODS, BRAND } from '../core.js';
 import { icon, mascot, weather } from '../art.js';
 import { moodPicker, bindPicker, saveMood } from './mood.js';
 import { refreshMe } from '../app.js';
@@ -22,7 +22,7 @@ export async function login(root) {
   root.innerHTML = html`<div class="auth">
     <section class="auth-art" aria-label="Sambutan">
       <div class="bubbles" aria-hidden="true">${[...Array(12)].map((_, n) => html`<i style="--x:${(n * 37) % 100}%;--d:${8 + (n % 5) * 2}s;--s:${10 + (n % 4) * 10}px;--delay:-${n * 1.3}s"></i>`)}</div>
-      <div class="row" style="position:relative;z-index:1"><span style="background:#fff;border-radius:12px;padding:8px 10px;display:inline-flex"><img src="assets/bri-logo.png" alt="BRI" height="30"></span></div>
+      <div class="row" style="position:relative;z-index:1"><span style="background:#fff;border-radius:12px;padding:8px 10px;display:inline-flex"><img src="${BRAND.logo}" alt="${BRAND.logoAlt}" height="30"></span></div>
       <div style="position:relative;z-index:1">
         <p class="auth-greet">${g}, Insan BRILiaN ${gi}</p>
         <h1 class="auth-title">Selamat datang di<br><span>BRI Wellbeing Hub</span></h1>
@@ -114,7 +114,7 @@ export async function welcome(root) {
   ];
   let i = 0;
   root.innerHTML = html`<div style="min-height:100vh;padding:24px 16px;background:var(--bg)"><div class="onb card">
-    <div class="row between"><img src="assets/bri-logo.png" alt="BRI" height="28"><span class="badge orange">Welcoming Insan BRILiaN Baru</span></div>
+    <div class="row between"><img src="${BRAND.logo}" alt="${BRAND.logoAlt}" height="28"><span class="badge orange">Welcoming Insan BRILiaN Baru</span></div>
     <div data-slide></div>
     <div class="dots mb" data-dots></div>
     <div class="row between"><button class="btn ghost" data-prev>Sebelumnya</button><button class="btn primary" data-next>Lanjut</button></div>

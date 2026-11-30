@@ -386,6 +386,7 @@ export async function profile(view) {
     <div class="stack">
       <div class="card"><h3>Tampilan & aksesibilitas</h3><form data-prefs>
         <label class="field"><span>Ukuran teks</span><select name="textSize">${[['md', 'Normal'], ['lg', 'Besar'], ['xl', 'Sangat besar']].map(([v, l]) => html`<option value="${v}" ${(prefs.textSize || 'md') === v ? 'selected' : ''}>${l}</option>`)}</select></label>
+        <label class="field"><span>Tampilan menu samping (layar lebar)</span><select name="navMode">${[['full', 'Sidebar lengkap (ikon + teks + sub-menu)'], ['mini', 'Sidebar ringkas (ikon saja)']].map(([v, l]) => html`<option value="${v}" ${(prefs.navMode || 'full') === v ? 'selected' : ''}>${l}</option>`)}</select></label>
         <label class="check"><input type="checkbox" name="contrast" ${prefs.contrast ? 'checked' : ''}> Kontras tinggi</label>
         <label class="check"><input type="checkbox" name="reduceMotion" ${prefs.reduceMotion ? 'checked' : ''}> Kurangi animasi</label>
         <label class="check"><input type="checkbox" name="leaderboard" ${prefs.leaderboard !== false ? 'checked' : ''}> Tampilkan nama saya di papan peringkat challenge</label></form></div>
@@ -400,6 +401,7 @@ export async function profile(view) {
     const f = formData(e.currentTarget);
     const r = await api.put('/api/profile/prefs', f);
     state.me.user.prefs = r.prefs;
+    document.getElementById('app')?.classList.toggle('mini', r.prefs.navMode === 'mini');
     const root = document.documentElement; root.dataset.text = r.prefs.textSize; root.dataset.contrast = r.prefs.contrast ? 'high' : ''; root.dataset.motion = r.prefs.reduceMotion ? 'reduce' : '';
     toast('Pengaturan tersimpan.', 'success');
   });

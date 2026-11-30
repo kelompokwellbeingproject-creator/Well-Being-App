@@ -350,3 +350,17 @@ a.tab:hover { color: var(--bri-700); }
 .splash-bar i { display: block; height: 100%; width: 100%; background: #fff; transform-origin: left; animation: load 1.6s ease-out both; }
 @keyframes load { from { transform: scaleX(0); } }
 :root[data-motion="reduce"] .bubbles, :root[data-motion="reduce"] .caret { display: none; }
+
+/* Menu samping ringkas (ikon saja) — opsi tampilan di layar lebar */
+@media (min-width: 961px) {
+  .app { transition: grid-template-columns .2s; }
+  .app.mini { grid-template-columns: 78px 1fr; }
+  .app.mini .sidebar { padding: 16px 10px; overflow-x: hidden; }
+  .app.mini .lbl, .app.mini .nav-title, .app.mini .chev, .app.mini .acc-body, .app.mini .nav-link .count { display: none !important; }
+  .app.mini .brand { justify-content: center; padding: 4px 0 12px; }
+  .app.mini .brand-logo img { height: 20px; }
+  .app.mini .nav-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .12); }
+  .app.mini .nav-link { justify-content: center; padding: 10px 0; }
+  .app.mini .nav-acc .acc-head { justify-content: center; }
+  .app.mini .me-card { justify-content: center; padding: 8px 0; }
+}
