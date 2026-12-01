@@ -16,22 +16,32 @@ const band = (bands, v) => bands.find(([, a, b]) => v >= a && v < b)?.[0] ?? '-'
  * scope: { unitPath?, roId? }
  */
 function population(scope) {
-  const where = ['u.is_active=1', 'u.unit_id IS NOT NULL',
-    "NOT EXISTS (SELECT 1 FROM consents c WHERE c.user_id=u.id AND c.id=(SELECT max(id) FROM consents WHERE user_id=u.id) AND c.withdrawn_at IS NOT NULL)"];
+  const where = ['u.is_active=1', 'u.unit_id IS NOT NULL'];
   const args = [];
   if (scope.unitPath) { where.push('un.path LIKE ?'); args.push(scope.unitPath + '%'); }
   if (scope.roId) { where.push('u.ro_id=?'); args.push(scope.roId); }
+  // Satu query untuk daftar pegawai yang persetujuan terakhirnya ditarik (lebih cepat dari subquery per baris).
+  const withdrawn = new Set(db.all('SELECT c.user_id FROM consents c JOIN (SELECT user_id, max(id) id FROM consents GROUP BY user_id) l ON l.id=c.id WHERE c.withdrawn_at IS NOT NULL').map((r) => r.user_id));
   return db.all(`SELECT u.id, u.unit_id, u.ro_id, u.gender, u.birth_date, u.join_date, u.employment_type, un.path, un.type unit_type
-    FROM users u JOIN units un ON un.id=u.unit_id WHERE ${where.join(' AND ')}`, ...args);
+    FROM users u JOIN units un ON un.id=u.unit_id WHERE ${where.join(' AND ')}`, ...args).filter((u) => !withdrawn.has(u.id));
 }
 
 /** Satu hasil per pegawai per periode = hasil terakhir dalam periode tersebut (BR-18). */
+// Cache hasil-terakhir-per-periode; otomatis tidak berlaku begitu ada assessment baru/terhapus (tanda tangan data berubah).
+let latestCache = { sig: null, rows: null };
+function allLatestRows() {
+  const sig = Object.values(db.get("SELECT count(*) c, coalesce(max(id),0) m, coalesce(max(submitted_at),'') t FROM assessments WHERE status='SUBMITTED'")).join('|');
+  if (latestCache.sig !== sig) {
+    latestCache = { sig, rows: db.all(`SELECT x.id, x.user_id, x.period_code, s.dimension, s.score, s.category FROM (
+      SELECT a.id, a.user_id, a.period_code, ROW_NUMBER() OVER (PARTITION BY a.user_id, a.period_code ORDER BY a.submitted_at DESC) rn
+      FROM assessments a WHERE a.status='SUBMITTED') x JOIN scores s ON s.assessment_id=x.id WHERE x.rn=1`) };
+  }
+  return latestCache.rows;
+}
 function latestPerPeriod(userIds) {
   if (!userIds.length) return [];
   const set = new Set(userIds);
-  const rows = db.all(`SELECT x.id, x.user_id, x.period_code, s.dimension, s.score, s.category FROM (
-      SELECT a.id, a.user_id, a.period_code, ROW_NUMBER() OVER (PARTITION BY a.user_id, a.period_code ORDER BY a.submitted_at DESC) rn
-      FROM assessments a WHERE a.status='SUBMITTED') x JOIN scores s ON s.assessment_id=x.id WHERE x.rn=1`);
+  const rows = allLatestRows();
   const out = new Map();
   for (const r of rows) {
     if (!set.has(r.user_id)) continue;
@@ -68,7 +78,7 @@ function groupRows(pop, results, groupBy, rootUnit) {
     if (rootUnit) groups.push({ id: rootUnit.id + ':direct', name: `${rootUnit.name} (langsung)`, test: (u) => u.unit_id === rootUnit.id });
     for (const c of children) groups.push({ id: c.id, name: c.name, test: (u) => u.path.startsWith(c.path) });
   } else if (groupBy === 'ro') {
-    groups = db.all("SELECT * FROM units WHERE type IN ('RO','KP') ORDER BY type DESC, name").map((c) => ({ id: c.id, name: c.name, test: (u) => u.ro_id === c.id }));
+    groups = db.all("SELECT * FROM units WHERE type IN ('RO','RAO','KP') ORDER BY CASE type WHEN 'KP' THEN 0 WHEN 'RO' THEN 1 ELSE 2 END, name").map((c) => ({ id: c.id, name: c.name, test: (u) => u.ro_id === c.id }));
   } else if (groupBy === 'gender') {
     groups = [['L', 'Laki-laki'], ['P', 'Perempuan']].map(([id, name]) => ({ id, name, test: (u) => u.gender === id }));
   } else if (groupBy === 'age') {
@@ -76,7 +86,7 @@ function groupRows(pop, results, groupBy, rootUnit) {
   } else if (groupBy === 'tenure') {
     groups = TENURE_BANDS.map(([id]) => ({ id, name: `Masa kerja ${id}`, test: (u) => band(TENURE_BANDS, yearsSince(u.join_date, now)) === id }));
   } else if (groupBy === 'ukotype') {
-    groups = [['RO', 'Kantor Wilayah (RO)'], ['KC', 'Kantor Cabang (KC)'], ['KCP', 'Kantor Cabang Pembantu (KCP)'], ['KK', 'Kantor Kas'], ['UNIT', 'BRI Unit']]
+    groups = [['RO', 'Kantor Wilayah (RO)'], ['RAO', 'Regional Audit Office (RAO)'], ['KC', 'Kantor Cabang (KC)'], ['KCP', 'Kantor Cabang Pembantu (KCP)'], ['KK', 'Kantor Kas'], ['UNIT', 'BRI Unit']]
       .map(([id, name]) => ({ id, name, test: (u) => u.unit_type === id }));
   } else if (groupBy === 'employment') {
     groups = [...new Set(pop.map((u) => u.employment_type))].map((id) => ({ id, name: id, test: (u) => u.employment_type === id }));
@@ -150,7 +160,7 @@ function criticalUnits(period) {
   const minN = params.num('anonymity_min_n'), critical = params.num('critical_pct');
   const out = [];
   const leaders = db.all('SELECT DISTINCT leads_unit_id id FROM users WHERE leads_unit_id IS NOT NULL');
-  const ros = db.all("SELECT id FROM units WHERE type='RO'");
+  const ros = db.all("SELECT id FROM units WHERE type IN ('RO','RAO')");
   const ids = new Set([...leaders, ...ros].map((x) => x.id));
   for (const id of ids) {
     const unit = db.get('SELECT * FROM units WHERE id=?', id);

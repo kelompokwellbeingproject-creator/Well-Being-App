@@ -19,7 +19,7 @@ const unitOf = (id) => db.get('SELECT * FROM units WHERE id=?', id);
 function roleFor(user, roId) {
   if (has(user, 'SUPER_ADMIN')) return 'CTR';
   if (has(user, 'ADMIN_RO') && user.ro_id === roId) return 'RO';
-  if (has(user, 'ATASAN') && user.leads_unit_id) { const u = unitOf(user.leads_unit_id); if (u && u.ro_id === roId && u.type !== 'RO') return 'UKO'; if (u && u.id === roId) return 'RO_LEADER'; }
+  if (has(user, 'ATASAN') && user.leads_unit_id) { const u = unitOf(user.leads_unit_id); if (u && u.id === roId) return 'RO_LEADER'; if (u && u.ro_id === roId) return 'UKO'; }
   return null;
 }
 const ukoScope = (user) => unitOf(user.leads_unit_id); // unit yang dipimpin (subtree)
@@ -30,7 +30,7 @@ function activeCycle(id) {
 }
 function caseRow(cycleId, roId) {
   let c = db.get('SELECT * FROM ro_cases WHERE cycle_id=? AND ro_id=?', cycleId, roId);
-  if (!c && db.get("SELECT 1 FROM units WHERE id=? AND type='RO'", roId)) {
+  if (!c && db.get("SELECT 1 FROM units WHERE id=? AND type IN ('RO','RAO')", roId)) {
     db.run('INSERT INTO ro_cases(cycle_id, ro_id, updated_at) VALUES(?,?,?)', cycleId, roId, iso());
     c = db.get('SELECT * FROM ro_cases WHERE cycle_id=? AND ro_id=?', cycleId, roId);
   }
@@ -84,7 +84,7 @@ router.post('/cycles', (req, res) => {
     const id = Number(db.tx(() => {
       db.run("UPDATE monitoring_cycles SET status='SELESAI' WHERE status='AKTIF'");
       const r = db.run('INSERT INTO monitoring_cycles(period_code,title,start_date,end_date,tw_plan,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)', f.period_code, f.title, f.start_date, f.end_date, f.tw_plan, 'AKTIF', req.user.id, iso());
-      for (const ro of db.all("SELECT id FROM units WHERE type='RO'")) db.run('INSERT INTO ro_cases(cycle_id, ro_id, updated_at) VALUES(?,?,?)', r.lastInsertRowid, ro.id, iso());
+      for (const ro of db.all("SELECT id FROM units WHERE type IN ('RO','RAO')")) db.run('INSERT INTO ro_cases(cycle_id, ro_id, updated_at) VALUES(?,?,?)', r.lastInsertRowid, ro.id, iso());
       return r.lastInsertRowid;
     }));
     for (const u of db.all("SELECT u.id FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='ADMIN_RO'"))
@@ -109,14 +109,14 @@ router.get('/board', (req, res) => {
   if (!has(req.user, 'SUPER_ADMIN')) return bad(res, 'Hanya CTR.', 403);
   const cycle = activeCycle(Number(req.query.cycle) || null); if (!cycle) return res.json({ cycle: null, cases: [], stages: M.STAGES });
   const period = db.get("SELECT 1 FROM assessments WHERE period_code=? AND status='SUBMITTED' LIMIT 1", cycle.period_code) ? cycle.period_code : M.latestPeriod();
-  const cases = db.all("SELECT u.id ro_id, u.name ro_name FROM units u WHERE u.type='RO' ORDER BY u.name").map((ro) => {
+  const cases = db.all("SELECT u.id ro_id, u.name ro_name, u.type ro_type FROM units u WHERE u.type IN ('RO','RAO') ORDER BY u.type DESC, u.name").map((ro) => {
     const c = caseRow(cycle.id, ro.ro_id);
     const t = M.unitTable(unitOf(ro.ro_id), period);
     const top = t.rows.find((r) => r.id === ro.ro_id);
     const issues = M.identifyIssues(t);
     const plans = plansOf(c.id);
     const worst = top?.dims ? Object.entries(top.dims).sort((a, b) => b[1].dukungan - a[1].dukungan)[0] : null;
-    return { ...c, ro_name: ro.ro_name, overall: top?.overall ?? null, prevOverall: top?.prevOverall ?? null, rate: top?.rate ?? null, suppressed: !top || top.suppressed || top.hidden,
+    return { ...c, ro_name: ro.ro_name, ro_type: ro.ro_type, overall: top?.overall ?? null, prevOverall: top?.prevOverall ?? null, rate: top?.rate ?? null, suppressed: !top || top.suppressed || top.hidden,
       worst: worst ? { dimension: worst[0], dukungan: worst[1].dukungan } : null, issues: issues.length, critical: issues.filter((i) => i.kind === 'KRITIS').length,
       plans: plans.length, plansDone: plans.filter((p) => p.status === 'SELESAI').length, progress: plans.length ? Math.round(plans.reduce((s, p) => s + p.progress, 0) / plans.length) : 0 };
   });
@@ -201,7 +201,7 @@ router.post('/case/:id/plans', (req, res) => {
   const r = db.run('INSERT INTO action_plans(case_id,unit_id,dimension,title,program_code,target_metric,due_date,status,progress,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
     c.id, unit.id, b.dimension || null, String(b.title).slice(0, 200), b.program_code || null, String(b.target_metric || '').slice(0, 200), b.due_date || null, 'RENCANA', 0, req.user.id, iso());
   // Pimpinan UKO terkait diberi tahu untuk implementasi
-  for (const l of db.all('SELECT u.id FROM users u JOIN units x ON x.id=u.leads_unit_id WHERE ? LIKE x.path || \'%\' AND x.ro_id=? AND x.type != \'RO\'', unit.path, c.ro_id))
+  for (const l of db.all('SELECT u.id FROM users u JOIN units x ON x.id=u.leads_unit_id WHERE ? LIKE x.path || \'%\' AND x.ro_id=? AND x.id != x.ro_id', unit.path, c.ro_id))
     notify(l.id, { type: 'INFO', title: `Action plan untuk ${unit.name}`, body: String(b.title).slice(0, 140), link: '#/unit/followup', key: `plan:${r.lastInsertRowid}:${l.id}` });
   audit(req, 'PLAN_CREATE', null, { case: c.id, plan: Number(r.lastInsertRowid), unit: unit.id });
   res.json({ ok: true, id: Number(r.lastInsertRowid) });
@@ -276,10 +276,10 @@ router.get('/my-plans', (req, res) => {
   const root = ukoScope(req.user);
   const cycle = activeCycle(null);
   if (!cycle || root.ro_id === 'KP') return res.json({ cycle: null, plans: [], notes: [], unit: root });
-  const c = caseRow(cycle.id, root.type === 'RO' ? root.id : root.ro_id);
+  const c = caseRow(cycle.id, root.ro_id);
   res.json({ cycle: { ...cycle, tw_plan: JSON.parse(cycle.tw_plan || '[]') }, case: { id: c.id, stage: c.stage, directive: c.directive, target: c.target, standard: c.standard }, stages: M.STAGES, unit: root,
     plans: plansOf(c.id).filter((p) => inSubtree(p.unit_id, root)), notes: notesOf(c.id).filter((n) => n.author_id === req.user.id || (n.unit_id && inSubtree(n.unit_id, root))),
-    role: root.type === 'RO' ? 'RO_LEADER' : 'UKO' });
+    role: root.id === root.ro_id ? 'RO_LEADER' : 'UKO' });
 });
 
 module.exports = { router, caseBundle, roleFor };

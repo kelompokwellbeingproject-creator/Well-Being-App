@@ -20,7 +20,7 @@ const STAGES = [
   { no: 5, key: 'MONEV', title: 'Monitoring & Evaluasi',
     CTR: 'Evaluasi efektivitas intervensi, rekomendasi perbaikan, dan next cycle', RO: 'Monitoring progres & melaporkan hasil tindak lanjut ke CTR dari pelaporan UKO', UKO: 'Pelaporan pelaksanaan dan benefit yang dicapai' },
 ];
-const UKO_TYPES = { RO: 'RO', KC: 'KC', KCP: 'KCP', KK: 'Kantor Kas', UNIT: 'BRI Unit' };
+const UKO_TYPES = { RO: 'RO', RAO: 'RAO', KC: 'KC', KCP: 'KCP', KK: 'Kantor Kas', UNIT: 'BRI Unit' };
 
 const latestPeriod = () => {
   const ps = db.all("SELECT DISTINCT period_code p FROM assessments WHERE status='SUBMITTED'").map((r) => r.p).sort((a, b) => R.periodSortKey(a) - R.periodSortKey(b));

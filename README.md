@@ -4,7 +4,7 @@ Prototipe web system **Well-being App BRI** (sebelumnya bernama kerja *BRI Wellb
 
 Web system **Well-being App BRI** sesuai *Kertas Kerja Pengembangan Aplikasi Well-being BRI*: mini wellbeing assessment, hasil & rekomendasi 4 aspek (Physic, Soul, Social, Financial), tindak lanjut risiko tinggi, booking konseling, challenge, komunitas, wellbeing calendar, notifikasi per role, dashboard agregat, dan mode piloting/riset.
 
-> Seluruh data pegawai adalah **dummy** (simulasi HRIS). Instrumen assessment berstatus **PILOT** — menunggu expert judgement.
+> Seluruh data pegawai adalah **dummy** (simulasi HRIS). Nama unit kerja (18 Regional Office beserta KC, 18 Regional Audit Office, dan Group Kantor Pusat) mengikuti *Daftar Nama Unit Kerja BRI* (`server/data/bri-units.js`); KCP, Kantor Kas, dan BRI Unit memakai nama dummy di bawah KC resmi karena tidak tercantum di daftar. Instrumen assessment berstatus **PILOT** — menunggu expert judgement.
 
 ## Menjalankan
 Prasyarat: Node.js **22.13+** (memakai `node:sqlite` bawaan).
@@ -41,9 +41,11 @@ Catatan paket gratis: layanan "tidur" setelah ±15 menit tanpa pengunjung (akses
 |---|---|---|
 | 12345678 | Pekerja (Rina, Mid Career) | Beranda, hasil & riwayat, rekomendasi, challenge, booking, kalkulator, komunitas |
 | 23456789 | Pekerja baru BFLP (Bima) | Welcoming + mood tracker → consent → mini assessment (entrance) |
-| 90000003 | Atasan — Group Head | Wellbeing Unit (agregat, ada sub-unit < 5 yang disupresi) |
+| 90000003 | Atasan — Group Head Digital Retail Banking | Wellbeing Unit (agregat, ada sub-unit < 5 yang disupresi) |
 | 90000004 | Atasan — RCEO Jakarta 1 | Wellbeing Unit level RO |
-| 90000009 | Atasan UKO — Pimpinan KC Jakarta Sudirman | Wellbeing Unit KC + tindak lanjut & laporan unit |
+| 90000009 | Atasan UKO — Pimpinan KC Jakarta Kelapa Gading | Wellbeing Unit KC + tugas unit |
+| 90000010 | Admin RAO — Koordinator HC RAO Jakarta 1 | Monitoring wilayah RAO |
+| 90000011 | Atasan — Kepala RAO Jakarta 1 | Wellbeing Unit RAO |
 | 90000002 | Admin RO / RHCBP Jakarta 1 | Monitoring wellbeing 5 tahap, dashboard RO hingga UKO, rekomendasi intervensi, action plan, cetak laporan |
 | 90000005 | Pihak ketiga — Konselor HSC | Rujukan Tingkat 1/2 + SLA, jadwal & slot |
 | 90000006 | Pihak ketiga — CFP | Klien konsultasi finansial |

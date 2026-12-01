@@ -44,7 +44,7 @@ function eventFields(req) {
   if (end && end < start) throw Object.assign(new Error('Waktu selesai harus setelah waktu mulai.'), { status: 400 });
   if (b.program_id && !db.get('SELECT 1 FROM programs WHERE id=?', b.program_id)) throw Object.assign(new Error('Program tidak ditemukan.'), { status: 400 });
   if (b.community_id && !db.get('SELECT 1 FROM communities WHERE id=?', b.community_id)) throw Object.assign(new Error('Komunitas tidak ditemukan.'), { status: 400 });
-  if (isSuper(req) && b.ro_id && !db.get("SELECT 1 FROM units WHERE id=? AND type='RO'", b.ro_id)) throw Object.assign(new Error('Wilayah tidak valid.'), { status: 400 });
+  if (isSuper(req) && b.ro_id && !db.get("SELECT 1 FROM units WHERE id=? AND type IN ('RO','RAO')", b.ro_id)) throw Object.assign(new Error('Wilayah tidak valid.'), { status: 400 });
   return {
     title: String(b.title).slice(0, 150), description: String(b.description || '').slice(0, 2000), dimension: R.DIMENSIONS.includes(b.dimension) ? b.dimension : null,
     program_id: b.program_id || null, community_id: b.community_id || null, ro_id: isSuper(req) ? b.ro_id || null : req.user.ro_id,

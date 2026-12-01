@@ -3,13 +3,13 @@ import { api, html, state, $, on, chart, download, DIM, DIMS, MOODS, MOOD_KEYS, 
 import { icon } from '../art.js';
 
 const heat = (v) => (v == null ? '' : v >= 70 ? 'background:var(--ok-bg);color:var(--ok)' : v >= 50 ? 'background:var(--mid-bg);color:var(--mid)' : 'background:var(--low-bg);color:var(--low)');
-const GROUPS = { unit: 'Unit kerja', ukotype: 'Jenis UKO (KC/KCP/Kantor Kas/BRI Unit)', ro: 'Regional Office', gender: 'Jenis kelamin', age: 'Kelompok usia', tenure: 'Masa kerja', employment: 'Status kepegawaian' };
+const GROUPS = { unit: 'Unit kerja', ukotype: 'Jenis UKO (KC/KCP/Kantor Kas/BRI Unit)', ro: 'Wilayah (RO/RAO)', gender: 'Jenis kelamin', age: 'Kelompok usia', tenure: 'Masa kerja', employment: 'Status kepegawaian' };
 const ACT = { JOIN_CHALLENGE: 'Challenge', CHECKIN: 'Check-in kegiatan', MCU_REGISTER: 'Mini MCU', WATCH_TALKS: 'Rekaman Talks', USE_CALCULATOR: 'Kalkulator', READ_CONTENT: 'Konten', BOOKING: 'Booking layanan', JOIN_COMMUNITY: 'Komunitas', REGISTER_EVENT: 'Daftar kegiatan', JOIN_PROGRAM: 'Program', MCU_REMINDER_ON: 'Pengingat MCU' };
 
 async function dashboard(view, cfg) {
   const q = { view: cfg.view, period: cfg.period || '', groupBy: cfg.groupBy || (cfg.view === 'ctr' ? 'ro' : 'unit'), unit: cfg.unit || '' };
   const units = cfg.view === 'ctr' || cfg.view === 'ro' ? await api.get('/api/admin/units') : [];
-  const TYPE = { RO: 'RO', KC: 'KC', KCP: 'KCP', KK: 'Kantor Kas', UNIT: 'BRI Unit', KP: 'KP', DIREKTORAT: 'Direktorat', GROUP: 'Group', DIVISI: 'Desk' };
+  const TYPE = { RO: 'RO', RAO: 'RAO', KC: 'KC', KCP: 'KCP', KK: 'Kantor Kas', UNIT: 'BRI Unit', KP: 'KP', DIREKTORAT: 'Direktorat', GROUP: 'Group', DIVISI: 'Desk' };
   const load = async () => {
     const d = await api.get('/api/analytics/overview?' + new URLSearchParams(q));
     render(d);
@@ -19,8 +19,8 @@ async function dashboard(view, cfg) {
     view.innerHTML = html`<div class="stack">${cfg.intro || ''}
       <div class="card pad-sm"><div class="row gap">
         <div><div class="xs muted bold">CAKUPAN</div><b>${d.label}</b></div><span class="spacer"></span>
-        ${cfg.view === 'ctr' ? html`<label class="small">Unit <select data-q="unit" style="width:auto;min-width:200px"><option value="">Seluruh BRI</option>${units.filter((u) => ['KP', 'DIREKTORAT', 'GROUP', 'RO', 'KC'].includes(u.type)).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${u.name}</option>`)}</select></label>` : ''}
-        ${cfg.view === 'ro' ? html`<label class="small">Drill-down UKO <select data-q="unit" style="width:auto;min-width:220px"><option value="">Seluruh wilayah</option>${units.filter((u) => u.type !== 'RO').map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${TYPE[u.type] || u.type} ${u.name.replace(/^(KC|KCP|Kantor Kas|BRI Unit) /, '')}</option>`)}</select></label>` : ''}
+        ${cfg.view === 'ctr' ? html`<label class="small">Unit <select data-q="unit" style="width:auto;min-width:200px"><option value="">Seluruh BRI</option>${units.filter((u) => ['KP', 'DIREKTORAT', 'GROUP', 'RO', 'RAO', 'KC'].includes(u.type)).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${u.name}</option>`)}</select></label>` : ''}
+        ${cfg.view === 'ro' ? html`<label class="small">Drill-down UKO <select data-q="unit" style="width:auto;min-width:220px"><option value="">Seluruh wilayah</option>${units.filter((u) => u.id !== u.ro_id).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${TYPE[u.type] || u.type} ${u.name.replace(/^(KC|KCP|Kantor Kas|BRI Unit) /, '')}</option>`)}</select></label>` : ''}
         <label class="small">Periode <select data-q="period" style="width:auto">${d.periods.map((p) => html`<option value="${p.code}" ${p.code === d.period ? 'selected' : ''}>${p.label}</option>`)}</select></label>
         <label class="small">Rincian per <select data-q="groupBy" style="width:auto">${groupOpts.map((g) => html`<option value="${g}" ${q.groupBy === g ? 'selected' : ''}>${GROUPS[g]}</option>`)}</select></label>
         ${cfg.view !== 'unit' ? html`<button class="btn sm ghost" data-export>${icon('download', 16)} Ekspor CSV agregat</button>` : ''}</div>

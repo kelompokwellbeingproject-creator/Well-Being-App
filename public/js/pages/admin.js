@@ -10,7 +10,7 @@ const isSuper = () => has('SUPER_ADMIN');
 // ================= Kalender (Admin RO menyesuaikan kalender wilayahnya) =================
 export async function eventsAdmin(view) {
   const [events, programs, units] = await Promise.all([api.get('/api/admin/events'), api.get('/api/admin/programs'), api.get('/api/admin/units')]);
-  const ros = units.filter((u) => u.type === 'RO');
+  const ros = units.filter((u) => u.type === 'RO' || u.type === 'RAO');
   const comms = await api.get('/api/communities');
   view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Wellbeing Calendar</h2><p class="small muted mb0">${isSuper() ? 'Kelola kegiatan nasional dan seluruh RO.' : `Kegiatan untuk ${state.me.user.ro_name}. Peserta mendapat pengingat H-1 otomatis.`}</p></div>
     <button class="btn primary" data-new>${icon('plus', 18)} Tambah kegiatan</button></div>
@@ -79,7 +79,7 @@ export async function broadcast(view) {
   view.innerHTML = html`<form class="card" style="max-width:760px"><h2>Siaran informasi wellbeing</h2><p class="small muted">Pesan tampil di Timeline Wellbeing dan (opsional) dikirim sebagai notifikasi in-app ${isSuper() ? '' : `ke pegawai ${state.me.user.ro_name}`}.</p>
     <label class="field"><span>Judul</span><input name="title" required maxlength="120"></label><label class="field"><span>Isi pesan</span><textarea name="body" rows="4" required maxlength="1000"></textarea></label>
     <div class="grid g2"><label class="field"><span>Aspek</span><select name="dimension">${dimOpts()}</select></label><label class="field"><span>Tautan (opsional)</span><input name="link" placeholder="#/calendar"></label>
-    ${isSuper() ? html`<label class="field"><span>Target</span><select name="ro_id"><option value="">Seluruh pegawai</option>${units.filter((u) => u.type === 'RO').map((u) => html`<option value="${u.id}">${u.name}</option>`)}</select></label>` : ''}</div>
+    ${isSuper() ? html`<label class="field"><span>Target</span><select name="ro_id"><option value="">Seluruh pegawai</option>${units.filter((u) => u.type === 'RO' || u.type === 'RAO').map((u) => html`<option value="${u.id}">${u.name}</option>`)}</select></label>` : ''}</div>
     <label class="check"><input type="checkbox" name="notify" checked> Kirim juga sebagai notifikasi</label><button class="btn primary">${icon('megaphone', 18)} Kirim siaran</button></form>`;
   $('form', view).addEventListener('submit', async (e) => { e.preventDefault(); try { const r = await api.post('/api/admin/broadcast', formData(e.target)); toast(`Terkirim ke ${r.recipients} pegawai.`, 'success'); e.target.reset(); } catch (ex) { toast(ex.message, 'error'); } });
 }

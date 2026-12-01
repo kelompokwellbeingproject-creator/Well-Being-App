@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS items(
   text TEXT NOT NULL, indicator TEXT, tip TEXT, reverse INTEGER NOT NULL DEFAULT 0, red_flag_threshold INTEGER,
   order_no INTEGER NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, UNIQUE(instrument_id, code));
 
+CREATE INDEX IF NOT EXISTS ix_consents_user ON consents(user_id, id);
 CREATE TABLE IF NOT EXISTS assessments(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   instrument_id INTEGER NOT NULL REFERENCES instruments(id), status TEXT NOT NULL,

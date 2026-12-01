@@ -25,29 +25,30 @@ const FIRST_M = ['Andi', 'Budi', 'Dimas', 'Eko', 'Fajar', 'Gilang', 'Hendra', 'I
 const FIRST_F = ['Ayu', 'Bunga', 'Citra', 'Dewi', 'Eka', 'Fitri', 'Gita', 'Hana', 'Indah', 'Jihan', 'Kartika', 'Laras', 'Maya', 'Nadia', 'Olivia', 'Putri', 'Rani', 'Sari', 'Tiara', 'Utami', 'Vina', 'Wulan', 'Yuni', 'Zahra', 'Anisa', 'Dinda', 'Mega', 'Nurul', 'Ratna', 'Salsa'];
 const LAST = ['Pratama', 'Saputra', 'Wijaya', 'Santoso', 'Hidayat', 'Nugroho', 'Kurniawan', 'Siregar', 'Nasution', 'Simanjuntak', 'Lestari', 'Rahmawati', 'Susanti', 'Wibowo', 'Setiawan', 'Hakim', 'Gunawan', 'Halim', 'Putri', 'Anggraini', 'Pane', 'Sembiring', 'Tanjung', 'Harahap', 'Purba', 'Daulay', 'Manurung', 'Wardani', 'Permana', 'Utomo'];
 
+// Nama unit mengikuti "Daftar Nama Unit Kerja BRI" (server/data/bri-units.js).
+const BRI = require('./data/bri-units');
+// Kantor Pusat: Group resmi yang diberi pegawai dummy. Desk di bawah Group bersifat dummy (tidak ada di daftar sumber).
 const UNITS = [
   ['KP', 'Kantor Pusat', 'KP', null],
-  ['DIR-HC', 'Direktorat Human Capital', 'DIREKTORAT', 'KP'],
-  ['GRP-CTR', 'Culture Transformation Group', 'GROUP', 'DIR-HC'],
-  ['GRP-HCBP', 'Human Capital Business Partner Group', 'GROUP', 'DIR-HC'],
-  ['DIR-DIG', 'Direktorat Digital & Teknologi Informasi', 'DIREKTORAT', 'KP'],
-  ['GRP-DGT', 'Digital Transformation Group', 'GROUP', 'DIR-DIG'],
+  ['GRP-CTR', 'Culture Transformation Group', 'GROUP', 'KP'],
+  ['GRP-HCBP', 'Human Capital Business Partner 1 Group', 'GROUP', 'KP'],
+  ['GRP-HCS', 'Human Capital Service Group', 'GROUP', 'KP'],
+  ['GRP-DGT', 'Digital Retail Banking Group', 'GROUP', 'KP'],
   ['DSK-DCH', 'Desk Digital Channel', 'DIVISI', 'GRP-DGT'],
   ['DSK-DAN', 'Desk Data Analytics', 'DIVISI', 'GRP-DGT'],
   ['DSK-UX', 'Desk UX Research', 'DIVISI', 'GRP-DGT'],
-  ['GRP-ITO', 'IT Operation Group', 'GROUP', 'DIR-DIG'],
-  ['DIR-MR', 'Direktorat Manajemen Risiko', 'DIREKTORAT', 'KP'],
-  ['GRP-RMG', 'Risk Management Group', 'GROUP', 'DIR-MR'],
-];
-const ROS = [
-  ['RO-JKT1', 'Regional Office Jakarta 1', ['KC Jakarta Sudirman', 'KC Jakarta Thamrin']],
-  ['RO-BDG', 'Regional Office Bandung', ['KC Bandung Asia Afrika', 'KC Cimahi']],
-  ['RO-SBY', 'Regional Office Surabaya', ['KC Surabaya Kertajaya', 'KC Sidoarjo']],
-  ['RO-YOG', 'Regional Office Yogyakarta', ['KC Yogyakarta Cik Ditiro', 'KC Magelang']],
-  ['RO-MDN', 'Regional Office Medan', ['KC Medan Putri Hijau', 'KC Pematangsiantar']],
-  ['RO-MKS', 'Regional Office Makassar', ['KC Makassar Somba Opu', 'KC Parepare']],
-  ['RO-DPS', 'Regional Office Denpasar', ['KC Denpasar Gajah Mada', 'KC Singaraja']],
-];
+  ['GRP-ITO', 'IT DC Infrastructure & Operations Group', 'GROUP', 'KP'],
+  ['GRP-RMG', 'Enterprise & Market Risk Group', 'GROUP', 'KP'],
+  ['GRP-CMP', 'Compliance Group', 'GROUP', 'KP'],
+  ['GRP-MBD', 'Micro Business Development Group', 'GROUP', 'KP'],
+  ['GRP-TRS', 'Treasury Business Group', 'GROUP', 'KP'],
+  ['GRP-CX', 'Customer Experience Group', 'GROUP', 'KP'],
+  ['AUD-KP', 'Internal Audit Sub Directorate', 'GROUP', 'KP'],
+].map((u) => { if (u[2] === 'GROUP' && u[0] !== 'AUD-KP' && !BRI.KP_UNITS.includes(u[1])) throw new Error(`Nama ${u[1]} tidak ada di daftar unit kerja`); return u; });
+// 18 Regional Office resmi; 2 KC resmi per RO diberi pegawai dummy beserta KCP/Kantor Kas/BRI Unit dummy di bawahnya.
+const ROS = BRI.REGIONS.map((r) => [`RO-${r.code}`, `Regional Office ${r.city}`, r.pick, r.no]);
+// 18 Regional Audit Office (Audit Region) — wilayah koordinasi tersendiri (RO/RAO pada matriks kewenangan).
+const RAOS = BRI.AUDIT_REGIONS.map((a) => [`RAO-${a.code}`, `Regional Audit Office ${a.city}`, a.no]);
 // Efek laten per wilayah/unit untuk membuat dashboard realistis (DUMMY).
 const UKO_NAMES = ['Pasar Baru', 'Kota', 'Timur', 'Barat', 'Utara', 'Selatan', 'Alun-Alun', 'Stasiun', 'Pelabuhan', 'Plaza'];
 const UNIT_NAMES = ['Sukamaju', 'Mekarsari', 'Tanjung', 'Sumber Rejeki', 'Karanganyar', 'Cempaka', 'Margahayu', 'Bojong', 'Sidomulyo', 'Lembah Hijau', 'Kebon Jeruk', 'Pasirjaya'];
@@ -57,6 +58,7 @@ const EFFECT = {
   'RO-DPS': { SOUL: 0.25, SOCIAL: 0.25 }, 'RO-MKS': { PHYSIC: -0.35 }, 'GRP-CTR': { SOCIAL: 0.3 },
 };
 const POSITIONS = {
+  RAO: ['Auditor', 'Senior Auditor', 'Auditor Madya', 'Supervisor Audit', 'Analis Audit'],
   KC: ['Teller', 'Customer Service', 'Relationship Manager', 'Mantri', 'Associate Account Officer', 'Supervisor Operasional', 'Funding Officer'],
   RO: ['Staf Bisnis Regional', 'Analis SDM Regional', 'Officer Operasional', 'Asisten Manajer'],
   KP: ['Officer', 'Senior Officer', 'Assistant Manager', 'Manager', 'Analis', 'Engineer', 'Data Scientist'],
@@ -84,12 +86,13 @@ function seed() {
     };
     for (const [id, n, t, p] of UNITS) addUnit(id, n, t, p, 'KP');
     const kcUnits = [];
+    for (const [id, n] of RAOS) addUnit(id, n, 'RAO', null, id);
     for (const [id, n, kcs] of ROS) {
       addUnit(id, n, 'RO', null, id);
       kcs.forEach((kc, i) => {
         const kid = `${id}-KC${i + 1}`; addUnit(kid, kc, 'KC', id, id); kcUnits.push(kid);
         // UKO di bawah KC: KCP, Kantor Kas, dan BRI Unit (nama fiktif)
-        const city = kc.replace(/^KC /, '').split(' ')[0];
+        const city = kc.replace(/^KC /, '').split(' ')[0].replace(/-.*/, '');
         addUnit(`${kid}-KCP1`, `KCP ${city} ${UKO_NAMES[(i * 3 + id.length) % UKO_NAMES.length]}`, 'KCP', kid, id);
         addUnit(`${kid}-KK1`, `Kantor Kas ${city} ${UKO_NAMES[(i * 5 + id.length + 2) % UKO_NAMES.length]}`, 'KK', kid, id);
         addUnit(`${kid}-U1`, `BRI Unit ${UNIT_NAMES[(i * 2 + id.length) % UNIT_NAMES.length]}`, 'UNIT', kid, id);
@@ -159,26 +162,28 @@ function seed() {
     const demo = {};
     demo.ctr = addUser({ pn: '90000001', name: 'Dewi Kartikasari', gender: 'P', birth_date: '1982-04-12', join_date: '2006-03-01', position: 'Group Head Culture Transformation', job_grade: 16, unit_id: 'GRP-CTR', ro_id: 'KP', roles: ['SUPER_ADMIN'] });
     demo.ro = addUser({ pn: '90000002', name: 'Rizal Ramadhan', gender: 'L', birth_date: '1987-09-03', join_date: '2011-07-18', position: 'Regional HC Business Partner (RHCBP)', job_grade: 13, unit_id: 'RO-JKT1', ro_id: 'RO-JKT1', roles: ['ADMIN_RO'] });
-    demo.gh = addUser({ pn: '90000003', name: 'Hendra Wijaya', gender: 'L', birth_date: '1979-01-21', join_date: '2003-02-10', position: 'Group Head Digital Transformation', job_grade: 17, unit_id: 'GRP-DGT', ro_id: 'KP', leads_unit_id: 'GRP-DGT', roles: ['ATASAN'] });
+    demo.gh = addUser({ pn: '90000003', name: 'Hendra Wijaya', gender: 'L', birth_date: '1979-01-21', join_date: '2003-02-10', position: 'Group Head Digital Retail Banking', job_grade: 17, unit_id: 'GRP-DGT', ro_id: 'KP', leads_unit_id: 'GRP-DGT', roles: ['ATASAN'] });
     demo.rceo = addUser({ pn: '90000004', name: 'Sri Handayani', gender: 'P', birth_date: '1975-06-30', join_date: '1999-08-01', position: 'Regional CEO Jakarta 1', job_grade: 18, unit_id: 'RO-JKT1', ro_id: 'RO-JKT1', leads_unit_id: 'RO-JKT1', roles: ['ATASAN'] });
     demo.hsc = addUser({ pn: '90000005', name: 'Laras Puspitasari, M.Psi., Psikolog', gender: 'P', birth_date: '1988-02-14', join_date: '2022-01-01', position: 'Konselor HSC (Teman Cerita)', job_grade: null, unit_id: null, ro_id: null, provider_type: 'HSC', employment_type: 'Mitra', roles: ['PIHAK_KETIGA'], noPopulation: true });
     demo.cfp = addUser({ pn: '90000006', name: 'Yudha Prasetyo, CFP®', gender: 'L', birth_date: '1985-11-02', join_date: '2023-01-01', position: 'Certified Financial Planner', job_grade: null, unit_id: null, ro_id: null, provider_type: 'CFP', employment_type: 'Mitra', roles: ['PIHAK_KETIGA'], noPopulation: true });
     demo.doc = addUser({ pn: '90000007', name: 'dr. Andini Maharani', gender: 'P', birth_date: '1990-05-05', join_date: '2023-01-01', position: 'Dokter BRIMEDIKA', job_grade: null, unit_id: null, ro_id: null, provider_type: 'DOKTER', employment_type: 'Mitra', roles: ['PIHAK_KETIGA'], noPopulation: true });
     demo.hsc2 = addUser({ pn: '90000008', name: 'Bagas Aditya, M.Psi., Psikolog', gender: 'L', birth_date: '1989-03-11', join_date: '2022-01-01', position: 'Konselor HSC (Teman Cerita)', unit_id: null, ro_id: null, provider_type: 'HSC', employment_type: 'Mitra', roles: ['PIHAK_KETIGA'], noPopulation: true });
     demo.emp = addUser({ pn: '12345678', name: 'Rina Anggraini', gender: 'P', birth_date: '1990-12-02', join_date: '2015-08-03', position: 'Senior Officer Digital Channel', job_grade: 12, unit_id: 'DSK-DCH', ro_id: 'KP' });
-    demo.kc = addUser({ pn: '90000009', name: 'Agus Setiawan', gender: 'L', birth_date: '1981-03-17', join_date: '2005-09-01', position: 'Pimpinan Cabang KC Jakarta Sudirman', job_grade: 15, unit_id: 'RO-JKT1-KC1', ro_id: 'RO-JKT1', leads_unit_id: 'RO-JKT1-KC1', roles: ['ATASAN'] });
+    demo.kc = addUser({ pn: '90000009', name: 'Agus Setiawan', gender: 'L', birth_date: '1981-03-17', join_date: '2005-09-01', position: `Pimpinan Cabang ${ROS.find((r) => r[0] === 'RO-JKT1')[2][0]}`, job_grade: 15, unit_id: 'RO-JKT1-KC1', ro_id: 'RO-JKT1', leads_unit_id: 'RO-JKT1-KC1', roles: ['ATASAN'] });
     demo.newbie = addUser({ pn: '23456789', name: 'Bima Pratama', gender: 'L', birth_date: '2001-07-19', join_date: ymd(new Date(now - 12 * 864e5)), position: 'BFLP Officer Development Program', job_grade: 8, unit_id: 'RO-JKT1-KC1', ro_id: 'RO-JKT1', employment_type: 'BFLP', onboarded_at: null });
 
     // Populasi
-    const plan = [['GRP-CTR', 'KP', 'KP', 11], ['GRP-HCBP', 'KP', 'KP', 14], ['GRP-DGT', 'KP', 'KP', 3], ['DSK-DCH', 'KP', 'KP', 9], ['DSK-DAN', 'KP', 'KP', 8], ['DSK-UX', 'KP', 'KP', 3], ['GRP-ITO', 'KP', 'KP', 22], ['GRP-RMG', 'KP', 'KP', 18]];
+    const plan = [['GRP-CTR', 'KP', 'KP', 11], ['GRP-HCBP', 'KP', 'KP', 12], ['GRP-HCS', 'KP', 'KP', 8], ['GRP-DGT', 'KP', 'KP', 3], ['DSK-DCH', 'KP', 'KP', 9], ['DSK-DAN', 'KP', 'KP', 8], ['DSK-UX', 'KP', 'KP', 3],
+      ['GRP-ITO', 'KP', 'KP', 18], ['GRP-RMG', 'KP', 'KP', 12], ['GRP-CMP', 'KP', 'KP', 7], ['GRP-MBD', 'KP', 'KP', 9], ['GRP-TRS', 'KP', 'KP', 6], ['GRP-CX', 'KP', 'KP', 7], ['AUD-KP', 'KP', 'KP', 8]];
+    for (const [id] of RAOS) plan.push([id, id, 'RAO', 6 + Math.floor(rnd() * 4)]);
     for (const [id] of ROS) {
-      plan.push([id, id, 'RO', 7]);
+      plan.push([id, id, 'RO', 6]);
       for (const k of ['KC1', 'KC2']) {
-        plan.push([`${id}-${k}`, id, 'KC', k === 'KC1' ? 14 + Math.floor(rnd() * 6) : 10 + Math.floor(rnd() * 5)]);
-        plan.push([`${id}-${k}-KCP1`, id, 'KC', 6 + Math.floor(rnd() * 4)]);
+        plan.push([`${id}-${k}`, id, 'KC', k === 'KC1' ? 12 + Math.floor(rnd() * 5) : 9 + Math.floor(rnd() * 4)]);
+        plan.push([`${id}-${k}-KCP1`, id, 'KC', 5 + Math.floor(rnd() * 4)]);
         plan.push([`${id}-${k}-KK1`, id, 'KC', 3 + Math.floor(rnd() * 3)]); // sering < 5 → disupresi
-        plan.push([`${id}-${k}-U1`, id, 'KC', 6 + Math.floor(rnd() * 4)]);
-        plan.push([`${id}-${k}-U2`, id, 'KC', 4 + Math.floor(rnd() * 5)]);
+        plan.push([`${id}-${k}-U1`, id, 'KC', 5 + Math.floor(rnd() * 3)]);
+        plan.push([`${id}-${k}-U2`, id, 'KC', 4 + Math.floor(rnd() * 4)]);
       }
     }
     for (const [unit, ro, type, n] of plan) for (let i = 0; i < n; i++) {
@@ -191,9 +196,17 @@ function seed() {
     for (const [id] of ROS) {
       if (id !== 'RO-JKT1') {
         const inRo = users.filter((u) => u.unit_id === id);
-        db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', id, `Regional CEO ${id.slice(3)}`, inRo[0].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRo[0].id, 'ATASAN');
+        db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', id, `Regional CEO ${ROS.find((r) => r[0] === id)[1].replace('Regional Office ', '')}`, inRo[0].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRo[0].id, 'ATASAN');
         db.run('UPDATE users SET position=? WHERE id=?', 'Regional HC Business Partner (RHCBP)', inRo[1].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRo[1].id, 'ADMIN_RO');
       }
+    }
+    // Kepala Audit Region & admin (koordinator) setiap RAO
+    for (const [id, name] of RAOS) {
+      const inRao = users.filter((u) => u.unit_id === id);
+      db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', id, `Kepala ${name}`, inRao[0].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRao[0].id, 'ATASAN');
+      db.run('UPDATE users SET position=? WHERE id=?', 'Koordinator HC RAO', inRao[1].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRao[1].id, 'ADMIN_RO');
+      // Akun demo tetap untuk RAO Jakarta 1
+      if (id === 'RAO-JKT1') { db.run("UPDATE users SET pn='90000011' WHERE id=?", inRao[0].id); db.run("UPDATE users SET pn='90000010' WHERE id=?", inRao[1].id); }
     }
     // Pimpinan UKO (KC) sebagai Atasan — memantau agregat unitnya & melaksanakan tindak lanjut
     for (const kc of kcUnits) {
@@ -201,7 +214,7 @@ function seed() {
       const u = users.find((x) => x.unit_id === kc);
       db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', kc, 'Pimpinan Cabang', u.id); db.run('INSERT INTO user_roles VALUES(?,?)', u.id, 'ATASAN');
     }
-    for (const g of ['GRP-ITO', 'GRP-RMG', 'GRP-HCBP']) {
+    for (const g of ['GRP-ITO', 'GRP-RMG', 'GRP-HCBP', 'GRP-MBD']) {
       const u = users.find((x) => x.unit_id === g);
       db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', g, 'Group Head', u.id); db.run('INSERT INTO user_roles VALUES(?,?)', u.id, 'ATASAN');
     }
@@ -315,7 +328,7 @@ function seed() {
     for (let d = new Date(start); d < new Date(now.getFullYear(), now.getMonth() + 3, 1); d.setDate(d.getDate() + 1)) {
       const ds = ymd(d), wd = d.getDay(), dom = d.getDate();
       if (wd === 5) addEvent({ title: 'Weekly Active Morning', desc: 'Senam & stretching bersama 30 menit. Bisa diikuti online dari unit masing-masing.', dim: 'PHYSIC', program: 'WAM', start: at(ds, '06:30'), end: at(ds, '07:15'), loc: 'Online (Zoom) & lobi kantor', mode: 'HYBRID' });
-      if (wd === 0 && dom <= 7) for (const [ro, name] of ROS.slice(0, 4)) addEvent({ title: `Morning Miles with RCEO — ${name.replace('Regional Office ', '')}`, desc: 'Lari/jalan 5K bersama RCEO. Gratis, kaos untuk 100 pendaftar pertama.', dim: 'PHYSIC', program: 'MMR', ro, start: at(ds, '06:00'), end: at(ds, '08:00'), loc: 'Car Free Day', quota: 150 });
+      if (wd === 0 && dom <= 7) for (const [ro, name] of ROS.filter((r) => ['RO-JKT1', 'RO-BDG', 'RO-SBY', 'RO-MDN'].includes(r[0]))) addEvent({ title: `Morning Miles with RCEO — ${name.replace('Regional Office ', '')}`, desc: 'Lari/jalan 5K bersama RCEO. Gratis, kaos untuk 100 pendaftar pertama.', dim: 'PHYSIC', program: 'MMR', ro, start: at(ds, '06:00'), end: at(ds, '08:00'), loc: 'Car Free Day', quota: 150 });
       if (wd === 3 && (dom <= 7 || (dom > 14 && dom <= 21))) addEvent({ title: 'BRILiaN Talks', desc: 'Sesi inspirasi bersama pimpinan dan para ahli. Ada challenge pasca-acara!', dim: 'SOCIAL', program: 'TALKS', start: at(ds, '15:30'), end: at(ds, '17:00'), loc: 'Online (BRILiaN TV)', mode: 'ONLINE' });
       if (wd === 2 && dom > 7 && dom <= 14) addEvent({ title: 'Kelas Art Journaling', desc: 'Kelas ekspresi seni bersama psikolog HSC. Peralatan disediakan.', dim: 'SOUL', program: 'ARTJ', start: at(ds, '16:00'), end: at(ds, '17:30'), loc: 'Ruang Serbaguna Lt. 3 Kantor Pusat', quota: 30 });
       if (wd === 4 && dom > 14 && dom <= 21) for (const [ro, name] of ROS) addEvent({ title: `Mini MCU — ${name.replace('Regional Office ', 'RO ')}`, desc: 'Cek tekanan darah, gula darah, kolesterol, asam urat, dan mata. Puasa 8 jam disarankan.', dim: 'PHYSIC', program: 'MCU', ro, start: at(ds, '08:00'), end: at(ds, '12:00'), loc: `Klinik ${name}`, quota: 80 });
@@ -400,7 +413,7 @@ function seed() {
         { tw: 'TW I 2027', date: '2027-03-31', activity: 'Monitoring progres, evaluasi efektivitas, rencana next cycle' },
       ]), 'AKTIF', demo.ctr.id, iso(new Date('2026-10-01'))).lastInsertRowid);
     const CASES = {
-      'RO-JKT1': { stage: 4, val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Kondisi umum cukup baik. Isu utama: aspek Soul pada salah satu BRI Unit di bawah KC Jakarta Sudirman (beban target akhir tahun) dan partisipasi Kantor Kas masih rendah.', review: 'Analisis sesuai data konsolidasi. Fokuskan intervensi Soul di BRI Unit terkait.', directive: 'Jalankan sesi Teman Cerita on-site dan review beban kerja bersama pimpinan UKO.', target: 'Penurunan % Perlu Dukungan aspek Soul minimal 10 poin pada periode Mei 2027; partisipasi ≥ 80%.', standard: 'Laporan progres bulanan dari UKO; seluruh kegiatan bersifat sukarela & rahasia.' },
+      'RO-JKT1': { stage: 4, val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Kondisi umum cukup baik. Isu utama: aspek Soul pada salah satu BRI Unit di bawah KC Jakarta Kelapa Gading (beban target akhir tahun) dan partisipasi Kantor Kas masih rendah.', review: 'Analisis sesuai data konsolidasi. Fokuskan intervensi Soul di BRI Unit terkait.', directive: 'Jalankan sesi Teman Cerita on-site dan review beban kerja bersama pimpinan UKO.', target: 'Penurunan % Perlu Dukungan aspek Soul minimal 10 poin pada periode Mei 2027; partisipasi ≥ 80%.', standard: 'Laporan progres bulanan dari UKO; seluruh kegiatan bersifat sukarela & rahasia.' },
       'RO-MDN': { stage: 4, priority: 1, reason: 'Proporsi Perlu Dukungan aspek Soul tertinggi nasional (indikasi burnout).', val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Indikasi burnout tinggi di hampir seluruh UKO, terutama setelah migrasi sistem dan target triwulan IV.', review: 'Valid. RO Medan ditetapkan dalam perhatian khusus.', directive: 'Prioritaskan intervensi Soul: konseling on-site, coffee morning RHCBP, dan kesepakatan batas jam pesan kerja.', target: '% Perlu Dukungan Soul turun ≥ 15 poin pada Mei 2027.', standard: 'Laporan dua mingguan ke CTR selama masa perhatian khusus.' },
       'RO-SBY': { stage: 3, priority: 1, reason: 'Aspek Financial terendah nasional.', conf: 'DIKONFIRMASI', analysis: 'Banyak pegawai early career dengan cicilan > 30% penghasilan; aspek Financial menjadi isu utama di KC dan KCP.' },
       'RO-MKS': { stage: 3, analysis: 'Aspek Physic perlu penguatan; akses Mini MCU terbatas untuk BRI Unit di luar kota.' },

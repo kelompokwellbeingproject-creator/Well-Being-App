@@ -28,7 +28,7 @@ test('CSRF: POST tanpa header khusus ditolak', async () => {
 test('Atasan hanya melihat agregat unitnya, tidak bisa dashboard CTR/RO', async () => {
   const a = await login('90000003');
   const u = await a.get('/api/analytics/overview?view=unit');
-  assert.equal(u.status, 200); assert.equal(u.body.label, 'Digital Transformation Group');
+  assert.equal(u.status, 200); assert.equal(u.body.label, 'Digital Retail Banking Group');
   assert.ok(!JSON.stringify(u.body).includes('user_id'), 'tidak ada id individu');
   const small = u.body.breakdown.find((r) => r.id === 'DSK-UX'); assert.ok(small.suppressed, 'unit < 5 disupresi');
   assert.equal((await a.get('/api/analytics/overview?view=ctr')).status, 403);

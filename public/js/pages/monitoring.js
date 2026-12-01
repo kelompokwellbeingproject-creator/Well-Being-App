@@ -9,7 +9,7 @@ const ASPECT = { ...Object.fromEntries(DIMS.map((d) => [d, { label: DIM[d].label
 const PLAN_ST = { RENCANA: ['Belum mulai', 'gray'], BERJALAN: ['Berjalan', ''], SELESAI: ['Selesai', 'ok'], TERKENDALA: ['Ada kendala', 'low'] };
 const stageName = (stages, n) => (n >= 6 ? 'Siklus selesai' : stages[n - 1]?.title || '-');
 const heat = (v) => (v == null ? '' : v >= 70 ? 'background:var(--ok-bg);color:var(--ok)' : v >= 50 ? 'background:var(--mid-bg);color:var(--mid)' : 'background:var(--low-bg);color:var(--low)');
-const short = (n) => String(n || '').replace('Regional Office ', 'RO ');
+const short = (n) => String(n || '').replace('Regional Office ', 'RO ').replace('Regional Audit Office ', 'RAO ');
 
 /** Status dalam bahasa sehari-hari untuk sudut pandang wilayah (RO) dan Pusat (CTR). */
 function roStatus(c) {
@@ -212,12 +212,21 @@ export async function ctrMonitoring(view, params, query) {
       <div class="list mt">${todo.map((r) => html`<a class="todo" href="#/ctr/monitoring?ro=${r.ro_id}&cycle=${b.cycle.id}"><b>${short(r.ro_name)}</b><span class="badge orange">${r.st[0]}</span>${r.priority ? html`<span class="badge low">⚑</span>` : ''}<span class="spacer"></span><span class="btn sm primary">${r.st[2]} ›</span></a>`)}</div></div></section>`
       : html`<section class="task-card calm"><div class="task-ico">✅</div><div><h3 class="mb0">Tidak ada yang perlu ditinjau saat ini</h3><p class="small mb0">Anda akan diberi tahu saat wilayah mengirim ringkasan atau laporan.</p></div></section>`}
     ${n.suppressed ? '' : html`<section class="card"><h3>Kondisi nasional</h3>${miniDims(n)}<p class="xs muted mb0 mt">Indeks ${fmtNum(n.overall, 1)} · ${fmtNum(n.responseRate, 0)}% pegawai sudah mengisi.</p></section>`}
-    <section class="card"><h3>Semua wilayah</h3><div class="list">${[...rows].sort((x, y) => order(x) - order(y)).map((r) => html`<a class="region" href="#/ctr/monitoring?ro=${r.ro_id}&cycle=${b.cycle.id}">
+    <section class="card"><div class="card-head"><h3 class="mb0">Semua wilayah</h3><div class="row gap"><div class="chips">${[['', `Semua (${rows.length})`], ['RO', `Regional Office (${rows.filter((r) => r.ro_type === 'RO').length})`], ['RAO', `Regional Audit Office (${rows.filter((r) => r.ro_type === 'RAO').length})`]].map(([k, l]) => html`<button class="chip" data-kind="${k}" aria-pressed="${!k}">${l}</button>`)}</div>
+      <input type="search" data-find placeholder="Cari wilayah…" style="width:200px" aria-label="Cari wilayah"></div></div>
+      <div class="list" data-regions>${[...rows].sort((x, y) => order(x) - order(y)).map((r) => html`<a class="region" data-type="${r.ro_type}" data-name="${r.ro_name.toLowerCase()}" href="#/ctr/monitoring?ro=${r.ro_id}&cycle=${b.cycle.id}">
       <div style="min-width:150px"><b>${short(r.ro_name)}</b>${r.priority ? html` <span title="Perhatian khusus">⚑</span>` : ''}<div class="xs muted">${fmtNum(r.rate, 0)}% mengisi</div></div>
       <div class="region-score">${r.suppressed ? '-' : fmtNum(r.overall, 0)}<small>indeks</small></div>
       <div style="flex:1;min-width:140px">${r.worst ? html`<span class="chip-issue" style="background:${DIM[r.worst.dimension].soft};color:${DIM[r.worst.dimension].color}">${DIM[r.worst.dimension].label}: ${r.worst.dukungan}% butuh dukungan</span>` : ''}</div>
       <span class="badge ${r.st[1]}">${r.st[0]}</span>${icon('right', 16)}</a>`)}</div></section></div>`;
   on(view, 'click', '[data-editcycle]', () => cycleModal(b.cycle));
+  let kind = '';
+  const filter = () => {
+    const q = $('[data-find]', view).value.trim().toLowerCase();
+    $$('[data-regions] .region', view).forEach((a) => { a.hidden = !!((kind && a.dataset.type !== kind) || (q && !a.dataset.name.includes(q))); });
+  };
+  on(view, 'click', '[data-kind]', (e, bt) => { kind = bt.dataset.kind; $$('[data-kind]', view).forEach((x) => x.setAttribute('aria-pressed', x === bt)); filter(); });
+  $('[data-find]', view).addEventListener('input', filter);
 }
 
 async function ctrRegion(view, query) {
@@ -348,7 +357,7 @@ export async function report(view, params, query) {
   if (nasional) {
     const prio = b.cases.filter((c) => c.priority);
     const worst = o.suppressed ? null : Object.entries(o.dims).sort((x, y) => x[1].avg - y[1].avg)[0];
-    const auto = o.suppressed ? 'Responden nasional belum mencukupi.' : `Pada periode ${periodLabel}, indeks wellbeing nasional sebesar ${o.overall} dengan partisipasi ${o.responseRate}% (${o.n} dari ${o.population} pegawai). Aspek yang paling perlu perhatian adalah ${DIM[worst[0]].label} (${worst[1].pct.DUKUNGAN}% Perlu Dukungan). ${prio.length ? `${prio.length} RO/RAO ditetapkan dalam perhatian khusus: ${prio.map((c) => c.ro_name.replace('Regional Office ', 'RO ')).join(', ')}.` : 'Tidak ada RO/RAO dalam perhatian khusus.'} Status siklus: ${b.cases.filter((c) => c.stage >= 4).length} dari ${b.cases.length} wilayah sudah di tahap tindak lanjut atau lebih; ${b.cases.reduce((a, c) => a + c.plansDone, 0)} dari ${b.cases.reduce((a, c) => a + c.plans, 0)} action plan selesai.`;
+    const auto = o.suppressed ? 'Responden nasional belum mencukupi.' : `Pada periode ${periodLabel}, indeks wellbeing nasional sebesar ${o.overall} dengan partisipasi ${o.responseRate}% (${o.n} dari ${o.population} pegawai). Aspek yang paling perlu perhatian adalah ${DIM[worst[0]].label} (${worst[1].pct.DUKUNGAN}% Perlu Dukungan). ${prio.length ? `${prio.length} RO/RAO ditetapkan dalam perhatian khusus: ${prio.map((c) => short(c.ro_name)).join(', ')}.` : 'Tidak ada RO/RAO dalam perhatian khusus.'} Status siklus: ${b.cases.filter((c) => c.stage >= 4).length} dari ${b.cases.length} wilayah sudah di tahap tindak lanjut atau lebih; ${b.cases.reduce((a, c) => a + c.plansDone, 0)} dari ${b.cases.reduce((a, c) => a + c.plans, 0)} action plan selesai.`;
     sections = html`<h2>1. Ringkasan eksekutif</h2><p>${auto}</p>
       <h2>2. Kondisi per aspek</h2>${dimTable}
       <h2>3. Status siklus per RO/RAO</h2><table class="tbl rpt"><thead><tr><th>RO/RAO</th><th>Tahap</th><th class="num">Indeks</th><th class="num">Partisipasi</th><th class="num">Isu kritis</th><th>Validasi</th><th class="num">Action plan</th></tr></thead><tbody>
