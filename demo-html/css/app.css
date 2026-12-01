@@ -460,6 +460,11 @@ a.tab:hover { color: var(--bri-700); }
 .idea-opt > span { display: flex; flex-direction: column; gap: 2px; }
 .plan-form input[type=range] { padding: 0; min-height: 0; accent-color: var(--bri-700); }
 
+/* Tombol di sidebar (Keluar, Ringkas menu) sejajar dengan tautan menu lain */
+.sidebar .nav-link.link-btn { padding: 9px 12px; width: 100%; text-align: left; font-weight: 600; font-size: .93rem; color: #E8F1FF; }
+.sidebar .nav-link.link-btn:hover { background: rgba(255, 255, 255, .09); }
+.app.mini .sidebar .nav-link.link-btn { padding: 10px 0; justify-content: center; }
+
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }
 @media (max-width: 960px) { .demo-badge { bottom: 78px; } }

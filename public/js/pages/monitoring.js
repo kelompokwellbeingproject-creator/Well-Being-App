@@ -272,6 +272,12 @@ async function ctrRegion(view, query) {
 // ================= Pimpinan UKO: "Tugas unit" =================
 export async function ukoFollowup(view) {
   const d = await api.get('/api/monitoring/my-plans');
+  if (d.unit?.ro_id === 'KP') {
+    view.innerHTML = html`<div class="card"><div class="row gap nowrap">${icon('chart', 32)}<div><h3 class="mb0">Unit Kantor Pusat dipantau langsung oleh CTR</h3>
+      <p class="small mb0">Tugas tindak lanjut wilayah berlaku untuk RO, KC, KCP, Kantor Kas, dan BRI Unit. Kondisi unit Anda tetap bisa dilihat di Wellbeing Unit.</p>
+      <a class="btn primary sm mt" href="#/unit">Buka Wellbeing Unit</a></div></div></div>`;
+    return;
+  }
   if (!d.cycle) { view.innerHTML = html`<div class="card">${empty('Belum ada tugas dari wilayah untuk unit Anda.', '🗓️')}</div>`; return; }
   const ro = d.role === 'RO_LEADER';
   const open = d.plans.filter((p) => p.status !== 'SELESAI');

@@ -60,7 +60,9 @@ const ASPECTS = [
 const subHref = (dim, t) => (t.startsWith('#') ? t : `#/pillar/${dim}?tab=${t}`);
 function navGroups() {
   const g = [];
-  if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ['#/unit/followup', 'clipboard', 'Tugas unit']] });
+  // "Tugas unit" hanya untuk pimpinan di wilayah (RO/KC/KCP/Kantor Kas/BRI Unit); unit Kantor Pusat dipantau langsung oleh CTR.
+  const regional = state.me?.user?.leads_unit_path && !state.me.user.leads_unit_path.startsWith('/KP/');
+  if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ...(regional ? [['#/unit/followup', 'clipboard', 'Tugas unit']] : [])] });
   if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/ro/monitoring', 'activity', 'Monitoring wilayah'], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/ro/events', 'calendar', 'Kelola Kalender'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
   if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
@@ -91,11 +93,11 @@ function setAcc(d, open) {
 }
 function markActive(hash) {
   const path = hash.split('?')[0];
-  document.querySelectorAll('.sidebar a.nav-link, .bottomnav a').forEach((a) => {
-    const h = a.getAttribute('href');
-    const on_ = hash === h || (!h.includes('?') && (path === h || path.startsWith(h + '/')));
-    a.classList.toggle('active', on_);
-  });
+  // Hanya tautan yang paling spesifik yang aktif (mis. #/unit/followup tidak ikut menyorot #/unit).
+  const links = [...document.querySelectorAll('.sidebar a.nav-link, .bottomnav a')];
+  const score = (h) => (hash === h ? 1000 + h.length : !h.includes('?') && (path === h || path.startsWith(h + '/')) ? h.length : -1);
+  const best = Math.max(...links.map((a) => score(a.getAttribute('href'))));
+  links.forEach((a) => { const sc = score(a.getAttribute('href')); a.classList.toggle('active', sc >= 0 && sc === best); });
   // Buka otomatis dropdown aspek yang sedang aktif
   document.querySelectorAll('.nav-acc').forEach((acc) => {
     const act = !!acc.querySelector('a.active') || path === `#/pillar/${acc.dataset.acc}`;
