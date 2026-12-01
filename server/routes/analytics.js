@@ -13,7 +13,7 @@ const DEMOGRAPHIC = ['gender', 'age', 'tenure', 'employment'];
 /** Tentukan cakupan data yang BOLEH dilihat — ditegakkan di server, bukan di UI. */
 function resolveScope(req) {
   const u = req.user, view = req.query.view;
-  const groupBy = ['unit', 'ro', ...DEMOGRAPHIC].includes(req.query.groupBy) ? req.query.groupBy : 'unit';
+  const groupBy = ['unit', 'ro', 'ukotype', ...DEMOGRAPHIC].includes(req.query.groupBy) ? req.query.groupBy : 'unit';
   if (view === 'unit') {
     if (!has(u, 'ATASAN') || !u.leads_unit_id) return { error: 'Fitur Wellbeing Unit khusus untuk atasan/pimpinan unit.' };
     const root = db.get('SELECT * FROM units WHERE id=?', u.leads_unit_id);
@@ -21,10 +21,16 @@ function resolveScope(req) {
   }
   if (view === 'ro') {
     if (!has(u, 'ADMIN_RO')) return { error: 'Khusus Admin Regional Office.' };
-    const root = db.get('SELECT * FROM units WHERE id=?', u.ro_id);
+    const ro = db.get('SELECT * FROM units WHERE id=?', u.ro_id);
     const grant = activeGrant(u.id, 'RHCBP_DETAIL');
     if (DEMOGRAPHIC.includes(groupBy) && !grant) return { error: 'Rincian demografis memerlukan izin akses dari CTR (BR-11).' };
-    return { label: root.name, scope: root.type === 'KP' ? { roId: 'KP' } : { roId: root.id }, groupBy, rootUnit: root.type === 'KP' ? null : root, grant };
+    // Drill-down hingga UKO (KC/KCP/Kantor Kas/BRI Unit) — hanya di dalam wilayah RO sendiri.
+    if (req.query.unit) {
+      const root = db.get('SELECT * FROM units WHERE id=?', req.query.unit);
+      if (!root || root.ro_id !== u.ro_id) return { error: 'Unit berada di luar wilayah Anda.' };
+      return { label: root.name, scope: { unitPath: root.path }, groupBy: groupBy === 'ro' ? 'unit' : groupBy, rootUnit: root, grant };
+    }
+    return { label: ro.name, scope: ro.type === 'KP' ? { roId: 'KP' } : { roId: ro.id }, groupBy: groupBy === 'ro' ? 'unit' : groupBy, rootUnit: ro.type === 'KP' ? null : ro, grant };
   }
   if (view === 'ctr') {
     if (!has(u, 'SUPER_ADMIN')) return { error: 'Khusus Super Admin (CTR Group).' };

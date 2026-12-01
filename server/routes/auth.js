@@ -71,6 +71,7 @@ router.get('/demo-accounts', (req, res) => {
     { pn: '23456789', label: 'Pekerja baru BFLP (Bima)' },
     { pn: '90000003', label: 'Atasan — Group Head' },
     { pn: '90000004', label: 'Atasan — RCEO Jakarta 1' },
+    { pn: '90000009', label: 'Atasan UKO — Pimpinan KC Jakarta Sudirman' },
     { pn: '90000002', label: 'Admin RO / RHCBP Jakarta 1' },
     { pn: '90000005', label: 'Pihak Ketiga — Konselor HSC' },
     { pn: '90000006', label: 'Pihak Ketiga — CFP' },

@@ -161,6 +161,41 @@ const CONTENTS = [
 ];
 
 
+
+// Ide program intervensi untuk RO/UKO (rekomendasi tindak lanjut tingkat unit, bukan individu).
+// level: UKO = dapat dijalankan pimpinan unit; RO = dikoordinasikan RO/RHCBP.
+const IDEAS = {
+  PHYSIC: [
+    ['UKO', 'Gerak 10 menit sebelum briefing pagi', 'Peregangan bersama dipandu duta wellbeing unit setiap hari kerja.', 'WAM'],
+    ['RO', 'Mini MCU keliling ke KCP, Kantor Kas & BRI Unit', 'Jadwalkan BRIMEDIKA mendatangi UKO yang jauh dari klinik.', 'MCU'],
+    ['RO', 'Challenge langkah antar-UKO bulanan', 'Kompetisi sehat antarunit dengan papan peringkat regional.', 'CKK'],
+    ['UKO', 'Pojok air minum & buah di kantor', 'Sediakan air minum dan buah untuk mendukung pola makan sehat.', null],
+  ],
+  SOUL: [
+    ['RO', 'Sesi Teman Cerita HSC on-site', 'Konselor HSC hadir terjadwal di KC; pegawai dapat booking secara rahasia.', 'HSC'],
+    ['UKO', 'Mindfulness 5 menit sebelum layanan dibuka', 'Latihan napas bersama untuk menurunkan stres sebelum melayani nasabah.', 'MHE'],
+    ['UKO', 'Review beban kerja & target bersama pimpinan UKO', 'Diskusi terbuka pembagian target dan dukungan sumber daya (indikasi burnout).', null],
+    ['RO', 'Coffee morning RHCBP keliling unit', 'RHCBP berkunjung dan ngobrol santai tanpa agenda kinerja.', 'RHCBP'],
+    ['UKO', 'Batas jam pesan kerja (tanpa chat kerja setelah 19.00)', 'Kesepakatan tim untuk menjaga waktu istirahat.', null],
+  ],
+  SOCIAL: [
+    ['UKO', 'Apresiasi mingguan "BRILiaN of the Week"', 'Pengakuan sederhana untuk kontribusi rekan di briefing.', null],
+    ['UKO', 'Forum suara karyawan bulanan', 'Ruang aman menyampaikan ide (psychological safety), difasilitasi bukan oleh atasan langsung.', null],
+    ['UKO', 'Nobar BRILiaN Talks + diskusi tim', 'Menonton rekaman bersama lalu merumuskan satu aksi tim.', 'TALKS-REC'],
+    ['RO', 'Bakti BUMN bersama komunitas sekitar', 'Kegiatan sosial lintas UKO untuk mempererat kebersamaan.', 'BAKTI'],
+  ],
+  FINANCIAL: [
+    ['RO', 'Klinik keuangan CFP keliling KC', 'Konsultasi rahasia dengan Certified Financial Planner.', 'CFP'],
+    ['RO', 'Kelas literasi keuangan per tahap karier', 'Early career: budgeting & kredit; mid: proteksi & investasi; pre-retirement: pensiun.', 'EDU-FIN-MID'],
+    ['UKO', 'Edukasi bahaya pinjol & paylater di briefing', 'Materi singkat 10 menit + kalkulator kesehatan cicilan.', 'CALC-CICILAN'],
+    ['RO', 'Pendampingan restrukturisasi cicilan pegawai', 'Koordinasi dengan HC untuk opsi keringanan secara rahasia.', null],
+  ],
+  PARTISIPASI: [
+    ['UKO', 'Sosialisasi assessment di briefing pagi', 'Jelaskan kerahasiaan data dan manfaatnya; sediakan waktu 5 menit mengisi.', null],
+    ['RO', 'Duta wellbeing di setiap UKO', 'Satu pegawai per UKO sebagai penggerak kegiatan & pengingat.', null],
+  ],
+};
+
 // Indikator per butir (untuk rincian hasil per pilar) + tips singkat yang suportif.
 const INDICATORS = {
   PHYSIC: {
@@ -210,4 +245,4 @@ function indicatorOf(code) {
   return { indicator: null, tip: null };
 }
 
-module.exports = { INSTRUMENTS, PROGRAMS, REC_MAP, COMMUNITIES, CONTENTS, INDICATORS, indicatorOf };
+module.exports = { INSTRUMENTS, PROGRAMS, REC_MAP, COMMUNITIES, CONTENTS, INDICATORS, indicatorOf, IDEAS };

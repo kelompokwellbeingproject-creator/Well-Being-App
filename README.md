@@ -43,10 +43,11 @@ Catatan paket gratis: layanan "tidur" setelah ±15 menit tanpa pengunjung (akses
 | 23456789 | Pekerja baru BFLP (Bima) | Welcoming + mood tracker → consent → mini assessment (entrance) |
 | 90000003 | Atasan — Group Head | Wellbeing Unit (agregat, ada sub-unit < 5 yang disupresi) |
 | 90000004 | Atasan — RCEO Jakarta 1 | Wellbeing Unit level RO |
-| 90000002 | Admin RO / RHCBP Jakarta 1 | Dashboard RO, kelola kalender & program, siaran, sesi RHCBP |
+| 90000009 | Atasan UKO — Pimpinan KC Jakarta Sudirman | Wellbeing Unit KC + tindak lanjut & laporan unit |
+| 90000002 | Admin RO / RHCBP Jakarta 1 | Monitoring wellbeing 5 tahap, dashboard RO hingga UKO, rekomendasi intervensi, action plan, cetak laporan |
 | 90000005 | Pihak ketiga — Konselor HSC | Rujukan Tingkat 1/2 + SLA, jadwal & slot |
 | 90000006 | Pihak ketiga — CFP | Klien konsultasi finansial |
-| 90000001 | Super Admin — CTR Group | Dashboard HC, riset, instrumen, parameter, peta rekomendasi, role, izin akses, audit |
+| 90000001 | Super Admin — CTR Group | Siklus monitoring (pipeline, validasi, arahan, evaluasi), Dashboard HC, riset, instrumen, parameter, peta rekomendasi, role, izin akses, audit |
 
 Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) untuk menguji jendela pengisian Mei/Oktober tanpa menunggu.
 

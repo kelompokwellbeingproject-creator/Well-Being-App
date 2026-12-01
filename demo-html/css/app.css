@@ -385,6 +385,52 @@ a.tab:hover { color: var(--bri-700); }
 .onb .wordmark { font-size: 1.35rem; }
 @media (max-width: 860px) { .auth-logo .wordmark { font-size: 1.5rem; } .auth-logo img { width: 44px; height: 46px; } }
 
+/* ===================== Siklus monitoring ===================== */
+.stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+.step { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 12px; background: var(--bri-50); color: var(--muted); font-size: .8rem; font-weight: 700; border: 2px solid transparent; text-decoration: none !important; line-height: 1.2; }
+.step.done { background: var(--ok-bg); color: var(--ok); }
+.step.now { background: var(--bri-700); color: #fff; }
+.step.sel { border-color: var(--orange); }
+.step-no { width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, .7); color: var(--bri-800); display: grid; place-items: center; flex: none; font-size: .78rem; }
+@media (max-width: 860px) { .stepper { grid-template-columns: repeat(5, minmax(56px, 1fr)); overflow-x: auto; } .step-t { display: none; } .step { justify-content: center; } }
+.duties { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 860px) { .duties { grid-template-columns: 1fr; } }
+.duty { border-radius: 12px; padding: 10px 12px; background: #F7F9FC; border: 1px solid var(--border); font-size: .84rem; display: flex; flex-direction: column; gap: 2px; }
+.duty b { font-size: .74rem; color: var(--bri-800); text-transform: uppercase; letter-spacing: .03em; }
+.duty.me { border-color: var(--bri-500); background: var(--bri-50); }
+.issue { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); }
+.note { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: #fff; }
+.note-ctr { border-left: 4px solid var(--bri-700); } .note-ro { border-left: 4px solid var(--orange); } .note-uko { border-left: 4px solid var(--ok); }
+.idea-group + .idea-group { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--border); }
+.idea { border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px; background: #FCFDFF; }
+.tree tr.lvl-0 td { background: var(--bri-50); } .tree tr.lvl-1 td:first-child b { color: var(--bri-800); }
+.tw-plan { display: grid; gap: 4px; }
+.pipeline { display: grid; grid-template-columns: repeat(6, minmax(160px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.pipe-col { background: #F5F8FC; border-radius: 14px; padding: 10px; min-height: 160px; display: flex; flex-direction: column; gap: 8px; }
+.pipe-head { font-size: .78rem; font-weight: 800; color: var(--bri-800); display: flex; gap: 6px; align-items: center; }
+.pipe-head .step-no { background: var(--bri-700); color: #fff; width: 20px; height: 20px; font-size: .7rem; }
+.pipe-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px; color: var(--text); text-decoration: none !important; transition: transform .12s; }
+.pipe-card:hover { transform: translateY(-2px); border-color: var(--bri-500); }
+.pipe-card.prio { border-left: 4px solid var(--low); }
+/* Laporan cetak */
+.report { background: #fff; max-width: 900px; margin: 0 auto; padding: 36px 40px; border: 1px solid var(--border); border-radius: 12px; font-size: .92rem; }
+.report h1 { font-size: 1.45rem; margin-top: 18px; } .report h2 { font-size: 1.08rem; margin-top: 22px; padding-bottom: 4px; border-bottom: 2px solid var(--bri-100); color: var(--bri-800); } .report h3 { font-size: .95rem; margin-top: 12px; }
+.rpt-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #00529C; padding-bottom: 12px; }
+.rpt-head .wordmark { font-size: 1.4rem; }
+.rpt-kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0; }
+.rpt-kpi div { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; } .rpt-kpi b { font-size: 1.3rem; } .rpt-kpi span { font-size: .75rem; color: var(--muted); }
+.tbl.rpt { font-size: .82rem; } .tbl.rpt th, .tbl.rpt td { padding: 6px 8px; border: 1px solid #E3E9F2; }
+.rpt-foot { margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--border); font-size: .75rem; color: var(--muted); }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff !important; }
+  .sidebar, .topbar, .bottomnav, .no-print, .demo-badge, #toasts { display: none !important; }
+  .app { display: block !important; } #view { padding: 0 !important; max-width: none !important; }
+  .report { border: 0; padding: 0; max-width: none; }
+  .report h2 { break-after: avoid; } .tbl.rpt tr { break-inside: avoid; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }
 @media (max-width: 960px) { .demo-badge { bottom: 78px; } }

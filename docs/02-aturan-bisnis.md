@@ -49,3 +49,18 @@ Implementasi: `server/lib/rules.js › scoreAnswers()`. *Cut-off masih usulan; t
 
 ## Ringkasan parameter
 Lihat UI Parameter & Aturan atau `server/lib/params.js` (nilai default: cut-off 70/50, maks rekomendasi 5, SLA HSC 3 hari kerja / 24 jam, pengingat penolakan 7 hari, nudge 14 hari & 2/bulan, draf 7 hari, retake 30 hari, n minimal 5, ambang kritis 30%, early ≤ 4 th, pensiun 56, pra-pensiun 5 th, pegawai baru 90 hari, sesi idle 30 menit, retensi 5 th).
+
+## Siklus monitoring wellbeing (matriks kewenangan)
+Implementasi: `server/lib/monitoring.js`, `server/routes/monitoring.js`, halaman `public/js/pages/monitoring.js`.
+
+| Tahap | CTR (orchestrator) | RO/RAO (koordinator regional) | UKO (KC/KCP/Kantor Kas/BRI Unit) |
+|---|---|---|---|
+| 1. Persiapan & pengumpulan data | Menetapkan siklus, jadwal & rencana monitoring TW | Memantau partisipasi per UKO, kirim pengingat (tanpa identitas) | Dukungan survei; pimpinan dapat mengingatkan unitnya |
+| 2. Analisis & identifikasi | Konsolidasi seluruh RO (papan pipeline + tabel) | Analisis kondisi per UKO + isu otomatis; kirim analisis ke CTR (→ tahap 3) | Klarifikasi data & kondisi lokal |
+| 3. Validasi & prioritas | Review, validasi, tetapkan RO "perhatian khusus"; validasi → tahap 4 | Konfirmasi kondisi regional | Input konteks & evidence |
+| 4. Tindak lanjut | Arahan intervensi, target, standar | Rekomendasi ide program → action plan per UKO | Implementasi & update progres |
+| 5. Monitoring & evaluasi | Evaluasi efektivitas, rekomendasi, next cycle; tutup siklus | Monitoring progres, kesimpulan, kirim laporan ke CTR (→ tahap 5) | Laporan pelaksanaan & benefit |
+
+**Isu otomatis:** % Perlu Dukungan ≥ `critical_pct` (prioritas tinggi bila ≥ ambang+15), rata-rata aspek turun ≥ `trend_delta`, partisipasi < 60% (tinggi < 40%).
+**Anonimitas:** unit dengan pegawai < n minimal disembunyikan; responden < n minimal disupresi; supresi komplementer per kelompok saudara — konsisten dengan dashboard (diuji). Jumlah penerima pengingat tidak ditampilkan untuk unit kecil. Catatan koordinasi tidak boleh memuat nama/kondisi individu.
+**Laporan & kesimpulan:** halaman cetak (A4, simpan PDF) per RO dan nasional; kesimpulan naratif otomatis + kesimpulan RO + evaluasi CTR.

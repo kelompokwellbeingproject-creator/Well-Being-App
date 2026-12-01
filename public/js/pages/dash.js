@@ -3,22 +3,24 @@ import { api, html, state, $, on, chart, download, DIM, DIMS, MOODS, MOOD_KEYS, 
 import { icon } from '../art.js';
 
 const heat = (v) => (v == null ? '' : v >= 70 ? 'background:var(--ok-bg);color:var(--ok)' : v >= 50 ? 'background:var(--mid-bg);color:var(--mid)' : 'background:var(--low-bg);color:var(--low)');
-const GROUPS = { unit: 'Unit kerja', ro: 'Regional Office', gender: 'Jenis kelamin', age: 'Kelompok usia', tenure: 'Masa kerja', employment: 'Status kepegawaian' };
+const GROUPS = { unit: 'Unit kerja', ukotype: 'Jenis UKO (KC/KCP/Kantor Kas/BRI Unit)', ro: 'Regional Office', gender: 'Jenis kelamin', age: 'Kelompok usia', tenure: 'Masa kerja', employment: 'Status kepegawaian' };
 const ACT = { JOIN_CHALLENGE: 'Challenge', CHECKIN: 'Check-in kegiatan', MCU_REGISTER: 'Mini MCU', WATCH_TALKS: 'Rekaman Talks', USE_CALCULATOR: 'Kalkulator', READ_CONTENT: 'Konten', BOOKING: 'Booking layanan', JOIN_COMMUNITY: 'Komunitas', REGISTER_EVENT: 'Daftar kegiatan', JOIN_PROGRAM: 'Program', MCU_REMINDER_ON: 'Pengingat MCU' };
 
 async function dashboard(view, cfg) {
   const q = { view: cfg.view, period: cfg.period || '', groupBy: cfg.groupBy || (cfg.view === 'ctr' ? 'ro' : 'unit'), unit: cfg.unit || '' };
-  const units = cfg.view === 'ctr' ? await api.get('/api/admin/units') : [];
+  const units = cfg.view === 'ctr' || cfg.view === 'ro' ? await api.get('/api/admin/units') : [];
+  const TYPE = { RO: 'RO', KC: 'KC', KCP: 'KCP', KK: 'Kantor Kas', UNIT: 'BRI Unit', KP: 'KP', DIREKTORAT: 'Direktorat', GROUP: 'Group', DIVISI: 'Desk' };
   const load = async () => {
     const d = await api.get('/api/analytics/overview?' + new URLSearchParams(q));
     render(d);
   };
-  const groupOpts = cfg.view === 'unit' ? ['unit'] : cfg.view === 'ro' ? ['unit', 'gender', 'age', 'tenure', 'employment'] : ['ro', 'unit', 'gender', 'age', 'tenure', 'employment'];
+  const groupOpts = cfg.view === 'unit' ? ['unit'] : cfg.view === 'ro' ? ['unit', 'ukotype', 'gender', 'age', 'tenure', 'employment'] : ['ro', 'unit', 'ukotype', 'gender', 'age', 'tenure', 'employment'];
   function render(d) {
     view.innerHTML = html`<div class="stack">${cfg.intro || ''}
       <div class="card pad-sm"><div class="row gap">
         <div><div class="xs muted bold">CAKUPAN</div><b>${d.label}</b></div><span class="spacer"></span>
-        ${cfg.view === 'ctr' ? html`<label class="small">Unit <select data-q="unit" style="width:auto;min-width:200px"><option value="">Seluruh BRI</option>${units.filter((u) => ['KP', 'DIREKTORAT', 'GROUP', 'RO'].includes(u.type)).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${u.name}</option>`)}</select></label>` : ''}
+        ${cfg.view === 'ctr' ? html`<label class="small">Unit <select data-q="unit" style="width:auto;min-width:200px"><option value="">Seluruh BRI</option>${units.filter((u) => ['KP', 'DIREKTORAT', 'GROUP', 'RO', 'KC'].includes(u.type)).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${u.name}</option>`)}</select></label>` : ''}
+        ${cfg.view === 'ro' ? html`<label class="small">Drill-down UKO <select data-q="unit" style="width:auto;min-width:220px"><option value="">Seluruh wilayah</option>${units.filter((u) => u.type !== 'RO').map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${TYPE[u.type] || u.type} ${u.name.replace(/^(KC|KCP|Kantor Kas|BRI Unit) /, '')}</option>`)}</select></label>` : ''}
         <label class="small">Periode <select data-q="period" style="width:auto">${d.periods.map((p) => html`<option value="${p.code}" ${p.code === d.period ? 'selected' : ''}>${p.label}</option>`)}</select></label>
         <label class="small">Rincian per <select data-q="groupBy" style="width:auto">${groupOpts.map((g) => html`<option value="${g}" ${q.groupBy === g ? 'selected' : ''}>${GROUPS[g]}</option>`)}</select></label>
         ${cfg.view !== 'unit' ? html`<button class="btn sm ghost" data-export>${icon('download', 16)} Ekspor CSV agregat</button>` : ''}</div>
@@ -36,7 +38,7 @@ async function dashboard(view, cfg) {
       <div class="card"><div class="card-head"><h3>Rincian per ${GROUPS[q.groupBy].toLowerCase()}</h3><span class="xs muted">Skor rata-rata 0–100 · % = proporsi Perlu Dukungan</span></div>
         <div class="tbl-wrap"><table class="tbl heat"><thead><tr><th>Kelompok</th><th class="num">n</th><th class="num">Indeks</th>${DIMS.map((k) => html`<th class="num">${DIM[k].label}</th>`)}</tr></thead><tbody>
         ${d.breakdown.length ? d.breakdown.map((r) => r.suppressed ? html`<tr><td>${r.name}</td><td class="num muted">&lt;${d.minN}</td><td colspan="5" class="xs muted">🔒 Disembunyikan ${r.complementary ? '(supresi komplementer agar nilai kelompok kecil tidak dapat dihitung dari total)' : `(responden kurang dari ${d.minN})`}</td></tr>`
-          : html`<tr><td><b>${r.name}</b><div class="xs muted">populasi ${r.population}</div></td><td class="num">${r.n}</td><td class="num"><b>${fmtNum(r.overall, 1)}</b></td>
+          : html`<tr><td>${(cfg.view === 'ro' || cfg.view === 'ctr') && q.groupBy === 'unit' && !String(r.id).includes(':') && units.some((u) => u.parent_id === r.id) ? html`<button class="link-btn" data-drill="${r.id}" title="Drill-down ke unit di bawahnya"><b>${r.name} ›</b></button>` : html`<b>${r.name}</b>`}<div class="xs muted">populasi ${r.population}</div></td><td class="num">${r.n}</td><td class="num"><b>${fmtNum(r.overall, 1)}</b></td>
             ${DIMS.map((k) => html`<td class="cell" style="${heat(r.dims[k]?.avg)}">${fmtNum(r.dims[k]?.avg, 1)}<div class="xs" style="font-weight:600">${r.dims[k]?.dukungan ?? '-'}%</div></td>`)}</tr>`) : html`<tr><td colspan="7">${empty('Tidak ada sub-kelompok.')}</td></tr>`}</tbody></table></div></div>
       <div class="grid g2"><div class="card"><h3>Partisipasi per aspek (90 hari)</h3><div class="chart-box sm"><canvas id="c-part"></canvas></div><p class="small muted mb0">${fmtNum(d.participation.participants)} pegawai berpartisipasi.</p></div>
         <div class="card"><h3>Program terpopuler</h3>${d.participation.topPrograms.length ? html`<table class="tbl">${d.participation.topPrograms.map((p) => html`<tr><td>${p.name}</td><td class="num"><b>${p.count}</b></td></tr>`)}</table>` : empty('Belum ada data.')}</div></div>
@@ -51,11 +53,12 @@ async function dashboard(view, cfg) {
     chart($('#c-part', view), { type: 'doughnut', data: { labels: DIMS.map((k) => DIM[k].label), datasets: [{ data: DIMS.map((k) => d.participation.byDimension[k] || 0), backgroundColor: DIMS.map((k) => DIM[k].color) }] }, options: { plugins: { legend: { position: 'right' } } } });
   }
   on(view, 'change', '[data-q]', (e, s) => { q[s.dataset.q] = s.value; if (s.dataset.q === 'unit' && s.value && q.groupBy === 'ro') q.groupBy = 'unit'; load().catch(err); });
+  on(view, 'click', '[data-drill]', (e, b) => { q.unit = b.dataset.drill; q.groupBy = 'unit'; load().catch(err); });
   on(view, 'click', '[data-export]', () => download('/api/analytics/export.csv?' + new URLSearchParams(q)));
   const err = (e) => { view.innerHTML = html`<div class="card"><div class="alert danger">${icon('lock')}<div>${e.message}</div></div></div>`; };
   await load().catch(err);
 }
 
 export const unitDash = (view) => dashboard(view, { view: 'unit', intro: html`<div class="alert">${icon('users')}<div><b>Wellbeing Unit — ${state.me.user.leads_unit_name}</b><br><span class="small">Sebagai atasan, Anda hanya melihat data <b>agregat</b> unit kerja yang Anda pimpin. Hasil individu dan notifikasi risiko tinggi pegawai tidak pernah ditampilkan kepada atasan (BR-10).</span></div></div>` });
-export const roDash = (view) => dashboard(view, { view: 'ro' });
+export const roDash = (view) => dashboard(view, { view: 'ro', intro: html`<div class="alert">${icon('chart')}<div><b>Dashboard RO & UKO.</b> <span class="small">Pantau hingga tingkat KC, KCP, Kantor Kas, dan BRI Unit (pilih <i>Drill-down UKO</i> atau klik nama unit). Untuk siklus analisis → validasi → tindak lanjut → evaluasi, buka <a href="#/ro/monitoring"><b>Monitoring wellbeing</b></a>.</span></div></div>` });
 export const ctrDash = (view) => dashboard(view, { view: 'ctr' });

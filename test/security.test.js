@@ -107,3 +107,55 @@ test('[TINGGI] Audit log tidak membocorkan identitas pegawai dengan rujukan risi
   const byName = (await c.get(`/api/admin/audit?q=${encodeURIComponent(u.name)}`)).body;
   assert.ok(!byName.some((a) => a.action.startsWith('REFERRAL')), 'pencarian nama tidak boleh menemukan entri rujukan');
 });
+
+// ---------- Siklus monitoring (matriks kewenangan CTR → RO → UKO) ----------
+test('[MONITORING] Admin RO hanya dapat membuka & mengubah kasus wilayahnya; kolom CTR terkunci', async () => {
+  const ro = await login('90000002');
+  const d = (await ro.get('/api/monitoring/case')).body;
+  assert.equal(d.ro.id, 'RO-JKT1'); assert.equal(d.role, 'RO');
+  assert.ok(!JSON.stringify(d).includes('"user_id"'), 'tidak ada data individu');
+  assert.equal((await ro.get('/api/monitoring/case?ro=RO-MDN')).status, 403);
+  assert.equal((await ro.put(`/api/monitoring/case/${d.case.id}`, { priority: true })).status, 403, 'RO tidak boleh menetapkan perhatian khusus');
+  assert.equal((await ro.put(`/api/monitoring/case/${d.case.id}`, { ctr_validation: 'VALID' })).status, 403);
+  assert.equal((await ro.put(`/api/monitoring/case/${d.case.id}`, { ro_conclusion: 'Kesimpulan uji' })).status, 200);
+  assert.equal((await ro.get('/api/analytics/overview?view=ro&unit=RO-MDN-KC1')).status, 403, 'drill-down di luar wilayah ditolak');
+  assert.equal((await ro.get('/api/analytics/overview?view=ro&unit=RO-JKT1-KC1&groupBy=ukotype')).status, 200);
+  assert.equal((await ro.get('/api/monitoring/board')).status, 403);
+});
+test('[MONITORING] Alur tahap: RO 1→2→3, CTR validasi 3→4; RO tidak bisa melompat ke 4', async () => {
+  const ro = await login('90000002'); const ctr = await login('90000001');
+  const bdg = (await ctr.get('/api/monitoring/case?ro=RO-BDG')).body;
+  assert.equal(bdg.case.stage, 2);
+  const roB = (await ro.get('/api/monitoring/case')).body; // JKT1 tahap 4
+  assert.equal((await ro.put(`/api/monitoring/case/${roB.case.id}`, { stage: 6 })).status, 403);
+  assert.equal((await ctr.put(`/api/monitoring/case/${bdg.case.id}`, { stage: 4 })).status, 400, 'tanpa validasi VALID tidak bisa ke tindak lanjut');
+  assert.equal((await ctr.put(`/api/monitoring/case/${bdg.case.id}`, { ctr_validation: 'VALID', priority: true, priority_reason: 'Uji', stage: 4 })).status, 200);
+});
+test('[MONITORING] Pimpinan UKO hanya memperbarui laporan action plan unitnya', async () => {
+  const kc = await login('90000009'); const ro = await login('90000002');
+  const mine = (await kc.get('/api/monitoring/my-plans')).body;
+  assert.ok(mine.plans.length >= 1); assert.ok(mine.plans.every((p) => p.unit_id.startsWith('RO-JKT1-KC1')));
+  const p = mine.plans[0];
+  assert.equal((await kc.put(`/api/monitoring/plans/${p.id}`, { progress: 70, report: 'Lanjut' })).status, 200);
+  assert.equal((await kc.put(`/api/monitoring/plans/${p.id}`, { title: 'Ganti judul' })).status, 403, 'UKO tidak boleh mengubah judul/target');
+  const all = (await ro.get('/api/monitoring/case')).body.plans;
+  const other = all.find((x) => !x.unit_id.startsWith('RO-JKT1-KC1'));
+  assert.equal((await kc.put(`/api/monitoring/plans/${other.id}`, { progress: 10 })).status, 403);
+  assert.equal((await kc.post(`/api/monitoring/case/${mine.case.id}/notes`, { kind: 'ARAHAN', body: 'x' })).status, 400, 'UKO tidak dapat memberi arahan');
+  assert.equal((await kc.post(`/api/monitoring/case/${mine.case.id}/notes`, { kind: 'EVIDENCE', body: 'Data lokal' })).status, 200);
+});
+test('[MONITORING] Pengingat unit kecil tidak membuka jumlah pegawai yang belum mengisi', async () => {
+  const ro = await login('90000002');
+  const r = (await ro.post('/api/monitoring/remind', { unit_id: 'RO-JKT1-KC1-KK1' })).body;
+  assert.equal(r.sent, null);
+  assert.equal((await ro.post('/api/monitoring/remind', { unit_id: 'RO-MDN-KC1' })).status, 403);
+});
+test('[MONITORING] Tabel UKO & rincian dashboard menyupresi unit yang sama (tanpa celah selisih)', async () => {
+  const ro = await login('90000002');
+  const d = (await ro.get('/api/monitoring/case')).body;
+  const ov = (await ro.get('/api/analytics/overview?view=ro&unit=RO-JKT1-KC1&groupBy=unit')).body;
+  for (const r of ov.breakdown.filter((x) => !String(x.id).includes(':'))) {
+    const t = d.table.rows.find((x) => x.id === r.id);
+    assert.equal(!!(t.hidden || t.suppressed), !!r.suppressed, r.name);
+  }
+});

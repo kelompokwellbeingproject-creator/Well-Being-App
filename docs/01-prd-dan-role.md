@@ -26,7 +26,7 @@ Klaim asuransi meningkat (gangguan penglihatan, kolesterol, hipertensi, asam ura
 | Rekomendasi & booking layanan | ✅ | ✅ | ✅ | — | ✅ |
 | Hasil individu orang lain | — | — | — | 🔸 HSC: nama, kontak, status risiko klien yang setuju (tanpa jawaban) | — |
 | Wellbeing Unit (agregat unit sendiri) | — | ✅ unit yang dipimpin, n ≥ 5 | — | — | — |
-| Dashboard RO (agregat RO sendiri) | — | — | ✅; rincian demografis 🔸 hanya bila diberi izin CTR | — | — |
+| Dashboard RO (agregat RO sendiri) | — | — | ✅ drill-down hingga UKO (KC/KCP/Kantor Kas/BRI Unit); rincian demografis 🔸 hanya bila diberi izin CTR | — | — |
 | Dashboard HC seluruh BRI | — | — | — | — | ✅ |
 | Kelola kalender & program | — | — | ✅ wilayahnya | — | ✅ nasional |
 | Siaran informasi | — | — | ✅ wilayahnya | — | ✅ |
@@ -34,6 +34,8 @@ Klaim asuransi meningkat (gangguan penglihatan, kolesterol, hipertensi, asam ura
 | Instrumen, parameter, peta rekomendasi, konten | — | — | — | — | ✅ |
 | Pengguna & role, izin akses, audit log, penghapusan data | — | — | — | — | ✅ |
 | Mode riset (ekspor anonim) | — | — | — | — | ✅ |
+| Siklus monitoring (5 tahap) | — | 🔸 pimpinan UKO: klarifikasi, evidence, implementasi & laporan action plan unitnya | ✅ koordinasi data, analisis & isu, konfirmasi, action plan, laporan ke CTR | — | ✅ orchestrator: jadwal & rencana TW, konsolidasi, validasi & prioritas, arahan, evaluasi |
+| Rekomendasi ide intervensi & cetak laporan/kesimpulan | — | 🔸 lihat laporan wilayahnya | ✅ | — | ✅ (per RO & nasional) |
 | Notifikasi | personal | + alert intervensi unit | + alert intervensi RO | booking & rujukan | + alert semua unit |
 
 ## Fitur, user story & kriteria penerimaan

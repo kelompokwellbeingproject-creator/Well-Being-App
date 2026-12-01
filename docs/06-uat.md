@@ -1,7 +1,7 @@
 # 06 · Pengujian, penerimaan & kebutuhan non-fungsional
 
 ## Uji otomatis
-`npm test` — 29 uji (termasuk 12 uji regresi keamanan di `test/security.test.js`): skoring & reverse, red flag/tingkat risiko, periode Mei/Oktober, tahap karier, hari kerja, mesin rekomendasi, supresi anonimitas, Cronbach's α, kalkulator finansial, serta integrasi API (CSRF, validasi PN, cakupan atasan, izin RHCBP, alur consent→assessment→kunci→retake, notifikasi rujukan hanya ke HSC, isolasi hasil antar pegawai).
+`npm test` — 34 uji (termasuk 12 uji regresi keamanan di `test/security.test.js`): skoring & reverse, red flag/tingkat risiko, periode Mei/Oktober, tahap karier, hari kerja, mesin rekomendasi, supresi anonimitas, Cronbach's α, kalkulator finansial, serta integrasi API (CSRF, validasi PN, cakupan atasan, izin RHCBP, alur consent→assessment→kunci→retake, notifikasi rujukan hanya ke HSC, isolasi hasil antar pegawai).
 
 ## Skenario UAT
 | # | Aktor (PN) | Langkah | Hasil yang diharapkan |
@@ -20,6 +20,9 @@
 | 12 | 90000001 CTR | Parameter: tanggal simulasi 2027-05-03 | Jendela periode Mei terbuka; pegawai diminta mengisi |
 | 13 | 90000001 | Riset → ekspor CSV | ID pseudonim, tanpa PN/nama; tercatat di audit |
 | 14 | Pegawai | Profil → tarik consent | Tidak bisa assessment baru; dikecualikan dari dashboard |
+| 15a | 90000001 CTR | Siklus monitoring → kartu RO Surabaya (tahap 3) → validasi & arahan | RO pindah ke tahap 4; Admin RO menerima notifikasi |
+| 15b | 90000002 Admin RO | Monitoring wellbeing → tab 1 ingatkan UKO, tab 2 isu UKO, tab 4 "Jadikan action plan", Cetak laporan | Pengingat tanpa identitas; action plan tersimpan; laporan A4 dengan kesimpulan |
+| 15c | 90000009 Pimpinan KC | Tindak lanjut unit → perbarui progres & laporan, kirim evidence | Hanya action plan unitnya; tidak dapat mengubah judul/target |
 | 15 | Semua | Mode mobile 390 px, teks besar, kontras tinggi | Navigasi bawah, tanpa scroll horizontal, terbaca |
 
 **Persetujuan siap produksi (usulan):** CTR Group (pemilik proses & data), HSC (alur risiko tinggi & red flag), Compliance/Kepatuhan Data (PDP), IT Security & Arsitektur TI BRI (POJK 11/2022), perwakilan pegawai region (uji keterbacaan).

@@ -49,7 +49,10 @@ const ROS = [
   ['RO-DPS', 'Regional Office Denpasar', ['KC Denpasar Gajah Mada', 'KC Singaraja']],
 ];
 // Efek laten per wilayah/unit untuk membuat dashboard realistis (DUMMY).
+const UKO_NAMES = ['Pasar Baru', 'Kota', 'Timur', 'Barat', 'Utara', 'Selatan', 'Alun-Alun', 'Stasiun', 'Pelabuhan', 'Plaza'];
+const UNIT_NAMES = ['Sukamaju', 'Mekarsari', 'Tanjung', 'Sumber Rejeki', 'Karanganyar', 'Cempaka', 'Margahayu', 'Bojong', 'Sidomulyo', 'Lembah Hijau', 'Kebon Jeruk', 'Pasirjaya'];
 const EFFECT = {
+  'RO-JKT1-KC1-U1': { SOUL: -1.0, SOCIAL: -0.3 }, 'RO-BDG-KC2-U2': { PHYSIC: -0.8 }, 'RO-SBY-KC1-KCP1': { FINANCIAL: -0.5 },
   'RO-MDN': { SOUL: -0.75, SOCIAL: -0.2 }, 'RO-SBY': { FINANCIAL: -0.45 }, 'GRP-ITO': { SOUL: -0.45, PHYSIC: -0.3 },
   'RO-DPS': { SOUL: 0.25, SOCIAL: 0.25 }, 'RO-MKS': { PHYSIC: -0.35 }, 'GRP-CTR': { SOCIAL: 0.3 },
 };
@@ -83,7 +86,15 @@ function seed() {
     const kcUnits = [];
     for (const [id, n, kcs] of ROS) {
       addUnit(id, n, 'RO', null, id);
-      kcs.forEach((kc, i) => { const kid = `${id}-KC${i + 1}`; addUnit(kid, kc, 'KC', id, id); kcUnits.push(kid); });
+      kcs.forEach((kc, i) => {
+        const kid = `${id}-KC${i + 1}`; addUnit(kid, kc, 'KC', id, id); kcUnits.push(kid);
+        // UKO di bawah KC: KCP, Kantor Kas, dan BRI Unit (nama fiktif)
+        const city = kc.replace(/^KC /, '').split(' ')[0];
+        addUnit(`${kid}-KCP1`, `KCP ${city} ${UKO_NAMES[(i * 3 + id.length) % UKO_NAMES.length]}`, 'KCP', kid, id);
+        addUnit(`${kid}-KK1`, `Kantor Kas ${city} ${UKO_NAMES[(i * 5 + id.length + 2) % UKO_NAMES.length]}`, 'KK', kid, id);
+        addUnit(`${kid}-U1`, `BRI Unit ${UNIT_NAMES[(i * 2 + id.length) % UNIT_NAMES.length]}`, 'UNIT', kid, id);
+        addUnit(`${kid}-U2`, `BRI Unit ${UNIT_NAMES[(i * 2 + id.length + 5) % UNIT_NAMES.length]}`, 'UNIT', kid, id);
+      });
     }
 
     // ---------- Instrumen ----------
@@ -155,11 +166,21 @@ function seed() {
     demo.doc = addUser({ pn: '90000007', name: 'dr. Andini Maharani', gender: 'P', birth_date: '1990-05-05', join_date: '2023-01-01', position: 'Dokter BRIMEDIKA', job_grade: null, unit_id: null, ro_id: null, provider_type: 'DOKTER', employment_type: 'Mitra', roles: ['PIHAK_KETIGA'], noPopulation: true });
     demo.hsc2 = addUser({ pn: '90000008', name: 'Bagas Aditya, M.Psi., Psikolog', gender: 'L', birth_date: '1989-03-11', join_date: '2022-01-01', position: 'Konselor HSC (Teman Cerita)', unit_id: null, ro_id: null, provider_type: 'HSC', employment_type: 'Mitra', roles: ['PIHAK_KETIGA'], noPopulation: true });
     demo.emp = addUser({ pn: '12345678', name: 'Rina Anggraini', gender: 'P', birth_date: '1990-12-02', join_date: '2015-08-03', position: 'Senior Officer Digital Channel', job_grade: 12, unit_id: 'DSK-DCH', ro_id: 'KP' });
+    demo.kc = addUser({ pn: '90000009', name: 'Agus Setiawan', gender: 'L', birth_date: '1981-03-17', join_date: '2005-09-01', position: 'Pimpinan Cabang KC Jakarta Sudirman', job_grade: 15, unit_id: 'RO-JKT1-KC1', ro_id: 'RO-JKT1', leads_unit_id: 'RO-JKT1-KC1', roles: ['ATASAN'] });
     demo.newbie = addUser({ pn: '23456789', name: 'Bima Pratama', gender: 'L', birth_date: '2001-07-19', join_date: ymd(new Date(now - 12 * 864e5)), position: 'BFLP Officer Development Program', job_grade: 8, unit_id: 'RO-JKT1-KC1', ro_id: 'RO-JKT1', employment_type: 'BFLP', onboarded_at: null });
 
     // Populasi
     const plan = [['GRP-CTR', 'KP', 'KP', 11], ['GRP-HCBP', 'KP', 'KP', 14], ['GRP-DGT', 'KP', 'KP', 3], ['DSK-DCH', 'KP', 'KP', 9], ['DSK-DAN', 'KP', 'KP', 8], ['DSK-UX', 'KP', 'KP', 3], ['GRP-ITO', 'KP', 'KP', 22], ['GRP-RMG', 'KP', 'KP', 18]];
-    for (const [id] of ROS) { plan.push([id, id, 'RO', 7]); plan.push([`${id}-KC1`, id, 'KC', 18 + Math.floor(rnd() * 10)]); plan.push([`${id}-KC2`, id, 'KC', 12 + Math.floor(rnd() * 8)]); }
+    for (const [id] of ROS) {
+      plan.push([id, id, 'RO', 7]);
+      for (const k of ['KC1', 'KC2']) {
+        plan.push([`${id}-${k}`, id, 'KC', k === 'KC1' ? 14 + Math.floor(rnd() * 6) : 10 + Math.floor(rnd() * 5)]);
+        plan.push([`${id}-${k}-KCP1`, id, 'KC', 6 + Math.floor(rnd() * 4)]);
+        plan.push([`${id}-${k}-KK1`, id, 'KC', 3 + Math.floor(rnd() * 3)]); // sering < 5 → disupresi
+        plan.push([`${id}-${k}-U1`, id, 'KC', 6 + Math.floor(rnd() * 4)]);
+        plan.push([`${id}-${k}-U2`, id, 'KC', 4 + Math.floor(rnd() * 5)]);
+      }
+    }
     for (const [unit, ro, type, n] of plan) for (let i = 0; i < n; i++) {
       const p = randomPerson(unit, ro, type);
       if (rnd() < 0.04) Object.assign(p, { employment_type: pick(['BFLP', 'Magang', 'Trainee', 'Executive Hire']) });
@@ -173,6 +194,12 @@ function seed() {
         db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', id, `Regional CEO ${id.slice(3)}`, inRo[0].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRo[0].id, 'ATASAN');
         db.run('UPDATE users SET position=? WHERE id=?', 'Regional HC Business Partner (RHCBP)', inRo[1].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRo[1].id, 'ADMIN_RO');
       }
+    }
+    // Pimpinan UKO (KC) sebagai Atasan — memantau agregat unitnya & melaksanakan tindak lanjut
+    for (const kc of kcUnits) {
+      if (kc === 'RO-JKT1-KC1') continue;
+      const u = users.find((x) => x.unit_id === kc);
+      db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', kc, 'Pimpinan Cabang', u.id); db.run('INSERT INTO user_roles VALUES(?,?)', u.id, 'ATASAN');
     }
     for (const g of ['GRP-ITO', 'GRP-RMG', 'GRP-HCBP']) {
       const u = users.find((x) => x.unit_id === g);
@@ -363,6 +390,42 @@ function seed() {
       const pid = Number(db.run('INSERT INTO posts(author,community_id,dimension,title,body,image,created_at) VALUES(?,?,?,?,?,?,?)', author, c ? commId[c] : null, dim, title, body, img, iso(new Date(now - (i * 1.3 + 0.2) * 864e5))).lastInsertRowid);
       for (let k = 0; k < 20 + Math.floor(rnd() * 100); k++) db.run('INSERT OR IGNORE INTO post_likes VALUES(?,?)', pid, pick(users).id);
     });
+
+    // ---------- Siklus monitoring wellbeing (contoh alur CTR → RO → UKO) ----------
+    const cyc = Number(db.run('INSERT INTO monitoring_cycles(period_code,title,start_date,end_date,tw_plan,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)',
+      '2026-OKT', 'Siklus Monitoring Wellbeing Semester II 2026', '2026-10-01', '2027-03-31', JSON.stringify([
+        { tw: 'TW IV 2026', date: '2026-10-31', activity: 'Pengumpulan data assessment periode Oktober & konsolidasi awal' },
+        { tw: 'TW IV 2026', date: '2026-11-30', activity: 'Analisis, validasi, dan penetapan RO perhatian khusus' },
+        { tw: 'TW I 2027', date: '2027-01-31', activity: 'Pelaksanaan action plan regional & UKO' },
+        { tw: 'TW I 2027', date: '2027-03-31', activity: 'Monitoring progres, evaluasi efektivitas, rencana next cycle' },
+      ]), 'AKTIF', demo.ctr.id, iso(new Date('2026-10-01'))).lastInsertRowid);
+    const CASES = {
+      'RO-JKT1': { stage: 4, val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Kondisi umum cukup baik. Isu utama: aspek Soul pada salah satu BRI Unit di bawah KC Jakarta Sudirman (beban target akhir tahun) dan partisipasi Kantor Kas masih rendah.', review: 'Analisis sesuai data konsolidasi. Fokuskan intervensi Soul di BRI Unit terkait.', directive: 'Jalankan sesi Teman Cerita on-site dan review beban kerja bersama pimpinan UKO.', target: 'Penurunan % Perlu Dukungan aspek Soul minimal 10 poin pada periode Mei 2027; partisipasi ≥ 80%.', standard: 'Laporan progres bulanan dari UKO; seluruh kegiatan bersifat sukarela & rahasia.' },
+      'RO-MDN': { stage: 4, priority: 1, reason: 'Proporsi Perlu Dukungan aspek Soul tertinggi nasional (indikasi burnout).', val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Indikasi burnout tinggi di hampir seluruh UKO, terutama setelah migrasi sistem dan target triwulan IV.', review: 'Valid. RO Medan ditetapkan dalam perhatian khusus.', directive: 'Prioritaskan intervensi Soul: konseling on-site, coffee morning RHCBP, dan kesepakatan batas jam pesan kerja.', target: '% Perlu Dukungan Soul turun ≥ 15 poin pada Mei 2027.', standard: 'Laporan dua mingguan ke CTR selama masa perhatian khusus.' },
+      'RO-SBY': { stage: 3, priority: 1, reason: 'Aspek Financial terendah nasional.', conf: 'DIKONFIRMASI', analysis: 'Banyak pegawai early career dengan cicilan > 30% penghasilan; aspek Financial menjadi isu utama di KC dan KCP.' },
+      'RO-MKS': { stage: 3, analysis: 'Aspek Physic perlu penguatan; akses Mini MCU terbatas untuk BRI Unit di luar kota.' },
+      'RO-BDG': { stage: 2, analysis: '' }, 'RO-YOG': { stage: 2 },
+      'RO-DPS': { stage: 5, val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Kondisi baik; fokus menjaga partisipasi komunitas.', review: 'Valid.', directive: 'Pertahankan program komunitas dan perkuat partisipasi Kantor Kas.', target: 'Partisipasi ≥ 85%.', standard: 'Laporan akhir siklus.', concl: 'Seluruh action plan berjalan sesuai rencana; partisipasi komunitas meningkat.' },
+    };
+    const caseId = {};
+    for (const [ro] of ROS) {
+      const x = CASES[ro] || {};
+      caseId[ro] = Number(db.run('INSERT INTO ro_cases(cycle_id,ro_id,stage,priority,priority_reason,ro_analysis,ro_confirmation,ro_conclusion,ctr_review,ctr_validation,directive,target,standard,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        cyc, ro, x.stage || 1, x.priority || 0, x.reason || null, x.analysis || null, x.conf || 'BELUM', x.concl || null, x.review || null, x.val || 'BELUM', x.directive || null, x.target || null, x.standard || null, iso(now)).lastInsertRowid);
+    }
+    const addPlan = (ro, unit, dim, title, prog, metric, due, status, progress, report, benefit) => db.run('INSERT INTO action_plans(case_id,unit_id,dimension,title,program_code,target_metric,due_date,status,progress,report,benefit,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      caseId[ro], unit, dim, title, prog, metric, due, status, progress, report, benefit, demo.ro.id, iso(now));
+    addPlan('RO-JKT1', 'RO-JKT1-KC1-U1', 'SOUL', 'Sesi Teman Cerita HSC on-site', 'HSC', '2 sesi/bulan; ≥ 60% pegawai hadir', '2027-01-31', 'BERJALAN', 50, 'Sesi pertama terlaksana 20 Nov, 7 pegawai hadir sukarela.', 'Pegawai merasa lebih lega; antrean booking konseling meningkat.');
+    addPlan('RO-JKT1', 'RO-JKT1-KC1', 'SOUL', 'Review beban kerja & target bersama pimpinan UKO', null, 'Rapat review per UKO selesai', '2026-12-20', 'BERJALAN', 30, null, null);
+    addPlan('RO-JKT1', 'RO-JKT1-KC1-KK1', 'PARTISIPASI', 'Sosialisasi assessment di briefing pagi', null, 'Partisipasi ≥ 80%', '2027-04-30', 'RENCANA', 0, null, null);
+    addPlan('RO-JKT1', 'RO-JKT1', 'PHYSIC', 'Mini MCU keliling ke KCP & BRI Unit', 'MCU', '4 UKO terlayani', '2027-02-28', 'SELESAI', 100, 'Mini MCU di 4 UKO, 96 pegawai diperiksa.', '12 pegawai dirujuk konsultasi BRIMEDIKA.');
+    addPlan('RO-MDN', 'RO-MDN', 'SOUL', 'Coffee morning RHCBP keliling unit', 'RHCBP', 'Seluruh UKO dikunjungi', '2027-01-15', 'BERJALAN', 40, 'Kunjungan ke 3 dari 8 UKO.', null);
+    addPlan('RO-MDN', 'RO-MDN-KC1', 'SOUL', 'Batas jam pesan kerja (tanpa chat kerja setelah 19.00)', null, 'Kesepakatan tertulis seluruh tim', '2026-12-15', 'SELESAI', 100, 'Kesepakatan ditandatangani pimpinan KC dan seluruh supervisor.', 'Keluhan pesan kerja larut malam berkurang.');
+    addPlan('RO-DPS', 'RO-DPS-KC1-KK1', 'PARTISIPASI', 'Duta wellbeing di setiap UKO', null, '1 duta per UKO', '2026-12-31', 'SELESAI', 100, 'Duta wellbeing ditunjuk di seluruh UKO.', 'Partisipasi komunitas naik.');
+    const note = (ro, author, role, kind, unit, body) => db.run('INSERT INTO case_notes(case_id,author_id,role,kind,unit_id,body,created_at) VALUES(?,?,?,?,?,?,?)', caseId[ro], author, role, kind, unit, body, iso(new Date(now - 3 * 864e5)));
+    note('RO-JKT1', demo.kc.id, 'UKO', 'KLARIFIKASI', 'RO-JKT1-KC1', 'Penurunan aspek Soul di BRI Unit bertepatan dengan target penyaluran KUR akhir tahun dan dua pegawai cuti panjang.');
+    note('RO-JKT1', demo.ctr.id, 'CTR', 'ARAHAN', null, 'Mohon laporan progres sesi Teman Cerita disampaikan setiap akhir bulan.');
+    note('RO-JKT1', demo.ro.id, 'RO', 'KONFIRMASI', null, 'Kondisi regional telah dikonfirmasi bersama pimpinan KC; data valid.');
 
     // ---------- Notifikasi awal untuk akun demo ----------
     const n = (uid, type, title, body, link, key) => db.run('INSERT OR IGNORE INTO notifications(user_id,type,title,body,link,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?)', uid, type, title, body, link, key, iso(new Date(now - rnd() * 3 * 864e5)));

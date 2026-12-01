@@ -21,7 +21,7 @@ function population(scope) {
   const args = [];
   if (scope.unitPath) { where.push('un.path LIKE ?'); args.push(scope.unitPath + '%'); }
   if (scope.roId) { where.push('u.ro_id=?'); args.push(scope.roId); }
-  return db.all(`SELECT u.id, u.unit_id, u.ro_id, u.gender, u.birth_date, u.join_date, u.employment_type, un.path
+  return db.all(`SELECT u.id, u.unit_id, u.ro_id, u.gender, u.birth_date, u.join_date, u.employment_type, un.path, un.type unit_type
     FROM users u JOIN units un ON un.id=u.unit_id WHERE ${where.join(' AND ')}`, ...args);
 }
 
@@ -75,6 +75,9 @@ function groupRows(pop, results, groupBy, rootUnit) {
     groups = AGE_BANDS.map(([id]) => ({ id, name: `Usia ${id}`, test: (u) => band(AGE_BANDS, yearsSince(u.birth_date, now)) === id }));
   } else if (groupBy === 'tenure') {
     groups = TENURE_BANDS.map(([id]) => ({ id, name: `Masa kerja ${id}`, test: (u) => band(TENURE_BANDS, yearsSince(u.join_date, now)) === id }));
+  } else if (groupBy === 'ukotype') {
+    groups = [['RO', 'Kantor Wilayah (RO)'], ['KC', 'Kantor Cabang (KC)'], ['KCP', 'Kantor Cabang Pembantu (KCP)'], ['KK', 'Kantor Kas'], ['UNIT', 'BRI Unit']]
+      .map(([id, name]) => ({ id, name, test: (u) => u.unit_type === id }));
   } else if (groupBy === 'employment') {
     groups = [...new Set(pop.map((u) => u.employment_type))].map((id) => ({ id, name: id, test: (u) => u.employment_type === id }));
   }
@@ -160,4 +163,4 @@ function criticalUnits(period) {
   return out;
 }
 
-module.exports = { overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };
+module.exports = { groupRows, moodWeekly, participation, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };

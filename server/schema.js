@@ -160,6 +160,25 @@ CREATE TABLE IF NOT EXISTS deletion_requests(
 
 CREATE TABLE IF NOT EXISTS job_runs(
   id INTEGER PRIMARY KEY, job TEXT NOT NULL, ran_at TEXT NOT NULL, result TEXT);
+
+-- ===== Siklus monitoring wellbeing (matriks kewenangan CTR → RO/RAO → UKO) =====
+CREATE TABLE IF NOT EXISTS monitoring_cycles(
+  id INTEGER PRIMARY KEY, period_code TEXT NOT NULL, title TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL,
+  tw_plan TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'AKTIF', created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ro_cases(
+  id INTEGER PRIMARY KEY, cycle_id INTEGER NOT NULL REFERENCES monitoring_cycles(id) ON DELETE CASCADE, ro_id TEXT NOT NULL REFERENCES units(id),
+  stage INTEGER NOT NULL DEFAULT 1, priority INTEGER NOT NULL DEFAULT 0, priority_reason TEXT,
+  ro_analysis TEXT, ro_confirmation TEXT NOT NULL DEFAULT 'BELUM', ro_conclusion TEXT,
+  ctr_review TEXT, ctr_validation TEXT NOT NULL DEFAULT 'BELUM', directive TEXT, target TEXT, standard TEXT,
+  evaluation TEXT, next_cycle TEXT, updated_at TEXT NOT NULL, UNIQUE(cycle_id, ro_id));
+CREATE TABLE IF NOT EXISTS action_plans(
+  id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES ro_cases(id) ON DELETE CASCADE, unit_id TEXT NOT NULL REFERENCES units(id),
+  dimension TEXT, title TEXT NOT NULL, program_code TEXT, target_metric TEXT, due_date TEXT,
+  status TEXT NOT NULL DEFAULT 'RENCANA', progress INTEGER NOT NULL DEFAULT 0, report TEXT, benefit TEXT,
+  updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS case_notes(
+  id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES ro_cases(id) ON DELETE CASCADE, author_id INTEGER REFERENCES users(id),
+  role TEXT NOT NULL, kind TEXT NOT NULL, unit_id TEXT, body TEXT NOT NULL, created_at TEXT NOT NULL);
 `;
 
 module.exports = SCHEMA;

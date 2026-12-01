@@ -14,6 +14,7 @@ app.use('/api/auth', require('../server/routes/auth'));
 app.use('/api/analytics', requireAuth, require('../server/routes/analytics'));
 app.use('/api/provider', requireAuth, require('../server/routes/provider'));
 app.use('/api/admin', requireAuth, require('../server/routes/admin'));
+app.use('/api/monitoring', requireAuth, require('../server/routes/monitoring').router);
 app.use('/api', requireAuth, require('../server/routes/employee'));
 
 const TOKEN_KEY = 'wb-demo-session';

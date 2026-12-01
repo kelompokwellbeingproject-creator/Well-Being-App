@@ -63,3 +63,18 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | GET /admin/audit, /admin/deletion-requests; POST /admin/deletion-requests/:id/process | CTR |
 | GET /admin/jobs; POST /admin/jobs/run | CTR |
 | GET /admin/research/summary, /admin/research/export.csv | CTR |
+
+## Siklus monitoring (`/api/monitoring`)
+| Metode | Path | Role |
+|---|---|---|
+| GET/POST/PUT | /cycles, /cycles/:id | GET: CTR/RO/Atasan · POST/PUT: CTR |
+| GET | /board?cycle= | CTR (pipeline seluruh RO + konsolidasi nasional) |
+| GET | /case?cycle=&ro= | CTR (semua), Admin RO (wilayahnya), Atasan (baca saja; UKO hanya rencana unitnya) |
+| PUT | /case/:id | Kolom per peran: RO (`ro_analysis`, `ro_confirmation`, `ro_conclusion`), CTR (`ctr_review`, `ctr_validation`, `priority`, `directive`, `target`, `standard`, `evaluation`, `next_cycle`); `stage` mengikuti matriks |
+| POST | /case/:id/plans | Admin RO/CTR |
+| PUT/DELETE | /plans/:id | RO/CTR penuh · pimpinan UKO: status, progres, laporan, benefit unitnya |
+| POST | /case/:id/notes | CTR: ARAHAN/REVIEW/CATATAN · RO: KONFIRMASI/LAPORAN/CATATAN · UKO: KLARIFIKASI/EVIDENCE/LAPORAN |
+| POST | /remind | RO/CTR (wilayah), pimpinan UKO (unitnya) |
+| GET | /my-plans | Pimpinan UKO |
+
+`/api/analytics/overview?view=ro&unit=<UKO>&groupBy=unit|ukotype|...` — drill-down Admin RO hingga UKO (hanya wilayahnya).
