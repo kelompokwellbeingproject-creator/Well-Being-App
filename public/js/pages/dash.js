@@ -60,5 +60,5 @@ async function dashboard(view, cfg) {
 }
 
 export const unitDash = (view) => dashboard(view, { view: 'unit', intro: html`<div class="alert">${icon('users')}<div><b>Wellbeing Unit — ${state.me.user.leads_unit_name}</b><br><span class="small">Sebagai atasan, Anda hanya melihat data <b>agregat</b> unit kerja yang Anda pimpin. Hasil individu dan notifikasi risiko tinggi pegawai tidak pernah ditampilkan kepada atasan (BR-10).</span></div></div>` });
-export const roDash = (view) => dashboard(view, { view: 'ro', intro: html`<div class="alert">${icon('chart')}<div><b>Dashboard RO & UKO.</b> <span class="small">Pantau hingga tingkat KC, KCP, Kantor Kas, dan BRI Unit (pilih <i>Drill-down UKO</i> atau klik nama unit). Untuk siklus analisis → validasi → tindak lanjut → evaluasi, buka <a href="#/ro/monitoring"><b>Monitoring wellbeing</b></a>.</span></div></div>` });
+export const roDash = (view) => dashboard(view, { view: 'ro', intro: html`<div class="alert">${icon('chart')}<div><b>Dashboard RO & UKO.</b> <span class="small">Pantau hingga tingkat KC, KCP, Kantor Kas, dan BRI Unit (pilih <i>Drill-down UKO</i> atau klik nama unit). Tugas tindak lanjut ada di <a href="#/ro/monitoring"><b>Monitoring wilayah</b></a>.</span></div></div>` });
 export const ctrDash = (view) => dashboard(view, { view: 'ctr' });

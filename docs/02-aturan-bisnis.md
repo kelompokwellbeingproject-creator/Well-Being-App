@@ -51,6 +51,11 @@ Implementasi: `server/lib/rules.js › scoreAnswers()`. *Cut-off masih usulan; t
 Lihat UI Parameter & Aturan atau `server/lib/params.js` (nilai default: cut-off 70/50, maks rekomendasi 5, SLA HSC 3 hari kerja / 24 jam, pengingat penolakan 7 hari, nudge 14 hari & 2/bulan, draf 7 hari, retake 30 hari, n minimal 5, ambang kritis 30%, early ≤ 4 th, pensiun 56, pra-pensiun 5 th, pegawai baru 90 hari, sesi idle 30 menit, retensi 5 th).
 
 ## Siklus monitoring wellbeing (matriks kewenangan)
+**Prinsip UX:** matriks berjalan di belakang layar. Pengguna tidak melihat istilah tahapan; setiap peran hanya melihat satu *tugas sekarang* dengan bahasa sehari-hari:
+- **Admin RO — "Monitoring wilayah":** (1) *Kirim ringkasan kondisi wilayah ke Pusat* (draf otomatis dari data; tahap 1–2 → 3), (2) menunggu tinjauan, (3) *Jalankan tindak lanjut* + *Kirim laporan hasil ke Pusat* (4 → 5). Unit yang perlu perhatian tampil dengan tombol "Buat tindak lanjut" (ide program tinggal dipilih); rincian semua UKO tersembunyi di "Lihat rincian semua unit".
+- **CTR — "Monitoring wilayah":** antrean "wilayah menunggu tindakan Anda" → *Tinjau* (Setujui & kirim arahan / Minta perbaikan, tandai perhatian khusus; 3 → 4 atau kembali ke 2) dan *Evaluasi* (5 → selesai).
+- **Pimpinan UKO — "Tugas unit":** geser progres lalu Kirim; laporan singkat opsional; kirim info ke wilayah.
+
 Implementasi: `server/lib/monitoring.js`, `server/routes/monitoring.js`, halaman `public/js/pages/monitoring.js`.
 
 | Tahap | CTR (orchestrator) | RO/RAO (koordinator regional) | UKO (KC/KCP/Kantor Kas/BRI Unit) |

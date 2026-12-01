@@ -31,9 +31,9 @@ const ROUTES = [
   { path: '/notifications', page: P('employee', 'notifications'), title: 'Notifikasi' },
   { path: '/profile', page: P('employee', 'profile'), title: 'Profil Saya' },
   { path: '/unit', page: P('dash', 'unitDash'), title: 'Wellbeing Unit', roles: ['ATASAN'] },
-  { path: '/unit/followup', page: P('monitoring', 'ukoFollowup'), title: 'Tindak Lanjut & Laporan Unit', roles: ['ATASAN'] },
-  { path: '/ro/monitoring', page: P('monitoring', 'roMonitoring'), title: 'Monitoring Wellbeing Regional', roles: ['ADMIN_RO'] },
-  { path: '/ctr/monitoring', page: P('monitoring', 'ctrMonitoring'), title: 'Siklus Monitoring Wellbeing', roles: ['SUPER_ADMIN'] },
+  { path: '/unit/followup', page: P('monitoring', 'ukoFollowup'), title: 'Tugas Unit', roles: ['ATASAN'] },
+  { path: '/ro/monitoring', page: P('monitoring', 'roMonitoring'), title: 'Monitoring Wilayah', roles: ['ADMIN_RO'] },
+  { path: '/ctr/monitoring', page: P('monitoring', 'ctrMonitoring'), title: 'Monitoring Wilayah', roles: ['SUPER_ADMIN'] },
   { path: '/report', page: P('monitoring', 'report'), title: 'Cetak Laporan & Kesimpulan', roles: ['ADMIN_RO', 'SUPER_ADMIN', 'ATASAN'] },
   { path: '/ro/dashboard', page: P('dash', 'roDash'), title: 'Dashboard Regional Office', roles: ['ADMIN_RO'] },
   { path: '/ro/events', page: P('admin', 'eventsAdmin'), title: 'Kelola Wellbeing Calendar', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
@@ -60,11 +60,11 @@ const ASPECTS = [
 const subHref = (dim, t) => (t.startsWith('#') ? t : `#/pillar/${dim}?tab=${t}`);
 function navGroups() {
   const g = [];
-  if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ['#/unit/followup', 'clipboard', 'Tindak lanjut unit']] });
-  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/ro/monitoring', 'activity', 'Monitoring wellbeing (siklus)'], ['#/ro/dashboard', 'chart', 'Dashboard RO & UKO'], ['#/report', 'file', 'Cetak laporan'], ['#/ro/events', 'calendar', 'Kelola Kalender'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
+  if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ['#/unit/followup', 'clipboard', 'Tugas unit']] });
+  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/ro/monitoring', 'activity', 'Monitoring wilayah'], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/ro/events', 'calendar', 'Kelola Kalender'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
   if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
-    ['#/ctr/monitoring', 'activity', 'Siklus monitoring'], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/research', 'flask', 'Piloting & Riset'], ['#/ctr/instrument', 'file', 'Instrumen'],
+    ['#/ctr/monitoring', 'activity', 'Monitoring wilayah'], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/research', 'flask', 'Piloting & Riset'], ['#/ctr/instrument', 'file', 'Instrumen'],
     ['#/ctr/rules', 'sliders', 'Parameter & Aturan'], ['#/ro/events', 'calendar', 'Kalender Nasional'], ['#/ro/programs', 'grid', 'Program'],
     ['#/ctr/content', 'book', 'Konten'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;

@@ -141,7 +141,8 @@ const FIELD_ROLE = {
   ctr_review: 'CTR', ctr_validation: 'CTR', priority: 'CTR', priority_reason: 'CTR', directive: 'CTR', target: 'CTR', standard: 'CTR', evaluation: 'CTR', next_cycle: 'CTR',
 };
 // Perpindahan tahap sesuai matriks: 1→2 & 2→3 & 4→5 oleh RO; 3→4 & penutupan oleh CTR; CTR boleh mengatur tahap mana pun.
-const STAGE_MOVE = { RO: { 1: 2, 2: 3, 4: 5 }, CTR: { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 } };
+// RO: mengirim ringkasan wilayah langsung dari tahap 1/2 ke 3 (pengumpulan & analisis menyatu di UI), dan 4→5 (laporan).
+const STAGE_MOVE = { RO: { 1: [2, 3], 2: [3], 4: [5] } };
 router.put('/case/:id', (req, res) => {
   const c = db.get('SELECT * FROM ro_cases WHERE id=?', req.params.id); if (!c) return bad(res, 'Data tidak ditemukan.', 404);
   const role = roleFor(req.user, c.ro_id);
@@ -158,11 +159,13 @@ router.put('/case/:id', (req, res) => {
   }
   if ('stage' in b) {
     const to = Number(b.stage);
-    const ok = role === 'CTR' ? to >= 1 && to <= 6 : STAGE_MOVE.RO[c.stage] === to;
+    const ok = role === 'CTR' ? to >= 1 && to <= 6 : (STAGE_MOVE.RO[c.stage] || []).includes(to);
     if (!ok) return bad(res, role === 'RO' ? 'Tahap ini dilanjutkan oleh CTR sesuai matriks kewenangan.' : 'Tahap tidak valid.', 403);
     if (role === 'RO' && to === 3 && !(sets.ro_analysis ?? c.ro_analysis)) return bad(res, 'Isi analisis awal & isu regional sebelum mengirim ke CTR untuk validasi.');
     if (role === 'CTR' && to === 4 && (sets.ctr_validation ?? c.ctr_validation) !== 'VALID') return bad(res, 'Validasi hasil analisis terlebih dahulu sebelum masuk tahap tindak lanjut.');
     sets.stage = to;
+    // Mengirim ulang ringkasan = konfirmasi RO; status validasi kembali menunggu tinjauan Pusat.
+    if (role === 'RO' && to === 3) { sets.ro_confirmation = 'DIKONFIRMASI'; sets.ctr_validation = 'BELUM'; }
   }
   if (!Object.keys(sets).length) return bad(res, 'Tidak ada perubahan.');
   const cols = Object.keys(sets);
@@ -174,7 +177,7 @@ router.put('/case/:id', (req, res) => {
   const tell = (list, title, body, link) => list.forEach((u) => notify(u.id, { type: 'INFO', title, body, link, key: `case:${c.id}:${title}:${iso().slice(0, 16)}:${u.id}` }));
   if (sets.stage === 3) tell(ctrs, `Analisis ${ro.name} siap divalidasi`, 'RO telah mengirim analisis awal & isu regional.', `#/ctr/monitoring?ro=${c.ro_id}`);
   if (sets.stage === 5) tell(ctrs, `Laporan tindak lanjut ${ro.name}`, 'RO melaporkan progres action plan untuk dievaluasi.', `#/ctr/monitoring?ro=${c.ro_id}`);
-  if (sets.ctr_validation) tell(ros, `Hasil validasi CTR: ${sets.ctr_validation === 'VALID' ? 'Valid' : 'Perlu revisi'}`, sets.ctr_review || 'Lihat catatan review CTR.', '#/ro/monitoring');
+  if (sets.ctr_validation && sets.ctr_validation !== 'BELUM') tell(ros, `Hasil validasi CTR: ${sets.ctr_validation === 'VALID' ? 'Valid' : 'Perlu revisi'}`, sets.ctr_review || 'Lihat catatan review CTR.', '#/ro/monitoring');
   if (sets.priority === 1) tell(ros, 'Wilayah Anda masuk perhatian khusus CTR', sets.priority_reason || '', '#/ro/monitoring');
   if (sets.stage === 4 && role === 'CTR') tell(ros, 'Arahan intervensi dari CTR', 'Susun dan jalankan action plan regional.', '#/ro/monitoring?tab=4');
   if (sets.stage === 6) tell(ros, 'Evaluasi siklus selesai', 'CTR telah memberikan evaluasi dan rekomendasi next cycle.', '#/ro/monitoring?tab=5');
