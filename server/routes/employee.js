@@ -8,6 +8,7 @@ const W = require('../lib/wellbeing');
 const { encrypt, decrypt } = require('../lib/security');
 const { audit, ROLE_LABEL } = require('../lib/auth');
 const { notify, bus, attachStream } = require('../lib/notify');
+const V = require('../lib/validate');
 
 const router = express.Router();
 const now = () => params.now();
@@ -51,7 +52,8 @@ router.post('/onboarding/complete', (req, res) => {
 router.put('/profile/prefs', (req, res) => {
   const allowed = ['textSize', 'contrast', 'leaderboard', 'reduceMotion', 'navMode'];
   const prefs = { ...req.user.prefs };
-  for (const k of allowed) if (k in (req.body || {})) prefs[k] = req.body[k];
+  const ok = { textSize: (v) => ['md', 'lg', 'xl'].includes(v), contrast: (v) => typeof v === 'boolean', leaderboard: (v) => typeof v === 'boolean', reduceMotion: (v) => typeof v === 'boolean', navMode: (v) => ['full', 'mini'].includes(v) };
+  for (const k of allowed) if (k in (req.body || {})) { if (!ok[k](req.body[k])) return bad(res, `Nilai preferensi ${k} tidak valid.`); prefs[k] = req.body[k]; }
   db.run('UPDATE users SET prefs=? WHERE id=?', JSON.stringify(prefs), req.user.id);
   res.json({ prefs });
 });
@@ -151,7 +153,7 @@ router.post('/assessment/start', (req, res) => {
   if (!e.allowed) return bad(res, e.message, 403);
   const code = e.mode === 'ENTRANCE' ? 'WB-MINI' : (req.body?.code || e.instrument);
   const ins = W.instrumentByCode(code);
-  if (!ins) return bad(res, 'Instrumen tidak ditemukan.', 404);
+  if (!ins || !['PILOT', 'FINAL'].includes(ins.status)) return bad(res, 'Instrumen tidak ditemukan atau belum dirilis.', 404);
   W.cleanupDrafts();
   let a = db.get("SELECT * FROM assessments WHERE user_id=? AND instrument_id=? AND status='DRAFT'", req.user.id, ins.id);
   if (!a) {
@@ -188,11 +190,12 @@ router.put('/assessment/:id/answers', (req, res) => {
 });
 router.post('/assessment/:id/submit', (req, res) => {
   const a = ownDraft(req, res); if (!a) return;
+  if (!W.consentActive(req.user.id)) return bad(res, 'Persetujuan penggunaan data sudah ditarik. Berikan persetujuan kembali untuk mengirim assessment.', 403);
   try {
     const r = W.submitAssessment(req.user, a);
     audit(req, 'ASSESSMENT_SUBMITTED', req.user.id, { assessment: a.id });
     res.json({ id: r.id, tier: r.tier, referralId: r.referralId });
-  } catch (e) { res.status(e.status || 500).json({ error: e.message, missing: e.missing }); }
+  } catch (e) { if (!e.status) console.error(e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Terjadi kesalahan pada server.', missing: e.missing }); }
 });
 
 // ---------------- Hasil (BR-01, BR-02, BR-16) ----------------
@@ -322,10 +325,19 @@ router.post('/challenges/:code/log', (req, res) => {
   const p = db.get("SELECT * FROM programs WHERE code=? AND kind='CHALLENGE'", req.params.code);
   if (!p) return bad(res, 'Challenge tidak ditemukan.', 404);
   const b = req.body || {};
-  const minutes = Math.round(Number(b.minutes) || 0), km = Math.max(0, Number(b.km) || 0), kcal = Math.round(Number(b.kcal) || minutes * 6);
-  if (minutes <= 0 || minutes > 600) return bad(res, 'Durasi aktivitas harus 1-600 menit.');
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : ymd(now());
+  // Batas wajar agar papan peringkat tidak bisa dimanipulasi (audit): ≤ 15 kkal/menit, ≤ 0,5 km/menit (30 km/jam),
+  // total ≤ 600 menit per hari, dan pencatatan mundur maksimal 7 hari.
+  const minutes = Math.round(Number(b.minutes) || 0);
+  if (!(minutes >= 1 && minutes <= 600)) return bad(res, 'Durasi aktivitas harus 1-600 menit.');
+  const km = Math.round(Math.max(0, Number(b.km) || 0) * 10) / 10;
+  const kcal = b.kcal === '' || b.kcal == null ? minutes * 6 : Math.round(Number(b.kcal));
+  if (!Number.isFinite(km) || km > minutes * 0.5) return bad(res, 'Jarak tidak wajar untuk durasi tersebut (maks. 30 km/jam).');
+  if (!Number.isFinite(kcal) || kcal < 0 || kcal > minutes * 15) return bad(res, `Kalori tidak wajar untuk durasi tersebut (maks. ${minutes * 15} kkal).`);
+  const date = V.isYmd(b.date) ? b.date : ymd(now());
   if (date > ymd(now())) return bad(res, 'Tanggal tidak boleh di masa depan.');
+  if (date < ymd(new Date(+now() - 7 * 864e5))) return bad(res, 'Aktivitas hanya dapat dicatat maksimal 7 hari ke belakang.');
+  const sameDay = db.get('SELECT coalesce(sum(minutes),0) m FROM challenge_logs WHERE user_id=? AND date=?', req.user.id, date).m;
+  if (sameDay + minutes > 600) return bad(res, `Total aktivitas pada tanggal ini melebihi 600 menit (sudah tercatat ${sameDay} menit).`);
   if (!db.get("SELECT 1 FROM participations WHERE user_id=? AND program_id=? AND activity='JOIN_CHALLENGE'", req.user.id, p.id)) logPart(req.user.id, p.code, 'JOIN_CHALLENGE', p.code);
   db.run('INSERT INTO challenge_logs(user_id,program_id,date,minutes,km,kcal,activity,created_at) VALUES(?,?,?,?,?,?,?,?)', req.user.id, p.id, date, minutes, km, kcal, String(b.activity || 'Aktivitas').slice(0, 40), iso());
   res.json({ ok: true });
@@ -334,8 +346,9 @@ router.post('/challenges/:code/log', (req, res) => {
 // ---------------- Kalender & kegiatan ----------------
 router.get('/events', (req, res) => {
   const u = req.user;
-  const from = req.query.from || ymd(new Date(now().getFullYear(), now().getMonth(), 1));
-  const to = req.query.to || ymd(new Date(now().getFullYear(), now().getMonth() + 1, 1));
+  const from = V.isYmd(req.query.from) ? req.query.from : ymd(new Date(now().getFullYear(), now().getMonth(), 1));
+  const to = V.isYmd(req.query.to) ? req.query.to : ymd(new Date(now().getFullYear(), now().getMonth() + 1, 1));
+  if ((new Date(to) - new Date(from)) / 864e5 > 400) return bad(res, 'Rentang tanggal maksimal 400 hari.');
   let rows = db.all(`SELECT e.*, pr.code program_code, pr.name program_name, c.name community_name, c.emoji, ro.name ro_name,
     (SELECT status FROM event_regs WHERE event_id=e.id AND user_id=?) my_status,
     (SELECT feedback_rating FROM event_regs WHERE event_id=e.id AND user_id=?) my_rating,
@@ -400,10 +413,17 @@ router.post('/bookings', (req, res) => {
   const t = BOOK_TYPES[req.body?.type]; if (!t) return bad(res, 'Jenis layanan tidak dikenal.');
   const slot = db.get('SELECT * FROM provider_slots WHERE id=?', req.body.slotId);
   if (!slot || slot.is_booked || new Date(slot.start_at) < now()) return bad(res, 'Jadwal sudah tidak tersedia. Silakan pilih jadwal lain.', 409);
-  const r = db.tx(() => {
-    db.run('UPDATE provider_slots SET is_booked=1 WHERE id=?', slot.id);
+  // Slot harus milik penyedia jenis layanan yang sama (mis. slot CFP tidak boleh dipakai untuk booking konseling HSC).
+  const prov = t.provider === 'RHCBP'
+    ? db.get("SELECT 1 FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='ADMIN_RO' WHERE u.id=?", slot.provider_id)
+    : db.get("SELECT 1 FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='PIHAK_KETIGA' WHERE u.id=? AND u.provider_type=? AND u.is_active=1", slot.provider_id, t.provider);
+  if (!prov) return bad(res, 'Jadwal tidak sesuai dengan jenis layanan yang dipilih.');
+  if (slot.provider_id === req.user.id) return bad(res, 'Tidak dapat membooking jadwal milik sendiri.');
+  let r;
+  try { r = db.tx(() => {
+    if (!db.run('UPDATE provider_slots SET is_booked=1 WHERE id=? AND is_booked=0', slot.id).changes) throw Object.assign(new Error('Jadwal baru saja diambil pegawai lain.'), { status: 409 });
     return db.run('INSERT INTO bookings(user_id,type,provider_id,slot_id,start_at,mode,status,topic,notes_enc,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)', req.user.id, req.body.type, slot.provider_id, slot.id, slot.start_at, slot.mode, 'DIJADWALKAN', String(req.body.topic || '').slice(0, 120), encrypt(String(req.body.notes || '').slice(0, 1000)), iso());
-  });
+  }); } catch (e) { if (e.status) return bad(res, e.message, e.status); throw e; }
   logPart(req.user.id, t.program, 'BOOKING', `booking:${r.lastInsertRowid}`);
   const when = new Date(slot.start_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
   notify(slot.provider_id, { type: 'BOOKING', title: `Booking baru: ${t.label}`, body: `${when} · ${slot.mode}`, link: '#/provider', key: `bk:${r.lastInsertRowid}` });
@@ -504,6 +524,7 @@ router.get('/timeline', (req, res) => {
     (SELECT 1 FROM post_likes WHERE post_id=p.id AND user_id=?) liked FROM posts p LEFT JOIN communities c ON c.id=p.community_id ORDER BY p.created_at DESC LIMIT 50`, req.user.id));
 });
 router.post('/posts/:id/like', (req, res) => {
+  if (!db.get('SELECT 1 FROM posts WHERE id=?', req.params.id)) return bad(res, 'Kabar tidak ditemukan.', 404);
   const r = db.run('INSERT OR IGNORE INTO post_likes VALUES(?,?)', req.params.id, req.user.id);
   if (!r.changes) db.run('DELETE FROM post_likes WHERE post_id=? AND user_id=?', req.params.id, req.user.id);
   res.json({ liked: !!r.changes });

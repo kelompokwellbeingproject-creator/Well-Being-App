@@ -1,5 +1,5 @@
 // Assessment (Likert 1-5, autosave draf), halaman hasil (BR-01/02/16), riwayat, dan layar dukungan (BR-07/08).
-import { api, html, state, $, $$, on, toast, confirmBox, chart, DIM, DIMS, CAT, catBadge, fmtDate, fmtDateTime, empty } from '../core.js';
+import { api, html, safeHref, state, $, $$, on, toast, confirmBox, chart, DIM, DIMS, CAT, catBadge, fmtDate, fmtDateTime, empty } from '../core.js';
 import { icon, mascot } from '../art.js';
 import { refreshMe, rerender } from '../app.js';
 
@@ -219,6 +219,6 @@ export async function dimDetail(view, params) {
         <p class="xs muted mb0">“${i.text}” — jawabanmu: <b>${ANSWER[i.answer]}</b></p>
         ${i.status !== 'KUAT' && i.tip ? html`<p class="small mb0" style="margin-top:6px">💡 ${i.tip}</p>` : ''}</div>`)}</div></section>
     <section class="card"><div class="card-head"><h3 class="mb0">Program yang bisa membantu</h3><a class="small bold" href="#/pillar/${k}?tab=program">Semua program ${DIM[k].label}</a></div>
-      <div class="list">${d.recommendations.map((p) => html`<a class="rec" href="${p.action || '#/program/' + p.code}"><div class="rec-ico" style="background:${DIM[k].soft};color:${DIM[k].color}">${icon('sparkle', 22)}</div><div class="grow"><h4>${p.name}</h4><p class="small muted mb0">${p.description}</p></div>${icon('right', 18)}</a>`)}</div></section>
+      <div class="list">${d.recommendations.map((p) => html`<a class="rec" href="${safeHref(p.action, '#/program/' + p.code)}"><div class="rec-ico" style="background:${DIM[k].soft};color:${DIM[k].color}">${icon('sparkle', 22)}</div><div class="grow"><h4>${p.name}</h4><p class="small muted mb0">${p.description}</p></div>${icon('right', 18)}</a>`)}</div></section>
     <p class="xs muted">${icon('lock', 14)} Rincian ini hanya dapat dilihat olehmu.</p></div>`;
 }

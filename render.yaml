@@ -20,3 +20,6 @@ services:
         value: "1"
       - key: WB_SECURE_COOKIE
         value: "1"
+      # Demo publik memakai data dummy & akun demo. Hapus/ubah ke "0" untuk lingkungan dengan data asli.
+      - key: WB_DEMO
+        value: "1"

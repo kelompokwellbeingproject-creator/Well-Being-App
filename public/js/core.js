@@ -3,6 +3,8 @@ class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
 export const raw = (s) => new Raw(String(s ?? ''));
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rend = (v) => (v == null || v === false ? '' : v instanceof Raw ? v.s : Array.isArray(v) ? v.map(rend).join('') : esc(v));
+// Lapis kedua anti-XSS: href dari data hanya boleh rute aplikasi (#/...) atau https://.
+export const safeHref = (u, fallback = '#/home') => (typeof u === 'string' && (/^#\/[\w\-/?=&%.,]*$/.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u)) ? u : fallback);
 export function html(strs, ...vals) { let o = strs[0]; vals.forEach((v, i) => { o += rend(v) + strs[i + 1]; }); return new Raw(o); }
 
 export const state = { me: null, unread: 0 };

@@ -27,7 +27,10 @@ function eventReminders(now) {
 function birthdays(now) {
   const md = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   let c = 0;
-  for (const u of db.all("SELECT id,name FROM users WHERE is_active=1 AND substr(birth_date,6,5)=?", md))
+  // Lahir 29 Februari: diberi ucapan 28 Februari pada tahun bukan kabisat.
+  const leap = new Date(now.getFullYear(), 1, 29).getMonth() === 1;
+  const mds = md === '02-28' && !leap ? ['02-28', '02-29'] : [md];
+  for (const u of db.all(`SELECT id,name FROM users WHERE is_active=1 AND substr(birth_date,6,5) IN (${mds.map(() => '?').join(',')})`, ...mds))
     c += notify(u.id, { type: 'BIRTHDAY', title: `Selamat ulang tahun, ${u.name.split(' ')[0]}! 🎂`, body: 'Tetap sehat selalu ya! Semoga tahun ini penuh kebahagiaan dan energi positif.', link: '#/home', key: `bday:${now.getFullYear()}:${u.id}` }) ? 1 : 0;
   return c;
 }

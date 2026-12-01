@@ -1,5 +1,5 @@
 // Halaman pegawai: beranda, jelajahi, pilar, program, challenge, booking, konten, komunitas, kalender, timeline, notifikasi, profil.
-import { api, html, raw, state, $, $$, on, toast, modal, confirmBox, chart, formData, download, DIM, DIMS, CAT, MOODS, catBadge,
+import { api, html, raw, safeHref, state, $, $$, on, toast, modal, confirmBox, chart, formData, download, DIM, DIMS, CAT, MOODS, catBadge,
   fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, relTime, initials, empty, today } from '../core.js';
 import { icon, mascot, weather, scene } from '../art.js';
 import { moodModal } from './mood.js';
@@ -7,7 +7,7 @@ import { refreshMe, rerender, setUnread } from '../app.js';
 
 const KIND_ICON = { CHALLENGE: 'trophy', MCU: 'activity', PENGINGAT: 'bell', BOOKING: 'phone', KOMUNITAS: 'users', INFO: 'file', EDUKASI: 'book', EVENT: 'calendar', KALKULATOR: 'wallet' };
 const KIND_LABEL = { CHALLENGE: 'Challenge', MCU: 'Pemeriksaan', PENGINGAT: 'Pengingat', BOOKING: 'Layanan', KOMUNITAS: 'Komunitas', INFO: 'Informasi', EDUKASI: 'Edukasi', EVENT: 'Kegiatan', KALKULATOR: 'Kalkulator' };
-const recCard = (p, extra = '') => html`<a class="rec" href="${p.action || '#/program/' + p.code}">
+const recCard = (p, extra = '') => html`<a class="rec" href="${safeHref(p.action, '#/program/' + p.code)}">
   <div class="rec-ico" style="background:${DIM[p.dimension].soft};color:${DIM[p.dimension].color}">${icon(KIND_ICON[p.kind] || 'sparkle', 22)}</div>
   <div class="grow"><h4>${p.name}</h4><p class="small muted mb0">${p.reason || p.description}</p>${extra}</div>${icon('right', 18)}</a>`;
 const evDate = (d) => html`<div class="ev-date"><small>${new Date(d).toLocaleDateString('id-ID', { month: 'short' })}</small><b>${new Date(d).getDate()}</b></div>`;
@@ -49,7 +49,8 @@ export async function home(view) {
     </div>
   </div>`;
   on(view, 'click', '[data-mood]', () => moodModal());
-  window.addEventListener('wb-mood', () => rerender(), { once: true });
+  // Satu listener saja walau Beranda dibuka berulang kali (sebelumnya menumpuk dan memicu render ganda).
+  if (!window.__wbMoodListener) { window.__wbMoodListener = true; window.addEventListener('wb-mood', () => { if (location.hash.startsWith('#/home')) rerender(); }); }
 }
 
 const contentCard = (c) => html`<a class="card flat pad-sm" href="#/content/${c.id}" style="color:inherit;text-decoration:none;display:block">
@@ -125,7 +126,7 @@ const INFO_PAGES = {
 export async function program(view, params) {
   const p = await api.get(`/api/programs/${params.code}`);
   document.getElementById('page-title').textContent = p.name;
-  const cta = { CHALLENGE: ['Buka challenge', `#/challenge/${p.code}`], BOOKING: ['Booking sekarang', p.action], KOMUNITAS: ['Pilih komunitas', '#/community'], EDUKASI: ['Buka konten', p.action], KALKULATOR: ['Buka kalkulator', p.action] }[p.kind];
+  const cta = { CHALLENGE: ['Buka challenge', `#/challenge/${p.code}`], BOOKING: ['Booking sekarang', safeHref(p.action, '#/explore')], KOMUNITAS: ['Pilih komunitas', '#/community'], EDUKASI: ['Buka konten', safeHref(p.action, '#/content')], KALKULATOR: ['Buka kalkulator', safeHref(p.action, '#/finance')] }[p.kind];
   view.innerHTML = html`<div class="stack" style="max-width:900px">
     <div class="card" style="background:${DIM[p.dimension].soft};border:0"><div class="row gap nowrap">${mascot(p.dimension, 80)}<div><span class="leaf">${KIND_LABEL[p.kind]} · ${DIM[p.dimension].happy}</span><h1 class="mt" style="margin-top:6px">${p.name}</h1><p class="mb0">${p.description}</p><p class="xs muted mb0">Penyelenggara: ${p.provider}</p></div></div></div>
     ${INFO_PAGES[p.code] ? html`<div class="card">${INFO_PAGES[p.code]}</div>` : ''}
@@ -359,7 +360,7 @@ const NTYPE = { EVENT: ['📅', 'Kegiatan'], BIRTHDAY: ['🎂', 'Ulang tahun'], 
 export async function notifications(view) {
   const list = await api.get('/api/notifications');
   view.innerHTML = html`<div class="card" style="max-width:820px"><div class="card-head"><p class="muted mb0">Notifikasi dipersonalisasi sesuai role dan minatmu.</p><button class="btn sm ghost" data-all>Tandai semua dibaca</button></div>
-    ${list.length ? html`<div class="list">${list.map((n) => html`<a class="rec" href="${n.link || '#/notifications'}" data-id="${n.id}" style="${n.read_at ? '' : 'background:var(--bri-50);border-color:#BFD7F6'}">
+    ${list.length ? html`<div class="list">${list.map((n) => html`<a class="rec" href="${safeHref(n.link, '#/notifications')}" data-id="${n.id}" style="${n.read_at ? '' : 'background:var(--bri-50);border-color:#BFD7F6'}">
       <div class="rec-ico" style="background:${n.type === 'UNIT_ALERT' ? 'var(--low-bg)' : 'var(--bri-100)'};font-size:1.3rem">${(NTYPE[n.type] || ['🔔'])[0]}</div>
       <div class="grow"><div class="row between"><b>${n.title}</b><span class="xs muted">${relTime(n.created_at)}</span></div><p class="small muted mb0">${n.body}</p><span class="leaf">${(NTYPE[n.type] || ['', n.type])[1]}</span></div></a>`)}</div>` : empty('Belum ada notifikasi.', '🔔')}</div>`;
   on(view, 'click', '[data-id]', (e, a) => { api.post(`/api/notifications/${a.dataset.id}/read`); });

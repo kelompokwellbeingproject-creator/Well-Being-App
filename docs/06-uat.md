@@ -1,7 +1,7 @@
 # 06 · Pengujian, penerimaan & kebutuhan non-fungsional
 
 ## Uji otomatis
-`npm test` — 17 uji: skoring & reverse, red flag/tingkat risiko, periode Mei/Oktober, tahap karier, hari kerja, mesin rekomendasi, supresi anonimitas, Cronbach's α, kalkulator finansial, serta integrasi API (CSRF, validasi PN, cakupan atasan, izin RHCBP, alur consent→assessment→kunci→retake, notifikasi rujukan hanya ke HSC, isolasi hasil antar pegawai).
+`npm test` — 29 uji (termasuk 12 uji regresi keamanan di `test/security.test.js`): skoring & reverse, red flag/tingkat risiko, periode Mei/Oktober, tahap karier, hari kerja, mesin rekomendasi, supresi anonimitas, Cronbach's α, kalkulator finansial, serta integrasi API (CSRF, validasi PN, cakupan atasan, izin RHCBP, alur consent→assessment→kunci→retake, notifikasi rujukan hanya ke HSC, isolasi hasil antar pegawai).
 
 ## Skenario UAT
 | # | Aktor (PN) | Langkah | Hasil yang diharapkan |

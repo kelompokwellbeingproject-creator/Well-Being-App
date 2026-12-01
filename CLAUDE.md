@@ -22,3 +22,6 @@ Prototipe web system Well-being App BRI (web + mobile/PWA). Bahasa UI: Indonesia
 5. Rekomendasi hanya mengurutkan; semua program tetap terbuka.
 6. Data wellbeing tidak boleh dipakai untuk penilaian kinerja. Setiap akses data individu/ekspor → `audit()`.
 7. Pegawai yang menarik consent dikecualikan dari agregat & ekspor riset.
+8. Setiap tautan dari data (program.action, notifikasi.link, media_url) wajib lewat `safeLink()` di server dan `safeHref()` di frontend.
+9. Entri audit yang menyangkut rujukan/konseling harus disamarkan dari tampilan CTR (lihat `SENSITIVE_AUDIT`).
+10. Validasi input di server; error 500 tidak boleh mengirim pesan internal. Setiap perbaikan keamanan → tambah uji di `test/security.test.js`.

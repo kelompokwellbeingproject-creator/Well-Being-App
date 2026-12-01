@@ -8,6 +8,7 @@ const A = require('../lib/analytics');
 const S = require('../lib/stats');
 const jobs = require('../lib/jobs');
 const { pseudoId } = require('../lib/security');
+const V = require('../lib/validate');
 const { audit, has, requireRole, ROLE_LABEL } = require('../lib/auth');
 const { notify } = require('../lib/notify');
 
@@ -38,11 +39,17 @@ router.get('/events', ADMIN, (req, res) => {
 function eventFields(req) {
   const b = req.body || {};
   if (!b.title || !b.start_at) throw Object.assign(new Error('Judul dan waktu mulai wajib diisi.'), { status: 400 });
+  const start = V.toIsoOrNull(b.start_at), end = V.toIsoOrNull(b.end_at);
+  if (!start) throw Object.assign(new Error('Waktu mulai tidak valid.'), { status: 400 });
+  if (end && end < start) throw Object.assign(new Error('Waktu selesai harus setelah waktu mulai.'), { status: 400 });
+  if (b.program_id && !db.get('SELECT 1 FROM programs WHERE id=?', b.program_id)) throw Object.assign(new Error('Program tidak ditemukan.'), { status: 400 });
+  if (b.community_id && !db.get('SELECT 1 FROM communities WHERE id=?', b.community_id)) throw Object.assign(new Error('Komunitas tidak ditemukan.'), { status: 400 });
+  if (isSuper(req) && b.ro_id && !db.get("SELECT 1 FROM units WHERE id=? AND type='RO'", b.ro_id)) throw Object.assign(new Error('Wilayah tidak valid.'), { status: 400 });
   return {
     title: String(b.title).slice(0, 150), description: String(b.description || '').slice(0, 2000), dimension: R.DIMENSIONS.includes(b.dimension) ? b.dimension : null,
     program_id: b.program_id || null, community_id: b.community_id || null, ro_id: isSuper(req) ? b.ro_id || null : req.user.ro_id,
-    start_at: new Date(b.start_at).toISOString(), end_at: b.end_at ? new Date(b.end_at).toISOString() : null,
-    location: String(b.location || '').slice(0, 200), mode: ['ONLINE', 'OFFLINE', 'HYBRID'].includes(b.mode) ? b.mode : 'OFFLINE', quota: Number(b.quota) || null,
+    start_at: start, end_at: end,
+    location: String(b.location || '').slice(0, 200), mode: ['ONLINE', 'OFFLINE', 'HYBRID'].includes(b.mode) ? b.mode : 'OFFLINE', quota: V.intIn(b.quota, 1, 100000),
   };
 }
 router.post('/events', ADMIN, (req, res) => {
@@ -56,7 +63,7 @@ router.post('/events', ADMIN, (req, res) => {
       for (const t of targets) notify(t.id, { type: 'EVENT', title: `Kegiatan baru: ${f.title}`, body: new Date(f.start_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) + ` · ${f.location}`, link: `#/calendar?event=${r.lastInsertRowid}`, key: `evnew:${r.lastInsertRowid}:${t.id}` });
     }
     res.json({ ok: true, id: Number(r.lastInsertRowid) });
-  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  } catch (e) { if (!e.status) console.error(e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Terjadi kesalahan pada server.' }); }
 });
 router.put('/events/:id', ADMIN, (req, res) => {
   const e = db.get('SELECT * FROM events WHERE id=?', req.params.id);
@@ -67,7 +74,7 @@ router.put('/events/:id', ADMIN, (req, res) => {
       f.title, f.description, f.dimension, f.program_id, f.community_id, f.ro_id, f.start_at, f.end_at, f.location, f.mode, f.quota, e.id);
     audit(req, 'EVENT_UPDATE', null, { id: e.id });
     res.json({ ok: true });
-  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+  } catch (err) { if (!err.status) console.error(err); res.status(err.status || 500).json({ error: err.status ? err.message : 'Terjadi kesalahan pada server.' }); }
 });
 router.delete('/events/:id', ADMIN, (req, res) => {
   const e = db.get('SELECT * FROM events WHERE id=?', req.params.id);
@@ -93,9 +100,12 @@ router.get('/programs', ADMIN, (req, res) => res.json(db.all('SELECT * FROM prog
 router.post('/programs', ADMIN, (req, res) => {
   const b = req.body || {};
   if (!b.code || !b.name || !R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Kode, nama, dan dimensi wajib diisi.' });
+  if (!/^[A-Za-z0-9-]{2,20}$/.test(String(b.code))) return res.status(400).json({ error: 'Kode program hanya huruf, angka, dan tanda minus (2–20 karakter).' });
+  if (b.action && !V.safeLink(b.action)) return res.status(400).json({ error: 'Tautan aksi harus diawali #/ (halaman aplikasi) atau https://.' });
+  const KINDS = ['EVENT', 'CHALLENGE', 'EDUKASI', 'KOMUNITAS', 'BOOKING', 'INFO'];
   try {
-    db.run('INSERT INTO programs(code,name,dimension,kind,description,provider,recurring,effort,ro_id,action) VALUES(?,?,?,?,?,?,?,?,?,?)', String(b.code).toUpperCase(), b.name, b.dimension, b.kind || 'EVENT',
-      b.description || '', b.provider || '', b.recurring ? 1 : 0, Number(b.effort) || 2, isSuper(req) ? b.ro_id || null : req.user.ro_id, b.action || `#/program/${String(b.code).toUpperCase()}`);
+    db.run('INSERT INTO programs(code,name,dimension,kind,description,provider,recurring,effort,ro_id,action) VALUES(?,?,?,?,?,?,?,?,?,?)', String(b.code).toUpperCase(), String(b.name).slice(0, 120), b.dimension, KINDS.includes(b.kind) ? b.kind : 'EVENT',
+      b.description || '', b.provider || '', b.recurring ? 1 : 0, V.intIn(b.effort, 1, 3) || 2, isSuper(req) ? b.ro_id || null : req.user.ro_id, V.safeLink(b.action, `#/program/${String(b.code).toUpperCase()}`));
     audit(req, 'PROGRAM_CREATE', null, { code: b.code }); res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: 'Kode program sudah digunakan.' }); }
 });
@@ -110,8 +120,10 @@ router.get('/contents', SUPER, (req, res) => res.json(db.all('SELECT * FROM cont
 router.post('/contents', SUPER, (req, res) => {
   const b = req.body || {};
   if (!b.title || !R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Judul dan dimensi wajib diisi.' });
+  if (b.media_url && !V.safeLink(b.media_url)) return res.status(400).json({ error: 'URL media harus https://.' });
+  const TYPES = ['ARTIKEL', 'VIDEO', 'AUDIO', 'PODCAST'];
   const r = db.run('INSERT INTO contents(title,type,dimension,summary,body,media_url,duration_min,career_stage,series,program_code,published_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-    b.title, b.type || 'ARTIKEL', b.dimension, b.summary || '', b.body || '', b.media_url || null, Number(b.duration_min) || null, b.career_stage || null, b.series || null, b.program_code || null, iso());
+    String(b.title).slice(0, 200), TYPES.includes(b.type) ? b.type : 'ARTIKEL', b.dimension, String(b.summary || '').slice(0, 500), String(b.body || '').slice(0, 20000), V.safeLink(b.media_url), V.intIn(b.duration_min, 1, 600), ['EARLY', 'MID', 'PRE'].includes(b.career_stage) ? b.career_stage : null, b.series || null, b.program_code || null, iso());
   audit(req, 'CONTENT_CREATE', null, { id: Number(r.lastInsertRowid) }); res.json({ ok: true });
 });
 router.delete('/contents/:id', SUPER, (req, res) => { db.run('DELETE FROM contents WHERE id=?', req.params.id); audit(req, 'CONTENT_DELETE', null, { id: req.params.id }); res.json({ ok: true }); });
@@ -120,12 +132,15 @@ router.delete('/contents/:id', SUPER, (req, res) => { db.run('DELETE FROM conten
 router.post('/broadcast', ADMIN, (req, res) => {
   const b = req.body || {};
   if (!b.title || !b.body) return res.status(400).json({ error: 'Judul dan isi wajib diisi.' });
+  if (b.link && !V.safeLink(b.link)) return res.status(400).json({ error: 'Tautan harus diawali #/ (halaman aplikasi) atau https://.' });
+  if (b.dimension && !R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Aspek tidak valid.' });
+  b.title = String(b.title).slice(0, 120); b.body = String(b.body).slice(0, 1000);
   const ro = isSuper(req) ? b.ro_id || null : req.user.ro_id;
   const author = isSuper(req) ? 'Culture Transformation Group' : `HC ${req.user.ro_name}`;
   const pid = db.run('INSERT INTO posts(author,dimension,title,body,image,created_at) VALUES(?,?,?,?,?,?)', author, b.dimension || null, b.title, b.body, b.dimension ? b.dimension.toLowerCase() : 'info', iso()).lastInsertRowid;
   const targets = ro ? db.all('SELECT id FROM users WHERE ro_id=? AND is_active=1', ro) : db.all('SELECT id FROM users WHERE is_active=1');
   let c = 0;
-  if (b.notify) for (const t of targets) c += notify(t.id, { type: 'INFO', title: b.title, body: b.body.slice(0, 140), link: b.link || '#/timeline', key: `bc:${pid}:${t.id}` }) ? 1 : 0;
+  if (b.notify) for (const t of targets) c += notify(t.id, { type: 'INFO', title: b.title, body: b.body.slice(0, 140), link: V.safeLink(b.link, '#/timeline'), key: `bc:${pid}:${t.id}` }) ? 1 : 0;
   audit(req, 'BROADCAST', null, { post: Number(pid), ro, recipients: c });
   res.json({ ok: true, recipients: c });
 });
@@ -143,6 +158,8 @@ router.put('/instruments/:id', SUPER, (req, res) => {
   const i = db.get('SELECT * FROM instruments WHERE id=?', req.params.id); if (!i) return res.status(404).json({ error: 'Tidak ditemukan.' });
   const b = { ...i, ...req.body };
   if (!['DRAFT', 'PILOT', 'FINAL'].includes(b.status)) return res.status(400).json({ error: 'Status tidak valid.' });
+  if (i.status === 'FINAL' && b.status !== 'FINAL') return res.status(409).json({ error: 'Instrumen FINAL tidak dapat dikembalikan ke DRAFT/PILOT. Buat versi baru.' });
+  if (b.is_active === false && params.str('periodic_instrument') === i.code) return res.status(409).json({ error: 'Instrumen ini dipakai untuk pengisian periodik. Ganti parameter instrumen periodik terlebih dahulu.' });
   db.run('UPDATE instruments SET name=?, version=?, status=?, description=?, is_active=? WHERE id=?', b.name, b.version, b.status, b.description, b.is_active ? 1 : 0, i.id);
   audit(req, 'INSTRUMENT_UPDATE', null, { id: i.id, status: b.status, version: b.version }); res.json({ ok: true });
 });
@@ -152,7 +169,9 @@ router.put('/items/:id', SUPER, (req, res) => {
   if (ins.status === 'FINAL') return res.status(409).json({ error: 'Instrumen FINAL terkunci. Buat versi baru untuk mengubah butir agar riwayat tetap valid.' });
   const b = { ...it, ...req.body };
   if (!R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Dimensi tidak valid.' });
-  const rf = b.red_flag_threshold === '' || b.red_flag_threshold == null ? null : Math.min(5, Math.max(1, Number(b.red_flag_threshold)));
+  const rf = b.red_flag_threshold === '' || b.red_flag_threshold == null ? null : V.intIn(b.red_flag_threshold, 1, 5);
+  if (rf === null && !(b.red_flag_threshold === '' || b.red_flag_threshold == null)) return res.status(400).json({ error: 'Ambang red flag harus bilangan bulat 1–5.' });
+  if (!String(b.text || '').trim()) return res.status(400).json({ error: 'Teks butir wajib diisi.' });
   db.run('UPDATE items SET text=?, dimension=?, reverse=?, red_flag_threshold=?, is_active=?, order_no=? WHERE id=?', String(b.text).slice(0, 400), b.dimension, b.reverse ? 1 : 0, rf, b.is_active ? 1 : 0, Number(b.order_no) || it.order_no, it.id);
   audit(req, 'ITEM_UPDATE', null, { id: it.id, code: it.code }); res.json({ ok: true });
 });
@@ -162,30 +181,50 @@ router.post('/instruments/:id/items', SUPER, (req, res) => {
   const b = req.body || {};
   if (!b.code || !b.text || !R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Kode, teks, dan dimensi wajib diisi.' });
   const order = db.get('SELECT coalesce(max(order_no),0)+1 n FROM items WHERE instrument_id=?', ins.id).n;
-  try { db.run('INSERT INTO items(instrument_id,code,dimension,text,reverse,red_flag_threshold,order_no) VALUES(?,?,?,?,?,?,?)', ins.id, b.code, b.dimension, b.text, b.reverse ? 1 : 0, b.red_flag_threshold || null, order); }
+  const rfNew = b.red_flag_threshold ? V.intIn(b.red_flag_threshold, 1, 5) : null;
+  if (b.red_flag_threshold && rfNew === null) return res.status(400).json({ error: 'Ambang red flag harus bilangan bulat 1–5.' });
+  try { db.run('INSERT INTO items(instrument_id,code,dimension,text,reverse,red_flag_threshold,order_no) VALUES(?,?,?,?,?,?,?)', ins.id, String(b.code).slice(0, 10), b.dimension, String(b.text).slice(0, 400), b.reverse ? 1 : 0, rfNew, order); }
   catch { return res.status(400).json({ error: 'Kode butir sudah ada.' }); }
   audit(req, 'ITEM_CREATE', null, { instrument: ins.code, code: b.code }); res.json({ ok: true });
 });
 
 // ---------------- Parameter & peta rekomendasi ----------------
 router.get('/params', SUPER, (req, res) => res.json(db.all('SELECT * FROM settings ORDER BY grp, key')));
+// Rentang aman setiap parameter. Validasi SELURUH perubahan dilakukan dulu, baru disimpan (atomik).
+const PARAM_RANGE = {
+  cutoff_baik: [1, 100], cutoff_penguatan: [0, 99], trend_delta: [1, 50], max_recommendations: [1, 10],
+  hsc_contact_workdays: [1, 10], tier1_reminder_days: [1, 60], hsc_urgent_hours: [1, 72], nudge_days: [1, 90], nudge_max_per_month: [0, 10],
+  draft_retention_days: [1, 60], voluntary_retake_days: [0, 365],
+  anonymity_min_n: [5, 50], // batas bawah 5 dikunci: aturan anonimitas tidak boleh dilemahkan lewat UI
+  critical_pct: [1, 100], early_career_max_years: [1, 15], retirement_age: [45, 70], pre_retirement_years: [1, 15],
+  new_hire_days: [1, 365], session_idle_minutes: [5, 120], data_retention_years: [1, 30],
+};
 router.put('/params', SUPER, (req, res) => {
-  const changes = req.body || {};
-  for (const [k, v] of Object.entries(changes)) {
+  const changes = req.body && typeof req.body === 'object' ? req.body : {};
+  const next = { ...params.all() };
+  for (const [k, raw] of Object.entries(changes)) {
     const row = db.get('SELECT * FROM settings WHERE key=?', k); if (!row) continue;
-    const numeric = /^-?\d+(\.\d+)?$/.test(row.value) && k !== 'period_months';
-    if (numeric && (v === '' || isNaN(Number(v)))) return res.status(400).json({ error: `Nilai "${row.label}" harus angka.` });
+    const v = String(raw ?? '').trim();
+    if (PARAM_RANGE[k]) {
+      const n = Number(v); const [lo, hi] = PARAM_RANGE[k];
+      if (v === '' || !Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ error: `Nilai "${row.label}" harus angka ${lo}–${hi}.` });
+    }
     if (k === 'period_months' && !R.parseMonths(v).length) return res.status(400).json({ error: 'Bulan periode tidak valid (contoh: 5,10).' });
-    if (k === 'demo_date' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return res.status(400).json({ error: 'Format tanggal simulasi YYYY-MM-DD.' });
-    params.set(k, v);
+    if (k === 'periodic_instrument' && !db.get("SELECT 1 FROM instruments WHERE code=? AND is_active=1 AND status IN ('PILOT','FINAL')", v)) return res.status(400).json({ error: 'Instrumen periodik harus instrumen aktif berstatus PILOT/FINAL.' });
+    if (k === 'demo_date' && v && !require('../lib/validate').isYmd(v)) return res.status(400).json({ error: 'Format tanggal simulasi YYYY-MM-DD.' });
+    if (k === 'emergency_contact' && !v) return res.status(400).json({ error: 'Kontak darurat tidak boleh kosong.' });
+    next[k] = v.slice(0, 500);
   }
-  if (Number(params.num('cutoff_penguatan')) >= Number(params.num('cutoff_baik'))) return res.status(400).json({ error: 'Cut-off Perlu Penguatan harus lebih kecil dari cut-off Baik.' });
+  if (Number(next.cutoff_penguatan) >= Number(next.cutoff_baik)) return res.status(400).json({ error: 'Cut-off Perlu Penguatan harus lebih kecil dari cut-off Baik.' });
+  db.tx(() => { for (const k of Object.keys(changes)) if (k in next && db.get('SELECT 1 FROM settings WHERE key=?', k)) params.set(k, next[k]); });
   audit(req, 'PARAMS_UPDATE', null, changes); res.json({ ok: true });
 });
 router.get('/mapping', SUPER, (req, res) => res.json({ map: db.all('SELECT * FROM recommendation_map ORDER BY dimension, category, priority'), programs: db.all('SELECT code,name,dimension FROM programs WHERE is_active=1 ORDER BY dimension') }));
 router.put('/mapping', SUPER, (req, res) => {
   const { dimension, category, codes } = req.body || {};
-  if (!R.DIMENSIONS.includes(dimension) || !R.CATEGORIES.includes(category) || !Array.isArray(codes)) return res.status(400).json({ error: 'Data tidak valid.' });
+  if (!R.DIMENSIONS.includes(dimension) || !R.CATEGORIES.includes(category) || !Array.isArray(codes) || codes.length > 10) return res.status(400).json({ error: 'Data tidak valid.' });
+  const unknown = codes.filter((c) => !['CALC', 'EDU-FIN'].includes(c) && !db.get('SELECT 1 FROM programs WHERE code=?', c));
+  if (unknown.length) return res.status(400).json({ error: `Kode program tidak dikenal: ${unknown.join(', ')}` });
   db.tx(() => { db.run('DELETE FROM recommendation_map WHERE dimension=? AND category=?', dimension, category); codes.forEach((c, i) => db.run('INSERT INTO recommendation_map(dimension,category,program_code,priority) VALUES(?,?,?,?)', dimension, category, c, i + 1)); });
   audit(req, 'MAPPING_UPDATE', null, { dimension, category, codes }); res.json({ ok: true });
 });
@@ -203,6 +242,10 @@ router.put('/users/:id', SUPER, (req, res) => {
   const roles = (req.body?.roles || []).filter((r) => ROLE_LABEL[r]);
   if (!roles.includes('PEKERJA') && !u.provider_type) roles.push('PEKERJA');
   if (u.id === req.user.id && !roles.includes('SUPER_ADMIN')) return res.status(400).json({ error: 'Anda tidak dapat mencabut role Super Admin milik sendiri.' });
+  if (u.id === req.user.id && req.body.is_active === false) return res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun sendiri.' });
+  if (roles.includes('ATASAN') && (!req.body.leads_unit_id || !db.get('SELECT 1 FROM units WHERE id=?', req.body.leads_unit_id))) return res.status(400).json({ error: 'Pilih unit yang dipimpin untuk role Atasan.' });
+  if (roles.includes('PIHAK_KETIGA') && !['HSC', 'CFP', 'DOKTER'].includes(req.body.provider_type)) return res.status(400).json({ error: 'Pilih jenis pihak ketiga (HSC/CFP/DOKTER).' });
+  if (roles.includes('ADMIN_RO') && !u.ro_id) return res.status(400).json({ error: 'Admin RO harus pegawai yang terdaftar di sebuah wilayah.' });
   db.tx(() => {
     db.run('DELETE FROM user_roles WHERE user_id=?', u.id);
     for (const r of new Set(roles)) db.run('INSERT INTO user_roles VALUES(?,?)', u.id, r);
@@ -222,18 +265,30 @@ router.get('/grants', SUPER, (req, res) => res.json({
 router.post('/grants', SUPER, (req, res) => {
   const b = req.body || {};
   if (!b.grantee_id || !b.reason || !(Number(b.days) > 0)) return res.status(400).json({ error: 'Penerima, alasan, dan durasi wajib diisi.' });
-  const g = db.get('SELECT ro_id FROM users WHERE id=?', b.grantee_id);
+  const g = db.get("SELECT u.ro_id FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='ADMIN_RO' WHERE u.id=?", b.grantee_id);
+  if (!g) return res.status(400).json({ error: 'Izin hanya dapat diberikan kepada RHCBP (Admin RO).' });
+  b.days = Math.min(V.intIn(b.days, 1, 180) || 30, 180);
   db.run('INSERT INTO access_grants(grantee_id,scope,ro_id,reason,granted_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?)', b.grantee_id, 'RHCBP_DETAIL', g?.ro_id, String(b.reason).slice(0, 300), req.user.id, iso(), new Date(+params.now() + Math.min(Number(b.days), 180) * 864e5).toISOString());
   notify(b.grantee_id, { type: 'INFO', title: 'Izin akses data diberikan CTR', body: `Anda dapat melihat rincian agregat demografis RO selama ${b.days} hari.`, link: '#/ro/dashboard' });
   audit(req, 'GRANT_CREATE', b.grantee_id, { days: b.days, reason: b.reason }); res.json({ ok: true });
 });
-router.delete('/grants/:id', SUPER, (req, res) => { db.run('UPDATE access_grants SET revoked_at=? WHERE id=?', iso(), req.params.id); audit(req, 'GRANT_REVOKE', null, { id: req.params.id }); res.json({ ok: true }); });
+router.delete('/grants/:id', SUPER, (req, res) => { db.run('UPDATE access_grants SET revoked_at=? WHERE id=? AND revoked_at IS NULL', iso(), req.params.id); audit(req, 'GRANT_REVOKE', null, { id: req.params.id }); res.json({ ok: true }); });
 
 // ---------------- Audit log & hak subjek data ----------------
+// BR-10: CTR tidak boleh mengetahui siapa yang mendapat rujukan risiko tinggi atau sesi konseling.
+// Identitas pada entri sensitif disamarkan di tampilan audit (data lengkap tetap tersimpan untuk pemeriksaan resmi oleh DPO).
+const SENSITIVE_AUDIT = new Set(['REFERRAL_CONSENT_YES', 'REFERRAL_CONSENT_NO', 'REFERRAL_UPDATE', 'BOOKING_UPDATE']);
 router.get('/audit', SUPER, (req, res) => {
-  const q = `%${req.query.q || ''}%`;
-  res.json(db.all(`SELECT a.*, u.name actor_name, t.name target_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN users t ON t.id=a.target_user_id
-    WHERE a.action LIKE ? OR coalesce(a.actor_pn,'') LIKE ? OR coalesce(u.name,'') LIKE ? ORDER BY a.id DESC LIMIT 300`, q, q, q));
+  const q = String(req.query.q || '').toLowerCase().slice(0, 100);
+  const rows = db.all(`SELECT a.*, u.name actor_name, t.name target_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN users t ON t.id=a.target_user_id
+    ORDER BY a.id DESC LIMIT 2000`).map((a) => {
+    if (!SENSITIVE_AUDIT.has(a.action)) return a;
+    const actorIsEmployee = a.action.startsWith('REFERRAL_CONSENT');
+    return { ...a, actor_pn: actorIsEmployee ? null : a.actor_pn, actor_name: actorIsEmployee ? 'Pegawai (disamarkan)' : a.actor_name,
+      target_user_id: null, target_name: 'Pegawai (disamarkan)', detail: null };
+  });
+  const out = q ? rows.filter((a) => [a.action, a.actor_pn, a.actor_name, a.target_name].some((x) => String(x || '').toLowerCase().includes(q))) : rows;
+  res.json(out.slice(0, 300));
 });
 router.get('/deletion-requests', SUPER, (req, res) => res.json(db.all('SELECT d.*, u.name, u.pn FROM deletion_requests d JOIN users u ON u.id=d.user_id ORDER BY d.requested_at DESC')));
 router.post('/deletion-requests/:id/process', SUPER, (req, res) => {
@@ -287,6 +342,7 @@ router.get('/research/summary', SUPER, (req, res) => {
 router.get('/research/export.csv', SUPER, (req, res) => {
   const d = researchRows(req.query.instrument || 'WB-SA30', req.query.period || null);
   if (!d) return res.status(404).json({ error: 'Instrumen tidak ditemukan.' });
+  if (d.rows.length < params.num('anonymity_min_n')) return res.status(400).json({ error: `Ekspor ditolak: responden kurang dari ${params.num('anonymity_min_n')} orang (risiko re-identifikasi).` });
   const now = params.now();
   const head = ['respondent_id', 'period', 'instrument_version', 'gender', 'age_band', 'tenure_band', 'region', ...d.items.map((i) => i.code + (i.reverse ? '_R' : ''))];
   const lines = [head.join(',')];

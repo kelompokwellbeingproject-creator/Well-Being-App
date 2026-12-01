@@ -11,21 +11,39 @@ const router = express.Router();
 const attempts = new Map(); // pn -> { count, until }
 const MAX_ATTEMPTS = 5, LOCK_MIN = 15;
 
+// Hash tiruan agar waktu respons sama untuk PN yang ada maupun tidak ada (mencegah enumerasi akun lewat timing).
+const DUMMY_HASH = require('../lib/security').hashPassword('dummy-password-for-timing');
 function verifyCredential(pn, password) {
   const u = db.get('SELECT * FROM users WHERE pn=? AND is_active=1', pn);
-  return u && verifyPassword(password, u.password_hash) ? u : null;
+  const ok = verifyPassword(password, u ? u.password_hash : DUMMY_HASH);
+  return u && ok ? u : null;
 }
+// Batas percobaan per alamat IP (melengkapi kunci per-PN) + pembersihan berkala agar Map tidak tumbuh tanpa batas.
+// Hanya login GAGAL yang dihitung: banyak pegawai bisa keluar lewat satu IP proxy kantor yang sama.
+const ipHits = new Map(); const IP_LIMIT = 50, IP_WINDOW = 10 * 60e3;
+const ipFails = (ip) => (ipHits.get(ip) || []).filter((t) => Date.now() - t < IP_WINDOW);
+const ipBlocked = (ip) => ipFails(ip).length >= IP_LIMIT;
+const ipFail = (ip) => ipHits.set(ip, [...ipFails(ip), Date.now()]);
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of attempts) if ((!v.until || v.until < now) && (!v.at || now - v.at > LOCK_MIN * 60e3)) attempts.delete(k);
+  for (const [k, v] of ipHits) if (!v.some((t) => now - t < IP_WINDOW)) ipHits.delete(k);
+}, 5 * 60e3).unref?.();
+const demoEnabled = () => process.env.WB_DEMO === '1' || (process.env.NODE_ENV !== 'production' && process.env.WB_HIDE_DEMO !== '1');
 
 router.post('/login', (req, res) => {
   const pn = String(req.body?.pn || '').trim();
   const password = String(req.body?.password || '');
   if (!/^\d{8}$/.test(pn)) return res.status(400).json({ error: 'Personal Number harus 8 digit angka.' });
+  if (password.length > 200) return res.status(400).json({ error: 'Password tidak valid.' });
+  if (ipBlocked(req.ip || 'unknown')) return res.status(429).json({ error: 'Terlalu banyak percobaan masuk dari perangkat ini. Coba lagi dalam beberapa menit.' });
   const a = attempts.get(pn);
   if (a?.until && a.until > Date.now()) return res.status(429).json({ error: `Akun terkunci sementara. Coba lagi dalam ${Math.ceil((a.until - Date.now()) / 60e3)} menit.` });
   const u = verifyCredential(pn, password);
   if (!u) {
+    ipFail(req.ip || 'unknown');
     const n = (a?.count || 0) + 1;
-    attempts.set(pn, n >= MAX_ATTEMPTS ? { count: 0, until: Date.now() + LOCK_MIN * 60e3 } : { count: n });
+    attempts.set(pn, n >= MAX_ATTEMPTS ? { count: 0, until: Date.now() + LOCK_MIN * 60e3, at: Date.now() } : { count: n, at: Date.now() });
     db.run('INSERT INTO audit_logs(actor_pn,action,ip,created_at) VALUES(?,?,?,?)', pn, 'LOGIN_FAILED', req.ip, new Date().toISOString());
     return res.status(401).json({ error: `PN atau password salah. Sisa percobaan: ${Math.max(0, MAX_ATTEMPTS - n)}.` });
   }
@@ -47,7 +65,7 @@ router.post('/logout', (req, res) => {
 });
 
 router.get('/demo-accounts', (req, res) => {
-  if (process.env.WB_HIDE_DEMO === '1') return res.json([]);
+  if (!demoEnabled()) return res.json([]);
   res.json([
     { pn: '12345678', label: 'Pekerja (Rina, Mid Career)' },
     { pn: '23456789', label: 'Pekerja baru BFLP (Bima)' },

@@ -19,6 +19,7 @@ function createApp() {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'");
     next();
   });
@@ -47,14 +48,19 @@ function boot() {
   db.open();
   db.migrate();
   params.seedDefaults();
-  if (!db.get('SELECT count(*) c FROM users').c) {
+  if (!db.get('SELECT count(*) c FROM users').c && (process.env.WB_DEMO === '1' || process.env.NODE_ENV !== 'production')) {
     console.log('Database kosong — membuat data dummy...');
     require('./seed').seed();
   }
 }
 
 if (require.main === module) {
-  if (!fs.existsSync(db.DB_FILE)) require('./seed').seed(); else boot();
+  // Data dummy (akun demo dengan password umum) hanya dibuat di luar produksi, kecuali WB_DEMO=1 (mis. demo di Render).
+  const allowSeed = process.env.WB_DEMO === '1' || process.env.NODE_ENV !== 'production';
+  if (!fs.existsSync(db.DB_FILE)) {
+    if (!allowSeed) { console.error('Database belum ada dan NODE_ENV=production: data dummy tidak dibuat. Sambungkan ke data HRIS/SSO atau set WB_DEMO=1 untuk demo.'); db.open(); db.migrate(); params.seedDefaults(); }
+    else require('./seed').seed();
+  } else boot();
   db.open(); params.invalidate();
   const port = Number(process.env.PORT) || 3000;
   createApp().listen(port, () => {

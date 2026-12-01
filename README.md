@@ -59,3 +59,4 @@ Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) u
 - [docs/06-uat.md](docs/06-uat.md) — skenario UAT & non-fungsional
 - [docs/07-rekomendasi-tambahan.md](docs/07-rekomendasi-tambahan.md) — saran tambahan dari tim pengembang
 - [docs/08-uiux.md](docs/08-uiux.md) — sitemap & design system
+- [docs/09-audit-keamanan.md](docs/09-audit-keamanan.md) — laporan audit TI & keamanan + perbaikan

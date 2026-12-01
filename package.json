@@ -18,7 +18,7 @@
     "express": "^4.21.0"
   },
   "devDependencies": {
-    "esbuild": "^0.24.2",
+    "esbuild": "^0.25.12",
     "sql.js": "^1.11.0"
   }
 }
