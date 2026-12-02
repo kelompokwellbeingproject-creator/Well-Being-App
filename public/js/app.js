@@ -37,6 +37,7 @@ const ROUTES = [
   { path: '/report', page: P('monitoring', 'report'), title: 'Laporan Wellbeing per Triwulan', roles: ['ADMIN_RO', 'SUPER_ADMIN', 'ATASAN'] },
   { path: '/ro/dashboard', page: P('dash', 'roDash'), title: 'Dashboard Regional Office', roles: ['ADMIN_RO'] },
   { path: '/ro/events', page: P('admin', 'eventsAdmin'), title: 'Kalender Wellbeing', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/ro/program-builder', page: P('admin', 'programBuilder'), title: 'Program Builder', roles: ['ADMIN_RO', 'SUPER_ADMIN'], back: '#/ro/programs' },
   { path: '/ro/programs', page: P('admin', 'programsAdmin'), title: 'Kelola Program', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/ro/feedback', page: P('admin', 'feedbackAdmin'), title: 'Umpan Balik Program', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/broadcast', page: P('admin', 'broadcast'), title: 'Siaran Informasi', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },

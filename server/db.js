@@ -57,6 +57,7 @@ function migrate() {
   if (!all('PRAGMA table_info(users)').some((c) => c.name === 'account_type')) exec("ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'PERSONAL'");
   const pcols = all('PRAGMA table_info(programs)').map((c) => c.name);
   if (!pcols.includes('sort_order')) exec('ALTER TABLE programs ADD COLUMN sort_order INTEGER');
+  for (const [c, def] of [['config', 'TEXT'], ['target', 'TEXT'], ['status', "TEXT NOT NULL DEFAULT 'TERBIT'"], ['start_date', 'TEXT'], ['end_date', 'TEXT']]) if (!pcols.includes(c)) exec(`ALTER TABLE programs ADD COLUMN ${c} ${def}`);
   if (!pcols.includes('featured')) exec('ALTER TABLE programs ADD COLUMN featured INTEGER NOT NULL DEFAULT 0');
   if (!all('PRAGMA table_info(events)').some((c) => c.name === 'target')) exec('ALTER TABLE events ADD COLUMN target TEXT');
   const { indicatorOf } = require('./catalog');

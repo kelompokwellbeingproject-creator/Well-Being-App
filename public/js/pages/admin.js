@@ -2,6 +2,7 @@
 import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, download, has, DIM, DIMS, CAT, fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, relTime, empty, today } from '../core.js';
 import { icon, mascot } from '../art.js';
 import { rerender } from '../app.js';
+import { BLOCK_DEFS, TEMPLATES, renderBlocks, blocksOf } from '../program-blocks.js';
 
 const dimOpts = (sel = '') => html`<option value="">—</option>${DIMS.map((k) => html`<option value="${k}" ${sel === k ? 'selected' : ''}>${DIM[k].label}</option>`)}`;
 const toLocalInput = (d) => { if (!d) return ''; const x = new Date(d); return `${ymd(x)}T${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
@@ -148,11 +149,12 @@ export async function programsAdmin(view, params, query) {
       <button class="icon-btn sm" data-move="${p.id}" data-dir="1" aria-label="Turunkan urutan" ${i === arr.length - 1 ? 'disabled' : ''}>${icon('down', 16)}</button>
       <button class="icon-btn sm ${p.featured ? 'on' : ''}" data-star="${p.id}" aria-pressed="${String(!!p.featured)}" aria-label="Jadikan unggulan" title="Unggulan (tampil paling atas)">${icon('star', 16)}</button>
       <label class="switch" title="Aktif / nonaktif"><input type="checkbox" data-active="${p.id}" ${p.is_active ? 'checked' : ''}><span></span></label>
-      <button class="icon-btn sm" data-edit="${p.id}" aria-label="Ubah">${icon('edit', 16)}</button></div>` : html`<span class="xs muted">diatur CTR</span>`;
+      <button class="icon-btn sm" data-edit="${p.id}" aria-label="Ubah">${icon('edit', 16)}</button><button class="icon-btn sm" data-copy="${p.id}" aria-label="Duplikat" title="Duplikat jadi program baru">${icon('clipboard', 16)}</button></div>` : html`<div class="prog-ctl"><span class="xs muted grow">diatur CTR</span><button class="icon-btn sm" data-copy="${p.id}" aria-label="Duplikat" title="Duplikat jadi program wilayah">${icon('clipboard', 16)}</button></div>`;
   const card = (p, i, arr) => html`<div class="prog-card ${p.is_active ? '' : 'off'}">
       <div class="rec"><div class="rec-ico" style="background:${DIM[p.dimension].soft};color:${DIM[p.dimension].color}">${icon(PKIND_ICON[p.kind] || 'sparkle', 22)}</div>
         <div class="grow"><h4>${p.featured ? html`<span class="badge" style="margin-right:4px">★ Unggulan</span>` : ''}${p.name}</h4><p class="small muted mb0">${p.description || ''}</p>
-          <div class="row gap" style="margin-top:6px"><span class="leaf">${PKIND_LABEL[p.kind] || p.kind}</span>${p.ro_id ? html`<span class="leaf">${p.ro_id}</span>` : html`<span class="leaf">Nasional</span>`}${p.is_active ? '' : html`<span class="badge gray xs">Nonaktif · tidak tampil di pegawai</span>`}
+          <div class="row gap" style="margin-top:6px"><span class="leaf">${PKIND_LABEL[p.kind] || p.kind}</span>${p.ro_id ? html`<span class="leaf">${p.ro_id}</span>` : html`<span class="leaf">Nasional</span>`}${p.is_active ? '' : html`<span class="badge gray xs">Nonaktif · tidak tampil di pegawai</span>`}${p.status === 'DRAF' ? html`<span class="badge xs" style="background:#FDF2DC;color:#B7770A">Draf</span>` : ''}${p.end_date ? html`<span class="xs muted">s.d. ${fmtDate(p.end_date)}</span>` : ''}
+          </div><div class="xs" style="margin-top:4px;color:var(--bri-700)">🎯 ${p.target_label}${p.config ? ' · halaman dari Program Builder' : ''}</div><div class="row gap">
           <span class="xs muted">${p.participants != null ? `${fmtNum(p.participants, 0)} peserta` : 'peserta < batas tampil'}</span></div></div></div>
       ${ctl(p, i, arr)}</div>`;
   const draw = () => {
@@ -176,20 +178,127 @@ export async function programsAdmin(view, params, query) {
   on(view, 'click', '[data-move]', async (e, b) => { try { await api.post(`/api/admin/programs/${b.dataset.move}/move`, { dir: Number(b.dataset.dir) }); await refresh(); } catch (ex) { toast(ex.message, 'error'); } });
   on(view, 'click', '[data-star]', async (e, b) => { const p = list.find((x) => x.id === Number(b.dataset.star)); try { await api.put(`/api/admin/programs/${p.id}/feature`, { featured: !p.featured }); toast(p.featured ? 'Tidak lagi unggulan.' : 'Program dijadikan unggulan — tampil paling atas.', 'success'); await refresh(); } catch (ex) { toast(ex.message, 'error'); } });
   on(view, 'change', '[data-active]', async (e, b) => { const p = list.find((x) => x.id === Number(b.dataset.active)); try { await api.put(`/api/admin/programs/${p.id}`, { is_active: b.checked }); toast(b.checked ? 'Program diaktifkan.' : 'Program dinonaktifkan (tidak tampil di pegawai).', 'success'); await refresh(); } catch (ex) { toast(ex.message, 'error'); b.checked = !b.checked; } });
-  const form = (p = null) => modal(html`<h2>${p ? 'Ubah' : 'Program baru'}</h2><form>
-    ${p ? '' : html`<div class="grid g2"><label class="field"><span>Kode</span><input name="code" required maxlength="20" placeholder="mis. YOGA-RO"></label><label class="field"><span>Aspek</span><select name="dimension" required>${dimOpts(dim)}</select></label>
-      <label class="field"><span>Jenis</span><select name="kind">${['EVENT', 'CHALLENGE', 'EDUKASI', 'KOMUNITAS', 'BOOKING', 'INFO'].map((k) => html`<option value="${k}">${PKIND_LABEL[k]}</option>`)}</select></label></div>`}
-    <label class="field"><span>Nama program</span><input name="name" required value="${p?.name || ''}"></label>
-    <label class="field"><span>Deskripsi</span><textarea name="description" rows="3">${p?.description || ''}</textarea></label>
-    <div class="grid g2"><label class="field"><span>Penyelenggara</span><input name="provider" value="${p?.provider || ''}"></label>
-      <label class="field"><span>Bobot (untuk nudge "paling ringan")</span><select name="effort">${[[1, 'Ringan'], [2, 'Sedang'], [3, 'Intensif']].map(([v, l]) => html`<option value="${v}" ${p?.effort === v ? 'selected' : ''}>${l}</option>`)}</select></label></div>
-    <label class="check"><input type="checkbox" name="recurring" ${p?.recurring ? 'checked' : ''}> Program berulang (boleh direkomendasikan ulang)</label>
-    ${p ? html`<label class="check"><input type="checkbox" name="is_active" ${p.is_active ? 'checked' : ''}> Aktif</label>` : ''}
-    <button class="btn primary block">Simpan</button></form>`, { label: 'Form program', onMount: (m, close) => {
-    $('form', m).addEventListener('submit', async (ev) => { ev.preventDefault(); try { p ? await api.put(`/api/admin/programs/${p.id}`, formData(ev.target)) : await api.post('/api/admin/programs', formData(ev.target)); close(); toast('Program tersimpan.', 'success'); await refresh(); } catch (ex) { toast(ex.message, 'error'); } });
-  } });
-  on(view, 'click', '[data-new]', () => form());
-  on(view, 'click', '[data-edit]', (e, b) => form(list.find((x) => x.id === Number(b.dataset.edit))));
+  on(view, 'click', '[data-new]', () => { location.hash = `#/ro/program-builder${dim ? `?dim=${dim}` : ''}`; });
+  on(view, 'click', '[data-edit]', (e, b) => { location.hash = `#/ro/program-builder?id=${b.dataset.edit}`; });
+  on(view, 'click', '[data-copy]', (e, b) => { location.hash = `#/ro/program-builder?copy=${b.dataset.copy}`; });
+}
+
+// ================= Program Builder =================
+// Program baru disusun dari template + blok yang dapat dipakai ulang (tanpa koding). Pratinjau = tampilan pegawai.
+const STAGES = [['EARLY', 'Early Career'], ['MID', 'Mid Career'], ['PRE', 'Pre-retirement']];
+export async function programBuilder(view, params, query) {
+  const [list, aud, comms] = await Promise.all([api.get('/api/admin/programs'), api.get('/api/admin/event-audience'), api.get('/api/communities')]);
+  const sup = isSuper(); const scopeName = aud.scope?.name || 'seluruh BRI';
+  const src = list.find((p) => p.id === Number(query.id || query.copy));
+  if (query.id && (!src || !src.editable)) { toast('Program ini hanya dapat diubah CTR.', 'error'); location.hash = '#/ro/programs'; return; }
+  const isNew = !query.id;
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const st = {
+    template: src?.config?.template || (src ? 'CUSTOM' : ''), code: isNew ? '' : src.code, name: src ? (query.copy ? `${src.name} (salinan)` : src.name) : '',
+    dimension: src?.dimension || (DIMS.includes(query.dim) ? query.dim : 'SOUL'), kind: src?.kind || 'EVENT', description: src?.description || '', provider: src?.provider || '',
+    effort: src?.effort || 2, recurring: src ? !!src.recurring : true, start_date: src?.start_date || '', end_date: src?.end_date || '', status: query.copy ? 'DRAF' : src?.status || 'DRAF',
+    target: clone(src?.target || { types: [], units: [], stages: [] }), blocks: clone(src ? blocksOf(src) : []),
+  };
+  st.target.stages ||= [];
+  document.getElementById('page-title').textContent = isNew ? 'Program baru' : `Ubah program · ${src.name}`;
+  const back = document.querySelector('[data-back]'); if (back) { back.hidden = false; back.href = '#/ro/programs'; }
+  const mode0 = st.target.units?.length ? 'UNITS' : st.target.types?.length ? 'TYPES' : 'ALL';
+
+  const field = (b, i, [k, label, type, opts]) => {
+    const v = b[k];
+    if (type === 'textarea') return html`<label class="field"><span>${label}</span><textarea rows="4" data-bi="${i}" data-bk="${k}">${v || ''}</textarea></label>`;
+    if (type === 'select') return html`<label class="field"><span>${label}</span><select data-bi="${i}" data-bk="${k}">${opts.map(([o, l]) => html`<option value="${o}" ${v === o ? 'selected' : ''}>${l}</option>`)}</select></label>`;
+    if (type === 'faq') return html`<label class="field"><span>${label}</span><textarea rows="4" data-bi="${i}" data-bk="${k}" data-faq placeholder="Apakah gratis? | Ya, tanpa biaya.">${(v || []).map((x) => `${x.q} | ${x.a}`).join('\n')}</textarea></label>`;
+    if (type === 'communities') return html`<div class="field"><span>${label}</span><div class="row gap wrap">${comms.map((c) => html`<label class="chip-check"><input type="checkbox" data-bi="${i}" data-bk="ids" value="${c.id}" ${(v || []).includes(c.id) ? 'checked' : ''}> ${c.emoji} ${c.name}</label>`)}</div></div>`;
+    return html`<label class="field"><span>${label}</span><input data-bi="${i}" data-bk="${k}" value="${v || ''}"></label>`;
+  };
+  const blocksHtml = () => html`${st.blocks.length ? '' : html`<p class="small muted">Belum ada blok. Pilih template di atas atau tambahkan blok di bawah.</p>`}
+    ${st.blocks.map((b, i) => { const d = BLOCK_DEFS[b.type]; return html`<div class="blk"><div class="blk-head"><span class="blk-ico">${icon(d.icon, 16)}</span><b>${d.label}</b><span class="xs muted grow">${d.desc}</span>
+      <button type="button" class="icon-btn sm" data-bmove="${i}" data-dir="-1" aria-label="Naikkan" ${i === 0 ? 'disabled' : ''}>${icon('up', 14)}</button><button type="button" class="icon-btn sm" data-bmove="${i}" data-dir="1" aria-label="Turunkan" ${i === st.blocks.length - 1 ? 'disabled' : ''}>${icon('down', 14)}</button>
+      <button type="button" class="icon-btn sm" data-bdel="${i}" aria-label="Hapus blok">${icon('trash', 14)}</button></div>
+      <div class="blk-body">${d.fields.map((f) => field(b, i, f))}</div></div>`; })}
+    <div class="blk-add"><span class="small bold">+ Tambah blok:</span>${Object.entries(BLOCK_DEFS).map(([k, d]) => html`<button type="button" class="chip" data-badd="${k}" title="${d.desc}">${icon(d.icon, 14)} ${d.label}</button>`)}</div>`;
+  const preview = () => html`<div class="phone"><div class="phone-bar">Pratinjau aplikasi pegawai</div><div class="phone-body">
+    <div class="card" style="background:${DIM[st.dimension].soft};border:0"><div class="row gap nowrap">${mascot(st.dimension, 56)}<div><span class="leaf">${DIM[st.dimension].happy}</span><h2 style="margin:6px 0 4px">${st.name || 'Nama program'}</h2><p class="small mb0">${st.description || 'Deskripsi singkat program.'}</p>${st.provider ? html`<p class="xs muted mb0">Penyelenggara: ${st.provider}</p>` : ''}${st.end_date ? html`<p class="xs muted mb0">Berlangsung s.d. ${fmtDate(st.end_date)}</p>` : ''}</div></div></div>
+    ${renderBlocks({ code: st.code || 'KODE', dimension: st.dimension }, st.blocks, { preview: true, communities: comms })}</div></div>`;
+
+  view.innerHTML = html`<div class="builder"><div class="b-main stack">
+    ${isNew ? html`<section class="card"><h3 class="mb0">1. Pilih template</h3><p class="small muted">Template hanya titik awal — semua blok bisa diubah, ditambah, atau dihapus.</p>
+      <div class="tpl-grid">${TEMPLATES.map((t) => html`<button type="button" class="tpl ${st.template === t.key ? 'on' : ''}" data-tpl="${t.key}">${icon(t.icon, 22)}<b>${t.label}</b><span class="xs muted">${t.desc}</span></button>`)}</div></section>` : ''}
+    <section class="card" data-info><h3>${isNew ? '2. ' : ''}Info dasar</h3><div class="grid g2">
+      ${isNew ? html`<label class="field"><span>Kode program</span><input name="code" maxlength="20" placeholder="mis. YOGA-RO" value="${st.code}"></label>` : html`<div class="field"><span>Kode program</span><div class="static-field">${st.code}</div></div>`}
+      <label class="field"><span>Nama program</span><input name="name" required maxlength="120" value="${st.name}"></label>
+      ${isNew ? html`<label class="field"><span>Aspek wellbeing</span><select name="dimension">${DIMS.map((k) => html`<option value="${k}" ${st.dimension === k ? 'selected' : ''}>${DIM[k].happy}</option>`)}</select></label>` : html`<div class="field"><span>Aspek wellbeing</span><div class="static-field">${DIM[st.dimension].happy}</div></div>`}
+      <label class="field"><span>Penyelenggara</span><input name="provider" maxlength="120" value="${st.provider}" placeholder="mis. HSC, CFP, RO Jakarta 1"></label>
+      <label class="field" style="grid-column:1/-1"><span>Deskripsi singkat (tampil di kartu program)</span><textarea name="description" rows="2" maxlength="1000">${st.description}</textarea></label>
+      <label class="field"><span>Bobot (untuk nudge "paling ringan")</span><select name="effort">${[[1, 'Ringan'], [2, 'Sedang'], [3, 'Intensif']].map(([v, l]) => html`<option value="${v}" ${st.effort === v ? 'selected' : ''}>${l}</option>`)}</select></label>
+      <label class="check" style="align-self:end"><input type="checkbox" name="recurring" ${st.recurring ? 'checked' : ''}> Program berulang (boleh direkomendasikan ulang)</label></div></section>
+    <section class="card" data-target><h3>${isNew ? '3. ' : ''}Target audiens & periode</h3>
+      <fieldset class="aud" style="margin-top:0"><legend>Unit kerja</legend>
+        <div class="row gap wrap">${[['ALL', sup ? 'Seluruh pegawai BRI' : `Seluruh pegawai ${scopeName}`], ['TYPES', 'Jenis unit kerja'], ['UNITS', 'Unit kerja tertentu']].map(([k, l]) => html`<label class="check"><input type="radio" name="aud_mode" value="${k}" ${mode0 === k ? 'checked' : ''}> ${l}</label>`)}</div>
+        <div data-aud="TYPES" ${mode0 === 'TYPES' ? '' : 'hidden'} class="mt"><div class="row gap wrap">${aud.types.map((x) => html`<label class="chip-check"><input type="checkbox" name="t_${x.key}" ${st.target.types.includes(x.key) ? 'checked' : ''}> ${x.label} <span class="xs muted">(${x.count})</span></label>`)}</div></div>
+        <div data-aud="UNITS" ${mode0 === 'UNITS' ? '' : 'hidden'} class="mt"><input data-aud-find placeholder="Cari unit kerja…"><div class="aud-list">${aud.units.map((u) => html`<label class="aud-unit" data-name="${u.name.toLowerCase()}" style="padding-left:${6 + u.depth * 14}px"><input type="checkbox" name="u_${u.id}" value="${u.id}" ${st.target.units.includes(u.id) ? 'checked' : ''}> ${u.name} <span class="leaf">${u.type === 'UNIT' ? 'BRI Unit' : u.type === 'KK' ? 'Kantor Kas' : u.type}</span></label>`)}</div></div>
+      </fieldset>
+      <div class="field"><span>Tahap karier (kosongkan = semua)</span><div class="row gap wrap">${STAGES.map(([k, l]) => html`<label class="chip-check"><input type="checkbox" name="s_${k}" ${st.target.stages.includes(k) ? 'checked' : ''}> ${l}</label>`)}</div></div>
+      <div class="grid g2"><label class="field"><span>Mulai tampil (opsional)</span><input type="date" name="start_date" value="${st.start_date}"></label><label class="field"><span>Berakhir (opsional — otomatis tersembunyi setelahnya)</span><input type="date" name="end_date" value="${st.end_date}"></label></div></section>
+    <section class="card"><h3>${isNew ? '4. ' : ''}Susun halaman program</h3><p class="small muted">Halaman program pegawai tersusun dari blok berikut sesuai urutan. Pratinjau di samping berubah langsung.</p><div data-blocks>${blocksHtml()}</div></section>
+  </div><aside class="b-preview" data-preview>${preview()}</aside></div>
+  <div class="b-bar"><span class="small">Status: <b data-status>${st.status === 'TERBIT' ? 'Terbit' : 'Draf'}</b></span>
+    <span class="grow"></span><a class="btn ghost" href="#/ro/programs">Batal</a><button class="btn" data-save="DRAF">Simpan draf</button><button class="btn primary" data-save="TERBIT">${icon('sparkle', 16)} ${st.status === 'TERBIT' && !isNew ? 'Simpan & tetap terbit' : 'Terbitkan'}</button></div>`;
+
+  const $pv = $('[data-preview]', view);
+  const readInfo = () => {
+    const g = (n) => view.querySelector(`[name="${n}"]`);
+    if (g('code')) st.code = g('code').value.trim().toUpperCase();
+    st.name = g('name').value; if (g('dimension')) st.dimension = g('dimension').value;
+    st.provider = g('provider').value; st.description = g('description').value; st.effort = Number(g('effort').value); st.recurring = g('recurring').checked;
+    st.start_date = g('start_date').value; st.end_date = g('end_date').value;
+    const mode = $('[name=aud_mode]:checked', view).value;
+    st.target.types = mode === 'TYPES' ? aud.types.map((x) => x.key).filter((k) => g('t_' + k)?.checked) : [];
+    st.target.units = mode === 'UNITS' ? $$('.aud-list input:checked', view).map((x) => x.value) : [];
+    st.target.stages = STAGES.map(([k]) => k).filter((k) => g('s_' + k)?.checked);
+  };
+  const readBlocks = () => {
+    $$('[data-bi]', view).forEach((el) => {
+      const b = st.blocks[Number(el.dataset.bi)]; if (!b) return; const k = el.dataset.bk;
+      if (k === 'ids') return;
+      b[k] = el.dataset.faq !== undefined ? el.value.split('\n').map((l) => l.split('|')).filter((x) => x.length >= 2).map(([q, ...a]) => ({ q: q.trim(), a: a.join('|').trim() })).filter((x) => x.q && x.a) : el.value;
+    });
+    st.blocks.forEach((b, i) => { if (b.type === 'komunitas') b.ids = $$(`[data-bi="${i}"][data-bk="ids"]:checked`, view).map((x) => Number(x.value)); });
+  };
+  const refreshPreview = () => { readInfo(); readBlocks(); $pv.innerHTML = preview(); };
+  const redrawBlocks = () => { $('[data-blocks]', view).innerHTML = blocksHtml(); $pv.innerHTML = preview(); };
+  on(view, 'input', '.b-main input, .b-main textarea, .b-main select', refreshPreview);
+  on(view, 'change', '.b-main input, .b-main select', refreshPreview);
+  on(view, 'change', '[name=aud_mode]', (e) => $$('[data-aud]', view).forEach((x) => { x.hidden = x.dataset.aud !== e.target.value; }));
+  $('[data-aud-find]', view).addEventListener('input', (ev) => { const q = ev.target.value.trim().toLowerCase(); $$('.aud-unit', view).forEach((r) => { r.hidden = q && !r.dataset.name.includes(q); }); });
+  on(view, 'click', '[data-tpl]', async (e, b) => {
+    const t = TEMPLATES.find((x) => x.key === b.dataset.tpl);
+    readBlocks();
+    if (st.blocks.length && st.template && st.template !== t.key && !(await confirmBox('Ganti template? Susunan blok saat ini akan diganti.', { ok: 'Ganti' }))) return;
+    st.template = t.key; st.kind = t.kind; st.blocks = clone(t.blocks);
+    $$('[data-tpl]', view).forEach((x) => x.classList.toggle('on', x === b)); redrawBlocks();
+  });
+  on(view, 'click', '[data-badd]', (e, b) => { readBlocks(); st.blocks.push({ type: b.dataset.badd, ...(b.dataset.badd === 'layanan' ? { service: 'HSC' } : b.dataset.badd === 'kalkulator' ? { calc: 'darurat' } : b.dataset.badd === 'ikut' ? { mode: 'TERTARIK' } : {}) }); if (b.dataset.badd === 'challenge') st.kind = 'CHALLENGE'; redrawBlocks(); });
+  on(view, 'click', '[data-bdel]', (e, b) => { readBlocks(); st.blocks.splice(Number(b.dataset.bdel), 1); redrawBlocks(); });
+  on(view, 'click', '[data-bmove]', (e, b) => { readBlocks(); const i = Number(b.dataset.bmove); const j = i + Number(b.dataset.dir); [st.blocks[i], st.blocks[j]] = [st.blocks[j], st.blocks[i]]; redrawBlocks(); });
+  on(view, 'click', '[data-noop]', (e) => e.preventDefault());
+  on(view, 'click', '[data-save]', async (e, b) => {
+    readInfo(); readBlocks();
+    if (isNew && !st.template) { toast('Pilih template terlebih dahulu.', 'error'); return; }
+    if (isNew && !/^[A-Z0-9-]{2,20}$/.test(st.code)) { toast('Isi kode program (2–20 huruf/angka/tanda minus).', 'error'); return; }
+    if (!st.name.trim()) { toast('Isi nama program.', 'error'); return; }
+    if (!st.blocks.length) { toast('Tambahkan minimal satu blok halaman.', 'error'); return; }
+    const status = b.dataset.save;
+    const hasTarget = st.target.types.length || st.target.units.length || st.target.stages.length;
+    const body = { name: st.name, description: st.description, provider: st.provider, effort: st.effort, recurring: st.recurring, kind: st.blocks.some((x) => x.type === 'challenge') ? 'CHALLENGE' : st.kind,
+      start_date: st.start_date || null, end_date: st.end_date || null, status, target: hasTarget ? st.target : null, config: { template: st.template, blocks: st.blocks } };
+    try {
+      if (isNew) await api.post('/api/admin/programs', { ...body, code: st.code, dimension: st.dimension }); else await api.put(`/api/admin/programs/${src.id}`, body);
+      toast(status === 'TERBIT' ? 'Program terbit dan tampil di aplikasi pegawai sesuai target.' : 'Draf tersimpan (belum tampil di pegawai).', 'success');
+      location.hash = `#/ro/programs?dim=${st.dimension}`;
+    } catch (ex) { toast(ex.message, 'error'); }
+  });
 }
 
 // ================= Umpan balik (BR-14) =================

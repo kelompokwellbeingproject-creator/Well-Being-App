@@ -15,8 +15,9 @@ function targetLabel(ev, map) {
     const names = t.units.map((id) => map.get(id)?.name).filter(Boolean);
     parts.push(names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3} unit lain` : ''));
   }
-  if (!parts.length) return scope ? `Seluruh pegawai ${scope}` : 'Seluruh pegawai BRI';
-  return parts.join(' · ') + (scope ? ` (${scope})` : '');
+  const st = t.stages.length ? ` · ${t.stages.map((x) => R.STAGE_LABEL[x]).join(', ')}` : '';
+  if (!parts.length) return (scope ? `Seluruh pegawai ${scope}` : 'Seluruh pegawai BRI') + st;
+  return parts.join(' · ') + (scope ? ` (${scope})` : '') + st;
 }
 
 /**
@@ -28,6 +29,8 @@ function validateTarget(raw, { isSuper, roId }) {
   if (typeof raw !== 'object' || Array.isArray(raw)) throw Object.assign(new Error('Target audiens tidak valid.'), { status: 400 });
   const types = Array.isArray(raw.types) ? [...new Set(raw.types.map(String))] : [];
   const units = Array.isArray(raw.units) ? [...new Set(raw.units.map(String))] : [];
+  const stages = Array.isArray(raw.stages) ? [...new Set(raw.stages.map(String))] : [];
+  if (stages.some((x) => !R.STAGE_LABEL[x])) throw Object.assign(new Error('Tahap karier target tidak dikenal.'), { status: 400 });
   if (types.some((k) => !R.AUDIENCE_TYPES[k])) throw Object.assign(new Error('Jenis unit target tidak dikenal.'), { status: 400 });
   if (units.length > 60) throw Object.assign(new Error('Maksimal 60 unit kerja per kegiatan.'), { status: 400 });
   const map = unitMap();
@@ -40,7 +43,7 @@ function validateTarget(raw, { isSuper, roId }) {
     const inRegion = new Set([...map.values()].filter((u) => u.ro_id === roId).map((u) => R.audienceGroupOf(u.type)));
     if (types.some((k) => !inRegion.has(k))) throw Object.assign(new Error('Jenis unit tersebut tidak ada di wilayah Anda.'), { status: 403 });
   }
-  return types.length || units.length ? JSON.stringify({ types, units }) : null;
+  return types.length || units.length || stages.length ? JSON.stringify(stages.length ? { types, units, stages } : { types, units }) : null;
 }
 
 /** Pegawai aktif yang termasuk audiens kegiatan (untuk notifikasi pengumuman). */

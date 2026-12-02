@@ -275,3 +275,37 @@ test('[PROGRAM] Atur urutan/unggulan/aktif: CTR untuk semua, RO hanya program wi
   await ctr.put(`/api/admin/programs/${last.id}`, { is_active: true });
   await ctr.put(`/api/admin/programs/${last.id}/feature`, { featured: false });
 });
+
+test('[PROGRAM BUILDER] Blok tervalidasi, draf tersembunyi, target unit/tahap karier & periode berlaku', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006');
+  const rina = await login('12345678'); const bima = await login('23456789'); // KP (Mid) · KC JKT1 (Early/BFLP)
+  const base = { name: 'Uji Builder', dimension: 'SOUL', kind: 'EVENT' };
+  // Validasi blok
+  assert.equal((await ctr.post('/api/admin/programs', { ...base, code: 'UJI-X1', config: { blocks: [{ type: 'tautan', url: 'javascript:alert(1)' }] } })).status, 400);
+  assert.equal((await ctr.post('/api/admin/programs', { ...base, code: 'UJI-X2', config: { blocks: [{ type: 'skrip' }] } })).status, 400);
+  assert.equal((await ctr.post('/api/admin/programs', { ...base, code: 'UJI-X3', config: { blocks: [{ type: 'layanan', service: 'DUKUN' }] } })).status, 400);
+  assert.equal((await ctr.post('/api/admin/programs', { ...base, code: 'UJI-X4', start_date: '2026-12-10', end_date: '2026-12-01' })).status, 400);
+  // RO tidak bisa menargetkan unit di luar wilayah
+  assert.equal((await ro.post('/api/admin/programs', { ...base, code: 'UJI-RO1', target: { units: ['RO-MDN-KC1'] } })).status, 403);
+  const cfg = { template: 'EVENT', blocks: [{ type: 'teks', title: 'Halo', body: '- satu\n- dua' }, { type: 'ikut', mode: 'DAFTAR' }, { type: 'faq', items: [{ q: 'Gratis?', a: 'Ya' }] }] };
+  // Draf → belum tampil
+  assert.equal((await ctr.post('/api/admin/programs', { ...base, code: 'UJI-DRAF', status: 'DRAF', config: cfg })).status, 200);
+  assert.equal((await rina.get('/api/programs/UJI-DRAF')).status, 404);
+  // Terbit + target KC (Bima) saja
+  assert.equal((await ctr.post('/api/admin/programs', { ...base, code: 'UJI-KC', status: 'TERBIT', config: cfg, target: { types: ['KC'] } })).status, 200);
+  assert.equal((await rina.get('/api/programs/UJI-KC')).status, 404, 'pegawai KP bukan target');
+  const pg = await bima.get('/api/programs/UJI-KC');
+  assert.equal(pg.status, 200); assert.equal(pg.body.config.blocks[1].mode, 'DAFTAR'); assert.equal(pg.body.target, undefined);
+  assert.ok((await bima.get('/api/programs?dim=SOUL')).body.some((p) => p.code === 'UJI-KC'));
+  assert.equal((await rina.post('/api/programs/UJI-KC/join')).status, 404);
+  // Target tahap karier: hanya Pre-retirement → Rina (Mid) tidak melihat
+  assert.equal((await ctr.post('/api/admin/programs', { ...base, code: 'UJI-PRE', status: 'TERBIT', config: cfg, target: { stages: ['PRE'] } })).status, 200);
+  assert.equal((await rina.get('/api/programs/UJI-PRE')).status, 404);
+  // Periode berakhir → tersembunyi
+  assert.equal((await ctr.post('/api/admin/programs', { ...base, code: 'UJI-OLD', status: 'TERBIT', config: cfg, start_date: '2025-01-01', end_date: '2025-02-01' })).status, 200);
+  assert.equal((await rina.get('/api/programs/UJI-OLD')).status, 404);
+  // Edit cepat tidak menghapus susunan blok
+  const p = (await ctr.get('/api/admin/programs')).body.find((x) => x.code === 'UJI-KC');
+  await ctr.put(`/api/admin/programs/${p.id}`, { is_active: true });
+  assert.equal((await bima.get('/api/programs/UJI-KC')).body.config.blocks.length, 3);
+});

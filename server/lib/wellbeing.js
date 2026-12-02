@@ -2,6 +2,7 @@
 // Layanan domain: assessment, hasil, rekomendasi, dan tindak lanjut risiko tinggi.
 const db = require('../db');
 const params = require('./params');
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const R = require('./rules');
 const { notify } = require('./notify');
 
@@ -130,9 +131,22 @@ function participatedSet(userId, since = null) {
   return new Set(rows.map((r) => r.program_id));
 }
 const PROGRAM_ORDER = 'COALESCE(sort_order, effort * 1000 + id), id';
+/** Program terlihat oleh pegawai: terbit, dalam periode, dan termasuk target audiens (unit kerja & tahap karier). */
+function programVisible(p, user, map = require('./audience').unitMap()) {
+  if (!p.is_active || (p.status && p.status !== 'TERBIT')) return false;
+  const today = ymd(params.now());
+  if ((p.start_date && today < p.start_date) || (p.end_date && today > p.end_date)) return false;
+  if (p.ro_id && p.ro_id !== user.ro_id) return false;
+  if (!user.unit_id) return true; // akun fungsional/mitra: pratinjau katalog
+  const t = R.parseTarget(p.target);
+  if (t.stages.length && !t.stages.includes(careerStageOf(user))) return false;
+  return R.audienceMatch(p, map.get(user.unit_id), (id) => map.get(id));
+}
 function programsFor(user) {
   // Urutan diatur admin (unggulan dulu, lalu sort_order); bawaan: bobot paling ringan dulu.
-  return db.all(`SELECT * FROM programs WHERE is_active=1 AND (ro_id IS NULL OR ro_id=?) ORDER BY dimension, featured DESC, ${PROGRAM_ORDER}`, user.ro_id || '');
+  const map = require('./audience').unitMap();
+  return db.all(`SELECT * FROM programs WHERE is_active=1 AND (ro_id IS NULL OR ro_id=?) ORDER BY dimension, featured DESC, ${PROGRAM_ORDER}`, user.ro_id || '')
+    .filter((p) => programVisible(p, user, map));
 }
 function ongoingPrograms(user) {
   const now = params.now();
@@ -150,7 +164,7 @@ function recommendationsFor(user, result = latestResult(user.id)) {
   return { items: recs, fromPeriod: result?.period_code || null, isPastPeriod: !!result && result.period_code !== cur };
 }
 
-module.exports = { PROGRAM_ORDER,
+module.exports = { PROGRAM_ORDER, programVisible,
   cutoffs, months, consentOf, consentActive, dimsOf, submitted, latestResult, careerStageOf, eligibility, cleanupDrafts,
   instrumentByCode, submitAssessment, respondTier1, participatedSet, programsFor, ongoingPrograms, recommendationsFor, leastBusyProvider, nowIso,
 };

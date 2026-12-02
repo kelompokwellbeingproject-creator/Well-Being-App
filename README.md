@@ -67,3 +67,5 @@ Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) u
 - [docs/07-rekomendasi-tambahan.md](docs/07-rekomendasi-tambahan.md) — saran tambahan dari tim pengembang
 - [docs/08-uiux.md](docs/08-uiux.md) — sitemap & design system
 - [docs/09-audit-keamanan.md](docs/09-audit-keamanan.md) — laporan audit TI & keamanan + perbaikan
+- [docs/10-akun-demo.md](docs/10-akun-demo.md) — daftar akun demo per role
+- [docs/11-program-builder.md](docs/11-program-builder.md) — Program Builder: menambah program dari template & blok tanpa koding

@@ -12,6 +12,7 @@ const V = require('../lib/validate');
 
 const router = express.Router();
 const AUD = require('../lib/audience');
+const PC = require('../lib/program-config');
 const now = () => params.now();
 const iso = () => now().toISOString();
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -301,17 +302,30 @@ router.get('/programs', (req, res) => {
 });
 router.get('/programs/:code', (req, res) => {
   const p = db.get('SELECT * FROM programs WHERE code=? AND is_active=1', req.params.code);
-  if (!p) return bad(res, 'Program tidak ditemukan.', 404);
+  const map = AUD.unitMap();
+  if (!p || !W.programVisible(p, req.user, map)) return bad(res, 'Program tidak ditemukan.', 404);
+  const me = map.get(req.user.unit_id);
   const events = db.all(`SELECT e.*, (SELECT status FROM event_regs WHERE event_id=e.id AND user_id=?) my_status, (SELECT count(*) FROM event_regs WHERE event_id=e.id AND status!='BATAL') registered
-    FROM events e WHERE program_id=? AND start_at>=? AND (ro_id IS NULL OR ro_id=?) ORDER BY start_at LIMIT 10`, req.user.id, p.id, iso(), req.user.ro_id || '');
-  const contents = db.all('SELECT id,title,type,dimension,summary,duration_min FROM contents WHERE program_code=? OR (dimension=? AND program_code IS NULL) ORDER BY published_at DESC LIMIT 4', p.code, p.dimension);
+    FROM events e WHERE program_id=? AND start_at>=? AND (ro_id IS NULL OR ro_id=?) ORDER BY start_at LIMIT 30`, req.user.id, p.id, iso(), req.user.ro_id || '')
+    .filter((e) => req.user.account_type === 'FUNGSIONAL' || R.audienceMatch(e, me, (id) => map.get(id))).slice(0, 10);
+  const config = PC.parseConfig(p.config);
+  // Data untuk blok "konten" & "komunitas" (Program Builder)
+  const kontenBlk = config?.blocks.find((b) => b.type === 'konten');
+  const contents = kontenBlk?.series
+    ? db.all('SELECT id,title,type,dimension,summary,duration_min FROM contents WHERE series=? ORDER BY published_at DESC LIMIT ?', kontenBlk.series, kontenBlk.limit || 4)
+    : db.all('SELECT id,title,type,dimension,summary,duration_min FROM contents WHERE program_code=? OR (dimension=? AND program_code IS NULL) ORDER BY published_at DESC LIMIT ?', p.code, p.dimension, kontenBlk?.limit || 4);
+  const commIds = config?.blocks.filter((b) => b.type === 'komunitas').flatMap((b) => b.ids) || [];
+  const communities = commIds.length ? db.all(`SELECT c.id, c.name, c.emoji, c.description, c.dimension, (SELECT count(*) FROM community_members m WHERE m.community_id=c.id) members,
+    (SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) joined FROM communities c WHERE c.id IN (${commIds.map(() => '?').join(',')})`, req.user.id, ...commIds) : [];
   const joined = !!db.get('SELECT 1 FROM participations WHERE user_id=? AND program_id=?', req.user.id, p.id);
-  res.json({ ...p, events, contents, joined });
+  const { target, ...pub } = p;
+  res.json({ ...pub, config, events, contents, communities, joined });
 });
 router.post('/programs/:code/join', (req, res) => {
   const p = db.get('SELECT * FROM programs WHERE code=? AND is_active=1', req.params.code);
-  if (!p) return bad(res, 'Program tidak ditemukan.', 404);
-  const act = p.kind === 'CHALLENGE' ? 'JOIN_CHALLENGE' : p.kind === 'PENGINGAT' ? 'MCU_REMINDER_ON' : 'JOIN_PROGRAM';
+  if (!p || !W.programVisible(p, req.user)) return bad(res, 'Program tidak ditemukan.', 404);
+  const ikut = PC.parseConfig(p.config)?.blocks.find((b) => b.type === 'ikut');
+  const act = p.kind === 'CHALLENGE' ? 'JOIN_CHALLENGE' : p.kind === 'PENGINGAT' || ikut?.mode === 'PENGINGAT' ? 'MCU_REMINDER_ON' : 'JOIN_PROGRAM';
   if (!db.get('SELECT 1 FROM participations WHERE user_id=? AND program_id=? AND activity=?', req.user.id, p.id, act)) logPart(req.user.id, p.code, act, p.code);
   res.json({ ok: true });
 });
@@ -319,7 +333,7 @@ router.post('/programs/:code/join', (req, res) => {
 // ---------------- Challenge & gamifikasi ----------------
 router.get('/challenges/:code', (req, res) => {
   const p = db.get("SELECT * FROM programs WHERE code=? AND kind='CHALLENGE'", req.params.code);
-  if (!p) return bad(res, 'Challenge tidak ditemukan.', 404);
+  if (!p || !W.programVisible(p, req.user)) return bad(res, 'Challenge tidak ditemukan.', 404);
   const since = ymd(new Date(+now() - 30 * 864e5));
   const joined = !!db.get("SELECT 1 FROM participations WHERE user_id=? AND program_id=? AND activity='JOIN_CHALLENGE'", req.user.id, p.id);
   const mine = db.all('SELECT * FROM challenge_logs WHERE user_id=? AND program_id=? ORDER BY date DESC LIMIT 30', req.user.id, p.id);
@@ -333,7 +347,7 @@ router.get('/challenges/:code', (req, res) => {
 });
 router.post('/challenges/:code/log', (req, res) => {
   const p = db.get("SELECT * FROM programs WHERE code=? AND kind='CHALLENGE'", req.params.code);
-  if (!p) return bad(res, 'Challenge tidak ditemukan.', 404);
+  if (!p || !W.programVisible(p, req.user)) return bad(res, 'Challenge tidak ditemukan.', 404);
   const b = req.body || {};
   // Batas wajar agar papan peringkat tidak bisa dimanipulasi (audit): ≤ 15 kkal/menit, ≤ 0,5 km/menit (30 km/jam),
   // total ≤ 600 menit per hari, dan pencatatan mundur maksimal 7 hari.

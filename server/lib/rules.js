@@ -81,7 +81,8 @@ const audienceGroupOf = (unitType) => Object.keys(AUDIENCE_TYPES).find((k) => AU
 /** Parse target tersimpan (JSON) → { types: [], units: [] }. */
 function parseTarget(raw) {
   let t = raw; if (typeof raw === 'string') { try { t = JSON.parse(raw); } catch { t = null; } }
-  return { types: Array.isArray(t?.types) ? t.types.filter((x) => AUDIENCE_TYPES[x]) : [], units: Array.isArray(t?.units) ? t.units.map(String) : [] };
+  return { types: Array.isArray(t?.types) ? t.types.filter((x) => AUDIENCE_TYPES[x]) : [], units: Array.isArray(t?.units) ? t.units.map(String) : [],
+    stages: Array.isArray(t?.stages) ? t.stages.filter((x) => STAGE_LABEL[x]) : [] };
 }
 /**
  * Apakah pegawai pada `unit` termasuk audiens kegiatan.

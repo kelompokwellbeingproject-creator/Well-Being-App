@@ -118,10 +118,10 @@ const canManage = (req, p) => isSuper(req) || (p.ro_id && p.ro_id === req.user.r
 router.get('/programs', ADMIN, (req, res) => {
   // Jumlah peserta = agregat lewat analytics.js (pegawai yang menarik consent dikecualikan; < n minimal disembunyikan).
   const ro = isSuper(req) ? null : req.user.ro_id;
-  const count = A.programParticipants(ro ? { roId: ro } : {});
+  const count = A.programParticipants(ro ? { roId: ro } : {}); const amap = AUD.unitMap();
   const rows = db.all(`SELECT * FROM programs ORDER BY dimension, featured DESC, ${W.PROGRAM_ORDER}`)
     .filter((p) => !ro || !p.ro_id || p.ro_id === ro)
-    .map((p) => ({ ...p, participants: count(p.id), editable: canManage(req, p) }));
+    .map((p) => ({ ...p, participants: count(p.id), editable: canManage(req, p), config: PC.parseConfig(p.config), target: R.parseTarget(p.target), target_label: AUD.targetLabel(p, amap) }));
   res.json(rows);
 });
 // Atur urutan tampil program dalam satu aspek (naik/turun). CTR: semua program; Admin RO: program wilayahnya.
@@ -143,25 +143,51 @@ router.put('/programs/:id/feature', ADMIN, (req, res) => {
   db.run('UPDATE programs SET featured=? WHERE id=?', req.body?.featured ? 1 : 0, p.id);
   audit(req, 'PROGRAM_FEATURE', null, { code: p.code, featured: !!req.body?.featured }); res.json({ ok: true });
 });
+// Program Builder: field umum + target audiens + periode + status + susunan blok halaman (config).
+const PC = require('../lib/program-config');
+const PKINDS = ['EVENT', 'CHALLENGE', 'EDUKASI', 'KOMUNITAS', 'BOOKING', 'INFO', 'PENGINGAT'];
+function programFields(req, p = null) {
+  const b = { ...(p || {}), ...(req.body || {}) };
+  const err = (m) => Object.assign(new Error(m), { status: 400 });
+  if (!String(b.name || '').trim()) throw err('Nama program wajib diisi.');
+  if (!p && !R.DIMENSIONS.includes(b.dimension)) throw err('Pilih aspek wellbeing.');
+  const sd = b.start_date || null; const ed = b.end_date || null;
+  if ((sd && !V.isYmd(sd)) || (ed && !V.isYmd(ed))) throw err('Tanggal periode tidak valid.');
+  if (sd && ed && ed < sd) throw err('Tanggal selesai harus setelah tanggal mulai.');
+  const has = (k) => req.body && k in req.body;
+  return {
+    name: String(b.name).trim().slice(0, 120), description: String(b.description || '').slice(0, 1000), provider: String(b.provider || '').slice(0, 120),
+    recurring: b.recurring ? 1 : 0, effort: V.intIn(b.effort, 1, 3) || 2, is_active: b.is_active === undefined ? 1 : b.is_active ? 1 : 0,
+    kind: PKINDS.includes(b.kind) ? b.kind : p?.kind || 'EVENT', status: ['DRAF', 'TERBIT'].includes(b.status) ? b.status : p?.status || 'TERBIT',
+    start_date: sd, end_date: ed,
+    target: has('target') ? AUD.validateTarget(b.target, { isSuper: isSuper(req), roId: req.user.ro_id }) : p?.target ?? null,
+    config: has('config') ? PC.validateConfig(b.config) : p?.config ?? null,
+  };
+}
+const sendErr = (res, e) => { if (!e.status) console.error(e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Terjadi kesalahan pada server.' }); };
 router.post('/programs', ADMIN, (req, res) => {
   const b = req.body || {};
-  if (!b.code || !b.name || !R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Kode, nama, dan dimensi wajib diisi.' });
-  if (!/^[A-Za-z0-9-]{2,20}$/.test(String(b.code))) return res.status(400).json({ error: 'Kode program hanya huruf, angka, dan tanda minus (2–20 karakter).' });
+  if (!/^[A-Za-z0-9-]{2,20}$/.test(String(b.code || ''))) return res.status(400).json({ error: 'Kode program hanya huruf, angka, dan tanda minus (2–20 karakter).' });
   if (b.action && !V.safeLink(b.action)) return res.status(400).json({ error: 'Tautan aksi harus diawali #/ (halaman aplikasi) atau https://.' });
-  const KINDS = ['EVENT', 'CHALLENGE', 'EDUKASI', 'KOMUNITAS', 'BOOKING', 'INFO'];
   try {
-    db.run('INSERT INTO programs(code,name,dimension,kind,description,provider,recurring,effort,ro_id,action) VALUES(?,?,?,?,?,?,?,?,?,?)', String(b.code).toUpperCase(), String(b.name).slice(0, 120), b.dimension, KINDS.includes(b.kind) ? b.kind : 'EVENT',
-      b.description || '', b.provider || '', b.recurring ? 1 : 0, V.intIn(b.effort, 1, 3) || 2, isSuper(req) ? b.ro_id || null : req.user.ro_id, V.safeLink(b.action, `#/program/${String(b.code).toUpperCase()}`));
-    audit(req, 'PROGRAM_CREATE', null, { code: b.code }); res.json({ ok: true });
-  } catch (e) { res.status(400).json({ error: 'Kode program sudah digunakan.' }); }
+    const f = programFields(req); const code = String(b.code).toUpperCase();
+    if (db.get('SELECT 1 FROM programs WHERE code=?', code)) return res.status(400).json({ error: 'Kode program sudah digunakan.' });
+    const max = db.get('SELECT coalesce(max(COALESCE(sort_order, effort * 1000 + id)), 0) m FROM programs WHERE dimension=?', b.dimension).m; // program baru tampil paling akhir
+    db.run(`INSERT INTO programs(code,name,dimension,kind,description,provider,recurring,effort,ro_id,action,is_active,status,start_date,end_date,target,config,sort_order)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, code, f.name, b.dimension, f.kind, f.description, f.provider, f.recurring, f.effort, isSuper(req) ? b.ro_id || null : req.user.ro_id,
+      V.safeLink(b.action, `#/program/${code}`), f.is_active, f.status, f.start_date, f.end_date, f.target, f.config, max + 10);
+    audit(req, 'PROGRAM_CREATE', null, { code, status: f.status }); res.json({ ok: true, code });
+  } catch (e) { sendErr(res, e); }
 });
 router.put('/programs/:id', ADMIN, (req, res) => {
   const p = db.get('SELECT * FROM programs WHERE id=?', req.params.id);
-  if (!p || (!isSuper(req) && p.ro_id !== req.user.ro_id)) return res.status(404).json({ error: 'Program nasional hanya dapat diubah CTR.' });
-  const b = { ...p, ...req.body };
-  if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Nama program wajib diisi.' });
-  db.run('UPDATE programs SET name=?,description=?,provider=?,recurring=?,effort=?,is_active=? WHERE id=?', String(b.name).slice(0, 120), String(b.description || '').slice(0, 1000), String(b.provider || '').slice(0, 120), b.recurring ? 1 : 0, V.intIn(b.effort, 1, 3) || 2, b.is_active ? 1 : 0, p.id);
-  audit(req, 'PROGRAM_UPDATE', null, { code: p.code }); res.json({ ok: true });
+  if (!p || !canManage(req, p)) return res.status(404).json({ error: 'Program nasional hanya dapat diubah CTR.' });
+  try {
+    const f = programFields(req, p);
+    db.run('UPDATE programs SET name=?,description=?,provider=?,recurring=?,effort=?,is_active=?,kind=?,status=?,start_date=?,end_date=?,target=?,config=? WHERE id=?',
+      f.name, f.description, f.provider, f.recurring, f.effort, f.is_active, f.kind, f.status, f.start_date, f.end_date, f.target, f.config, p.id);
+    audit(req, 'PROGRAM_UPDATE', null, { code: p.code, status: f.status }); res.json({ ok: true });
+  } catch (e) { sendErr(res, e); }
 });
 router.get('/contents', SUPER, (req, res) => res.json(db.all('SELECT * FROM contents ORDER BY published_at DESC')));
 router.post('/contents', SUPER, (req, res) => {

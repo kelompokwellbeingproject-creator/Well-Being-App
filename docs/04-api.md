@@ -98,3 +98,5 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | POST | /api/admin/programs/:id/move `{dir:-1\|1}` | Naik/turun urutan dalam aspek yang sama (CTR: semua; Admin RO: program wilayahnya) |
 | PUT | /api/admin/programs/:id/feature `{featured}` | Tandai unggulan (tampil paling atas) |
 | PUT | /api/admin/programs/:id `{is_active}` | Aktif/nonaktif cepat |
+| POST/PUT | /api/admin/programs | Program Builder: `kind`, `status` (DRAF/TERBIT), `start_date`, `end_date`, `target` `{types, units, stages}`, `config` `{template, blocks:[{type,...}]}` — blok divalidasi di `server/lib/program-config.js` |
+| GET | /api/programs/:code | Pegawai: hanya program terbit, dalam periode & sesuai target; memuat `config`, `events`, `contents`, `communities` |

@@ -4,6 +4,7 @@ import { api, html, raw, safeHref, state, $, $$, on, toast, modal, confirmBox, c
 import { icon, mascot, weather, scene } from '../art.js';
 import { moodModal } from './mood.js';
 import { refreshMe, rerender, setUnread } from '../app.js';
+import { renderBlocks, blocksOf } from '../program-blocks.js';
 
 const KIND_ICON = { CHALLENGE: 'trophy', MCU: 'activity', PENGINGAT: 'bell', BOOKING: 'phone', KOMUNITAS: 'users', INFO: 'file', EDUKASI: 'book', EVENT: 'calendar', KALKULATOR: 'wallet' };
 const KIND_LABEL = { CHALLENGE: 'Challenge', MCU: 'Pemeriksaan', PENGINGAT: 'Pengingat', BOOKING: 'Layanan', KOMUNITAS: 'Komunitas', INFO: 'Informasi', EDUKASI: 'Edukasi', EVENT: 'Kegiatan', KALKULATOR: 'Kalkulator' };
@@ -119,24 +120,16 @@ export async function pillar(view, params, query) {
   on(view, 'click', '[data-join]', async (e, b) => { await api.post(`/api/communities/${b.dataset.join}/join`); toast('Kamu tergabung! Saluran chat sudah bisa dibuka 🎉', 'success'); location.hash = `#/community/${b.dataset.join}`; });
 }
 
-const INFO_PAGES = {
-  KLAIM: html`<ol class="small"><li>Simpan kuitansi asli, resume medis, dan resep dari fasilitas kesehatan.</li><li>Ajukan klaim melalui BRILiaN Apps › Employee Services › Klaim Kesehatan maksimal 30 hari setelah perawatan.</li><li>Pantau status klaim di menu yang sama. Hubungi HC unit kerja bila ada kendala.</li></ol><p class="xs muted">Integrasi data klaim dengan sistem asuransi/BPJS direncanakan pada fase berikutnya.</p>`,
-  'MCU-REM': html`<p class="small">Aktifkan pengingat untuk mendapatkan notifikasi jadwal MCU tahunan. Ringkasan poin kritis hasil MCU (tekanan darah, kolesterol, gula darah, asam urat, mata) akan tampil di sini setelah integrasi dengan data BRIMEDIKA.</p>`,
-};
 export async function program(view, params) {
   const p = await api.get(`/api/programs/${params.code}`);
   document.getElementById('page-title').textContent = p.name;
-  const cta = { CHALLENGE: ['Buka challenge', `#/challenge/${p.code}`], BOOKING: ['Booking sekarang', safeHref(p.action, '#/explore')], KOMUNITAS: ['Pilih komunitas', '#/community'], EDUKASI: ['Buka konten', safeHref(p.action, '#/content')], KALKULATOR: ['Buka kalkulator', safeHref(p.action, '#/finance')] }[p.kind];
+  // Halaman disusun dari blok (Program Builder) — program baru tidak memerlukan kode tambahan.
   view.innerHTML = html`<div class="stack" style="max-width:900px">
-    <div class="card" style="background:${DIM[p.dimension].soft};border:0"><div class="row gap nowrap">${mascot(p.dimension, 80)}<div><span class="leaf">${KIND_LABEL[p.kind]} · ${DIM[p.dimension].happy}</span><h1 class="mt" style="margin-top:6px">${p.name}</h1><p class="mb0">${p.description}</p><p class="xs muted mb0">Penyelenggara: ${p.provider}</p></div></div></div>
-    ${INFO_PAGES[p.code] ? html`<div class="card">${INFO_PAGES[p.code]}</div>` : ''}
-    <div class="row gap">${cta ? html`<a class="btn primary" href="${cta[1]}">${cta[0]}</a>` : ''}
-      ${['PENGINGAT', 'INFO', 'EVENT', 'MCU'].includes(p.kind) ? html`<button class="btn ${cta ? 'ghost' : 'primary'}" data-join ${p.joined ? 'disabled' : ''}>${p.joined ? '✓ Sudah diikuti' : p.kind === 'PENGINGAT' ? 'Aktifkan pengingat' : 'Tandai saya tertarik'}</button>` : ''}</div>
-    ${p.events.length ? html`<div class="card"><h3>Jadwal kegiatan</h3><div class="list">${p.events.map((e) => html`<div class="ev-item">${evDate(e.start_at)}<div style="flex:1;min-width:0"><b>${e.title}</b><div class="small muted">${fmtDateTime(e.start_at)} · ${e.location}</div><div class="xs muted">${e.registered}${e.quota ? '/' + e.quota : ''} pendaftar</div></div>
-      ${e.my_status === 'TERDAFTAR' ? html`<span class="badge ok">Terdaftar</span>` : html`<button class="btn sm primary" data-reg="${e.id}">Daftar</button>`}</div>`)}</div></div>` : ''}
-    ${p.contents.length ? html`<div class="card"><h3>Konten terkait</h3><div class="grid g2">${p.contents.map(contentCard)}</div></div>` : ''}</div>`;
+    <div class="card" style="background:${DIM[p.dimension].soft};border:0"><div class="row gap nowrap">${mascot(p.dimension, 80)}<div><span class="leaf">${KIND_LABEL[p.kind] || 'Program'} · ${DIM[p.dimension].happy}</span><h1 class="mt" style="margin-top:6px">${p.name}</h1><p class="mb0">${p.description}</p>${p.provider ? html`<p class="xs muted mb0">Penyelenggara: ${p.provider}</p>` : ''}${p.end_date ? html`<p class="xs muted mb0">Berlangsung s.d. ${fmtDate(p.end_date)}</p>` : ''}</div></div></div>
+    ${renderBlocks(p, blocksOf(p), { events: p.events, contents: p.contents, communities: p.communities, joined: p.joined })}</div>`;
   on(view, 'click', '[data-join]', async () => { await api.post(`/api/programs/${p.code}/join`); toast('Tercatat di profil partisipasimu ✅', 'success'); rerender(); });
   on(view, 'click', '[data-reg]', async (e, b) => { try { await api.post(`/api/events/${b.dataset.reg}/register`); toast('Pendaftaran berhasil. Pengingat H-1 akan dikirim.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });
+  on(view, 'click', '[data-join-comm]', async (e, b) => { await api.post(`/api/communities/${b.dataset.joinComm}/join`); toast('Kamu tergabung! Saluran chat sudah bisa dibuka 🎉', 'success'); location.hash = `#/community/${b.dataset.joinComm}`; });
 }
 
 // ================= Challenge =================
