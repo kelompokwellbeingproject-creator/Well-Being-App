@@ -42,3 +42,6 @@
 | Backup | Harian terenkripsi, retensi 30 hari, uji restore per kuartal; RPO 24 jam, RTO 4 jam |
 | Aksesibilitas | WCAG 2.1 AA: kontras, ukuran teks 3 level, target sentuh ≥ 44 px, navigasi keyboard, label ARIA, bahasa Indonesia sederhana |
 | Skalabilitas | Stateless API (sesi di DB/Redis), notifikasi via message broker (Kafka/RabbitMQ) menggantikan EventEmitter |
+
+
+Catatan: data dummy & seluruh tampilan waktu memakai **WIB (Asia/Jakarta)**, termasuk bila server berjalan di cloud dengan zona waktu UTC (`npm run seed` dan server menetapkan zona waktu bawaan WIB bila variabel `TZ` tidak diisi).

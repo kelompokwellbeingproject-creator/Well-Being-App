@@ -1,4 +1,6 @@
 'use strict';
+// Data dummy dibuat dalam waktu WIB, apa pun zona waktu mesin (mis. server cloud UTC).
+process.env.TZ = process.env.TZ || 'Asia/Jakarta';
 // Seed data DUMMY (simulasi HRIS) — seluruh nama, PN, dan data pegawai bersifat fiktif.
 const fs = require('node:fs');
 const db = require('./db');
