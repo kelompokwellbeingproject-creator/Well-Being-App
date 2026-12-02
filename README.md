@@ -37,19 +37,23 @@ Repo ini sudah berisi `render.yaml`, jadi dapat di-deploy tanpa mengatur apa pun
 Catatan paket gratis: layanan "tidur" setelah ±15 menit tanpa pengunjung (akses pertama berikutnya butuh ±1 menit), dan data dummy kembali ke kondisi awal setiap kali layanan restart atau deploy ulang. Setiap push ke `main` otomatis memicu deploy ulang.
 
 ## Akun demo (password semua: `Wellbeing@2026`)
-| PN | Role | Untuk mencoba |
+| PN / ID | Role | Untuk mencoba |
 |---|---|---|
+| 80000001 | **Admin CTR** — akun fungsional Super Admin | Laporan TW nasional & setiap RO/RAO (Generate + unduh PowerPoint), siklus monitoring, Dashboard HC, riset, instrumen, parameter, role, izin akses, audit |
+| 81000006 | **Admin RO Jakarta 1** — akun fungsional | Laporan TW wilayah, monitoring wellbeing, dashboard RO hingga UKO, rekomendasi intervensi, action plan |
+| 82000006 | **Admin RAO Jakarta 1** — akun fungsional | Monitoring & Laporan TW RAO |
 | 12345678 | Pekerja (Rina, Mid Career) | Beranda, hasil & riwayat, rekomendasi, challenge, booking, kalkulator, komunitas |
 | 23456789 | Pekerja baru BFLP (Bima) | Welcoming + mood tracker → consent → mini assessment (entrance) |
+| 90000001 | Pegawai — Dewi, Group Head CTR (akun pribadi) | Wellbeing pribadi + Wellbeing Unit group (tanpa peran admin) |
+| 90000002 | Pegawai — Rizal, RHCBP Jakarta 1 (akun pribadi) | Wellbeing pribadi (tanpa peran admin) |
 | 90000003 | Atasan — Group Head Digital Retail Banking | Wellbeing Unit (agregat, ada sub-unit < 5 yang disupresi) |
-| 90000004 | Atasan — RCEO Jakarta 1 | Wellbeing Unit level RO |
+| 90000004 | Atasan — RCEO Jakarta 1 | Wellbeing Unit level RO, Laporan TW wilayah |
 | 90000009 | Atasan UKO — Pimpinan KC Jakarta Kelapa Gading | Wellbeing Unit KC + tugas unit |
-| 90000010 | Admin RAO — Koordinator HC RAO Jakarta 1 | Monitoring wilayah RAO |
 | 90000011 | Atasan — Kepala RAO Jakarta 1 | Wellbeing Unit RAO |
-| 90000002 | Admin RO / RHCBP Jakarta 1 | Monitoring wellbeing 5 tahap, dashboard RO hingga UKO, rekomendasi intervensi, action plan, cetak laporan & unduh PowerPoint format resmi BRI |
 | 90000005 | Pihak ketiga — Konselor HSC | Rujukan Tingkat 1/2 + SLA, jadwal & slot |
 | 90000006 | Pihak ketiga — CFP | Klien konsultasi finansial |
-| 90000001 | Super Admin — CTR Group | Siklus monitoring (pipeline, validasi, arahan, evaluasi), Dashboard HC, riset, instrumen, parameter, peta rekomendasi, role, izin akses, audit |
+
+Peran admin (Super Admin/Admin RO) hanya dipegang **akun fungsional** tanpa identitas pribadi; daftar lengkap ada di [docs/10-akun-demo.md](docs/10-akun-demo.md).
 
 Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) untuk menguji jendela pengisian Mei/Oktober tanpa menunggu.
 

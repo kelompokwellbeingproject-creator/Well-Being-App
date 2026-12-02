@@ -76,6 +76,9 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | POST | /case/:id/notes | CTR: ARAHAN/REVIEW/CATATAN · RO: KONFIRMASI/LAPORAN/CATATAN · UKO: KLARIFIKASI/EVIDENCE/LAPORAN |
 | POST | /remind | RO/CTR (wilayah), pimpinan UKO (unitnya) |
 | GET | /my-plans | Pimpinan UKO |
-| POST | /report-export `{format: PPTX\|PDF, ro: <RO/RAO>\|NASIONAL, cycle}` | Cek hak akses + audit `REPORT_EXPORT` sebelum laporan diunduh/dicetak (file PowerPoint disusun di peramban dari data agregat yang sama) |
+| GET | /report-options | Admin CTR: Nasional + 36 RO/RAO; Admin RO/RAO & pimpinan RO/RAO: wilayahnya · daftar TW (TW berjalan s.d. TW assessment pertama) |
+| GET | /report?ro=<RO/RAO\|NASIONAL>&tw=YYYY-Qn | Paket data agregat laporan TW + `steps` (tahapan proses & durasi) + `stamp`; audit `REPORT_GENERATE`. Pimpinan UKO/pegawai ditolak |
+| GET | /report-stamp | Tanda tangan data (assessment, check-in, partisipasi, tindak lanjut, consent, parameter) untuk pembaruan laporan real-time |
+| POST | /report-export `{format: PPTX\|PDF, ro: <RO/RAO>\|NASIONAL, tw}` | Cek hak akses + audit `REPORT_EXPORT` sebelum laporan diunduh/dicetak (file PowerPoint disusun di peramban dari data agregat yang sama) |
 
 `/api/analytics/overview?view=ro&unit=<UKO>&groupBy=unit|ukotype|...` — drill-down Admin RO hingga UKO (hanya wilayahnya).

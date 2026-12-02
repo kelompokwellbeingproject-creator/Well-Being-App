@@ -123,7 +123,7 @@ function planModal(d, { unit_id, dimension } = {}, plan = null) {
 function header(d, statusTxt, statusCls, extra = '') {
   return html`<div class="mon-head"><div><div class="xs muted">${d.cycle.title} · data ${d.periodLabel}</div><h2 class="mb0">${d.ro.name}</h2>
     <div class="row" style="margin-top:6px"><span class="badge ${statusCls}">${statusTxt}</span>${d.case.priority ? html`<span class="badge low" title="${d.case.priority_reason || ''}">⚑ Perhatian khusus Pusat</span>` : ''}</div></div>
-    <div class="row gap">${extra}<a class="btn sm ghost" href="#/report?ro=${d.ro.id}&cycle=${d.cycle.id}">${icon('file', 16)} Cetak laporan</a></div></div>`;
+    <div class="row gap">${extra}<a class="btn sm ghost" href="#/report?ro=${d.ro.id}">${icon('file', 16)} Laporan TW</a></div></div>`;
 }
 function attention(d, canAct) {
   const groups = issuesByUnit(d.issues);
@@ -208,7 +208,7 @@ export async function ctrMonitoring(view, params, query) {
   const order = (r) => (r.st[2] ? 0 : 1) * 100 - (r.priority ? 10 : 0) - (r.critical || 0) / 100;
   view.innerHTML = html`<div class="stack">
     <div class="mon-head"><div><div class="xs muted">Data ${b.periodLabel} · ${fmtDate(b.cycle.start_date)} – ${fmtDate(b.cycle.end_date)}</div><h2 class="mb0">${b.cycle.title}</h2></div>
-      <div class="row gap"><button class="btn sm ghost" data-editcycle>${icon('calendar', 14)} Jadwal</button><a class="btn sm ghost" href="#/report?ro=NASIONAL&cycle=${b.cycle.id}">${icon('file', 14)} Laporan nasional</a></div></div>
+      <div class="row gap"><button class="btn sm ghost" data-editcycle>${icon('calendar', 14)} Jadwal</button><a class="btn sm ghost" href="#/report?ro=NASIONAL">${icon('file', 14)} Laporan TW nasional</a></div></div>
     ${todo.length ? html`<section class="task-card"><div class="task-ico">📥</div><div style="flex:1"><h3 class="mb0">${todo.length} wilayah menunggu tindakan Anda</h3>
       <div class="list mt">${todo.map((r) => html`<a class="todo" href="#/ctr/monitoring?ro=${r.ro_id}&cycle=${b.cycle.id}"><b>${short(r.ro_name)}</b><span class="badge orange">${r.st[0]}</span>${r.priority ? html`<span class="badge low">⚑</span>` : ''}<span class="spacer"></span><span class="btn sm primary">${r.st[2]} ›</span></a>`)}</div></div></section>`
       : html`<section class="task-card calm"><div class="task-ico">✅</div><div><h3 class="mb0">Tidak ada yang perlu ditinjau saat ini</h3><p class="small mb0">Anda akan diberi tahu saat wilayah mengirim ringkasan atau laporan.</p></div></section>`}
@@ -339,75 +339,162 @@ function cycleModal(c = null) {
 }
 
 
-// ================= Laporan siap cetak =================
-export async function report(view, params, query) {
-  const nasional = query.ro === 'NASIONAL';
-  const cyc = query.cycle ? `cycle=${query.cycle}` : '';
-  let d, b;
-  if (nasional) b = await api.get('/api/monitoring/board?' + cyc);
-  else d = await api.get(`/api/monitoring/case?${cyc}${query.ro ? `&ro=${encodeURIComponent(query.ro)}` : ''}`);
-  const cycle = nasional ? b.cycle : d.cycle;
-  const title = nasional ? 'Laporan Monitoring Wellbeing Nasional' : `Laporan Monitoring Wellbeing — ${d.ro.name}`;
-  const o = nasional ? b.national : d.overview;
-  const periodLabel = nasional ? b.periodLabel : d.periodLabel;
-  document.getElementById('page-title').textContent = 'Cetak laporan & kesimpulan';
-  const back = document.querySelector('[data-back]'); if (back) { back.hidden = false; back.href = nasional ? '#/ctr/monitoring' : has('SUPER_ADMIN') ? `#/ctr/monitoring?ro=${d.ro.id}` : '#/ro/monitoring'; }
+// ================= Pusat Laporan per Triwulan (TW) =================
+// Pengguna memilih wilayah & triwulan lalu menekan "Generate laporan": sistem mengambil data terbaru, menghitung agregat,
+// menyusun narasi, pratinjau, dan file PowerPoint format resmi. Bila data berubah, laporan dapat diperbarui (otomatis/manual).
+const MOOD_LBL = { CERAH: 'Cerah', BERAWAN: 'Berawan', BERANGIN: 'Berangin', HUJAN: 'Hujan', BADAI: 'Badai' };
+let TEMPLATE = null; // cache template PPTX
+async function loadTemplate() {
+  if (TEMPLATE) return TEMPLATE;
+  const res = await fetch('assets/laporan-template.pptx', { credentials: 'same-origin' });
+  if (!res.ok) throw new Error('Template laporan tidak dapat dimuat.');
+  return (TEMPLATE = await res.arrayBuffer());
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const hhmm = (d) => new Date(d).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+function reportPreview(d) {
+  const nasional = d.kind === 'NASIONAL';
+  const o = nasional ? d.national : d.overview; const tw = d.tw;
+  const title = nasional ? `Laporan Wellbeing Nasional ${tw.label}` : `Laporan Wellbeing ${tw.label} — ${d.ro.name}`;
   const dimTable = o.suppressed ? html`<p>Responden belum mencapai batas minimal (${o.minN}).</p>` : html`<table class="tbl rpt"><thead><tr><th>Aspek</th><th class="num">Rata-rata</th><th class="num">Baik</th><th class="num">Perlu Penguatan</th><th class="num">Perlu Dukungan</th></tr></thead><tbody>
-    ${DIMS.filter((k) => o.dims[k]).map((k) => html`<tr><td>${DIM[k].happy}</td><td class="num"><b>${fmtNum(o.dims[k].avg, 1)}</b></td><td class="num">${o.dims[k].pct.BAIK}%</td><td class="num">${o.dims[k].pct.PENGUATAN}%</td><td class="num">${o.dims[k].pct.DUKUNGAN}%</td></tr>`)}</tbody></table>`;
-  let sections; let autoText = '';
+    ${DIMS.filter((k) => o.dims[k]).map((k) => html`<tr><td>${DIM[k].happy}</td><td class="num"><b>${fmtNum(o.dims[k].avg, 1)}</b></td><td class="num">${fmtNum(o.dims[k].pct.BAIK, 1)}%</td><td class="num">${fmtNum(o.dims[k].pct.PENGUATAN, 1)}%</td><td class="num">${fmtNum(o.dims[k].pct.DUKUNGAN, 1)}%</td></tr>`)}</tbody></table>`;
+  const a = d.activity;
+  const actBlock = !a || a.suppressed ? html`<p>Aktivitas tidak ditampilkan (jumlah pegawai di bawah batas anonimitas).</p>` : html`<div class="rpt-kpi">
+      ${[['Pegawai ikut program', a.participation.suppressed ? '–' : `${a.participation.participants} (${fmtNum(a.participation.rate, 1)}%)`], ['Aktivitas program', a.participation.activities],
+        ['Pegawai check-in suasana hati', a.mood.suppressed ? '–' : `${a.mood.users} (${fmtNum(a.mood.rate, 1)}%)`], ['Check-in Hujan/Badai', a.mood.suppressed ? '–' : `${fmtNum((a.mood.pct.HUJAN || 0) + (a.mood.pct.BADAI || 0), 1)}%`]].map(([l, v]) => html`<div><b>${v}</b><span>${l}</span></div>`)}</div>
+    ${!a.mood.suppressed ? html`<p class="small">Sebaran check-in: ${Object.keys(MOOD_LBL).filter((k) => a.mood.pct[k]).map((k) => `${MOOD_LBL[k]} ${fmtNum(a.mood.pct[k], 1)}%`).join(' · ')}</p>` : ''}
+    ${!a.participation.suppressed && a.participation.topPrograms.length ? html`<p class="small">Program terbanyak diikuti: ${a.participation.topPrograms.map((p) => `${p.name} (${p.count})`).join(', ')}</p>` : ''}
+    ${d.agenda.length ? html`<p class="small"><b>Agenda monitoring triwulan ini:</b> ${d.agenda.map((x) => `${fmtDate(x.date)} — ${x.activity}`).join('; ')}</p>` : ''}`;
+  let sections;
   if (nasional) {
-    const prio = b.cases.filter((c) => c.priority);
-    const worst = o.suppressed ? null : Object.entries(o.dims).sort((x, y) => x[1].avg - y[1].avg)[0];
-    const auto = autoText = o.suppressed ? 'Responden nasional belum mencukupi.' : `Pada periode ${periodLabel}, indeks wellbeing nasional sebesar ${o.overall} dengan partisipasi ${o.responseRate}% (${o.n} dari ${o.population} pegawai). Aspek yang paling perlu perhatian adalah ${DIM[worst[0]].label} (${worst[1].pct.DUKUNGAN}% Perlu Dukungan). ${prio.length ? `${prio.length} RO/RAO ditetapkan dalam perhatian khusus: ${prio.map((c) => short(c.ro_name)).join(', ')}.` : 'Tidak ada RO/RAO dalam perhatian khusus.'} Status siklus: ${b.cases.filter((c) => c.stage >= 4).length} dari ${b.cases.length} wilayah sudah di tahap tindak lanjut atau lebih; ${b.cases.reduce((a, c) => a + c.plansDone, 0)} dari ${b.cases.reduce((a, c) => a + c.plans, 0)} action plan selesai.`;
-    sections = html`<h2>1. Ringkasan eksekutif</h2><p>${auto}</p>
+    const prio = d.cases.filter((c) => c.priority);
+    sections = html`<h2>1. Ringkasan eksekutif</h2><p>${d.autoText}</p>
       <h2>2. Kondisi per aspek</h2>${dimTable}
-      <h2>3. Status siklus per RO/RAO</h2><table class="tbl rpt"><thead><tr><th>RO/RAO</th><th>Tahap</th><th class="num">Indeks</th><th class="num">Partisipasi</th><th class="num">Isu kritis</th><th>Validasi</th><th class="num">Action plan</th></tr></thead><tbody>
-      ${b.cases.map((c) => html`<tr><td>${c.priority ? '⚑ ' : ''}${c.ro_name}</td><td>${stageName(b.stages, c.stage)}</td><td class="num">${c.suppressed ? '-' : fmtNum(c.overall, 1)}</td><td class="num">${fmtNum(c.rate, 0)}%</td><td class="num">${c.critical}</td><td>${c.ctr_validation === 'VALID' ? 'Valid' : c.ctr_validation === 'PERLU_REVISI' ? 'Perlu revisi' : '-'}</td><td class="num">${c.plansDone}/${c.plans}</td></tr>`)}</tbody></table>
-      <h2>4. RO/RAO dalam perhatian khusus</h2>${prio.length ? html`<ul>${prio.map((c) => html`<li><b>${c.ro_name}</b> — ${c.priority_reason || '-'}</li>`)}</ul>` : html`<p>Tidak ada.</p>`}
-      <h2>5. Kesimpulan & rekomendasi</h2><p>${auto}</p><p>Rekomendasi: lanjutkan intervensi pada aspek prioritas di wilayah perhatian khusus, pastikan pelaporan UKO berkala, dan evaluasi efektivitas pada periode assessment berikutnya.</p>`;
+      <h2>3. Aktivitas wellbeing selama ${tw.label}</h2>${actBlock}
+      <h2>4. Kondisi & status per RO/RAO</h2><table class="tbl rpt"><thead><tr><th>RO/RAO</th>${d.cycle ? html`<th>Tahap</th>` : ''}<th class="num">Indeks</th><th class="num">Partisipasi</th><th class="num">Isu kritis</th>${d.cycle ? html`<th class="num">Action plan</th>` : ''}</tr></thead><tbody>
+      ${d.cases.map((c) => html`<tr><td>${c.priority ? '⚑ ' : ''}${c.ro_name}</td>${d.cycle ? html`<td>${stageName(d.stages, c.stage)}</td>` : ''}<td class="num">${c.suppressed ? '-' : fmtNum(c.overall, 1)}</td><td class="num">${fmtNum(c.rate, 0)}%</td><td class="num">${c.critical}</td>${d.cycle ? html`<td class="num">${c.plansDone}/${c.plans}</td>` : ''}</tr>`)}</tbody></table>
+      ${d.cycle ? html`<h2>5. RO/RAO dalam perhatian khusus</h2>${prio.length ? html`<ul>${prio.map((c) => html`<li><b>${c.ro_name}</b> — ${c.priority_reason || '-'}</li>`)}</ul>` : html`<p>Tidak ada.</p>`}` : ''}
+      <h2>${d.cycle ? 6 : 5}. Kesimpulan & rekomendasi</h2><p>${d.autoText}</p><p>Rekomendasi: lanjutkan intervensi pada aspek prioritas di wilayah perhatian khusus, pastikan pelaporan UKO berkala, dan evaluasi efektivitas pada periode assessment berikutnya.</p>`;
   } else {
     const c = d.case;
     sections = html`<h2>1. Ringkasan eksekutif</h2>
-      <div class="rpt-kpi">${[['Indeks wellbeing', o.suppressed ? '-' : fmtNum(o.overall, 1)], ['Partisipasi', o.suppressed ? '-' : fmtNum(o.responseRate, 1) + '%'], ['Isu teridentifikasi', d.issues.length], ['Tahap siklus', c.stage >= 6 ? 'Selesai' : `${c.stage}/5`]].map(([l, v]) => html`<div><b>${v}</b><span>${l}</span></div>`)}</div>
-      <p>${d.autoConclusion}</p>${c.priority ? html`<p><b>⚑ Dalam perhatian khusus CTR:</b> ${c.priority_reason || ''}</p>` : ''}
+      <div class="rpt-kpi">${[['Indeks wellbeing', o.suppressed ? '-' : fmtNum(o.overall, 1)], ['Partisipasi assessment', o.suppressed ? '-' : fmtNum(o.responseRate, 1) + '%'], ['Isu teridentifikasi', d.issues.length], ['Tahap siklus', !c ? '—' : c.stage >= 6 ? 'Selesai' : `${c.stage}/5`]].map(([l, v]) => html`<div><b>${v}</b><span>${l}</span></div>`)}</div>
+      <p>${d.autoConclusion}</p>${c?.priority ? html`<p><b>⚑ Dalam perhatian khusus CTR:</b> ${c.priority_reason || ''}</p>` : ''}
       <h2>2. Kondisi per aspek</h2>${dimTable}
-      <h2>3. Partisipasi & kondisi per unit kerja (UKO)</h2><table class="tbl rpt"><thead><tr><th>Unit</th><th class="num">Partisipasi</th><th class="num">Indeks</th>${DIMS.map((k) => html`<th class="num">${DIM[k].label}</th>`)}</tr></thead><tbody>
-      ${d.table.rows.map((r) => html`<tr><td style="padding-left:${8 + r.depth * 14}px">${r.typeLabel} ${r.name}</td>${r.hidden ? html`<td colspan="6" class="muted">Unit kecil — disembunyikan</td>` : html`<td class="num">${fmtNum(r.rate, 1)}%</td>${r.suppressed ? html`<td colspan="5" class="muted">Responden &lt; ${d.table.minN} — disembunyikan</td>` : html`<td class="num">${fmtNum(r.overall, 1)}</td>${DIMS.map((k) => html`<td class="num">${fmtNum(r.dims[k]?.avg, 1)}</td>`)}`}`}</tr>`)}</tbody></table>
-      <h2>4. Isu teridentifikasi</h2>${d.issues.length ? html`<ul>${d.issues.map((i) => html`<li><b>${i.unit}</b> (${ASPECT[i.dimension].label}, ${i.severity === 'TINGGI' ? 'prioritas tinggi' : 'perlu perhatian'}): ${i.text}</li>`)}</ul>` : html`<p>Tidak ada isu yang melewati ambang.</p>`}
-      <h3>Analisis RO/RAO</h3><p style="white-space:pre-line">${c.ro_analysis || '—'}</p>
-      <h2>5. Validasi & arahan CTR</h2><p><b>Validasi:</b> ${{ BELUM: 'Belum direview', VALID: 'Valid', PERLU_REVISI: 'Perlu revisi' }[c.ctr_validation]}. ${c.ctr_review || ''}</p>
-      <p><b>Arahan:</b> ${c.directive || '—'}</p><p><b>Target:</b> ${c.target || '—'}</p><p><b>Standar tindak lanjut:</b> ${c.standard || '—'}</p>
+      <h2>3. Aktivitas wellbeing selama ${tw.label}</h2>${actBlock}
+      <h2>4. Partisipasi & kondisi per unit kerja (UKO)</h2><table class="tbl rpt"><thead><tr><th>Unit</th><th class="num">Partisipasi</th><th class="num">Indeks</th>${DIMS.map((k) => html`<th class="num">${DIM[k].label}</th>`)}</tr></thead><tbody>
+      ${d.table.rows.map((r) => html`<tr><td style="padding-left:${8 + r.depth * 14}px">${r.name}</td>${r.hidden ? html`<td colspan="6" class="muted">Unit kecil — disembunyikan</td>` : html`<td class="num">${fmtNum(r.rate, 1)}%</td>${r.suppressed ? html`<td colspan="5" class="muted">Responden &lt; ${d.table.minN} — disembunyikan</td>` : html`<td class="num">${fmtNum(r.overall, 1)}</td>${DIMS.map((k) => html`<td class="num">${fmtNum(r.dims[k]?.avg, 1)}</td>`)}`}`}</tr>`)}</tbody></table>
+      <h2>5. Isu teridentifikasi</h2>${d.issues.length ? html`<ul>${d.issues.map((i) => html`<li><b>${i.unit}</b> (${ASPECT[i.dimension].label}, ${i.severity === 'TINGGI' ? 'prioritas tinggi' : 'perlu perhatian'}): ${i.text}</li>`)}</ul>` : html`<p>Tidak ada isu yang melewati ambang.</p>`}
       <h2>6. Rekomendasi ide program intervensi</h2>${d.ideas.length ? d.ideas.map((g) => html`<p class="mb0"><b>${g.label}</b> — unit: ${g.units.join(', ')}</p><ul>${g.ideas.map((i) => html`<li>[${i.level}] ${i.title}: ${i.desc}</li>`)}</ul>`) : html`<p>—</p>`}
-      <h2>7. Action plan & progres</h2>${d.plans.length ? html`<table class="tbl rpt"><thead><tr><th>Unit</th><th>Action plan</th><th>Target</th><th>Tenggat</th><th>Status</th><th class="num">Progres</th></tr></thead><tbody>
-        ${d.plans.map((p) => html`<tr><td>${p.unit_name}</td><td>${p.title}${p.report ? html`<div class="muted">Laporan: ${p.report}</div>` : ''}${p.benefit ? html`<div class="muted">Benefit: ${p.benefit}</div>` : ''}</td><td>${p.target_metric || '-'}</td><td>${p.due_date ? fmtDate(p.due_date) : '-'}</td><td>${PLAN_ST[p.status][0]}</td><td class="num">${p.progress}%</td></tr>`)}</tbody></table>` : html`<p>Belum ada action plan.</p>`}
-      <h2>8. Kesimpulan</h2><p style="white-space:pre-line">${c.ro_conclusion || d.autoConclusion}</p>
-      ${c.evaluation || c.next_cycle ? html`<h3>Evaluasi CTR & next cycle</h3><p style="white-space:pre-line">${c.evaluation || ''}</p><p style="white-space:pre-line">${c.next_cycle || ''}</p>` : ''}`;
+      ${c ? html`<h2>7. Analisis wilayah & arahan Pusat</h2><p style="white-space:pre-line"><b>Analisis RO/RAO:</b> ${c.ro_analysis || '—'}</p>
+      <p><b>Validasi:</b> ${{ BELUM: 'Belum direview', VALID: 'Valid', PERLU_REVISI: 'Perlu revisi' }[c.ctr_validation]}. ${c.ctr_review || ''}</p><p><b>Arahan:</b> ${c.directive || '—'} · <b>Target:</b> ${c.target || '—'}</p>
+      <h2>8. Action plan & progres</h2>${d.plans.length ? html`<table class="tbl rpt"><thead><tr><th>Unit</th><th>Action plan</th><th>Tenggat</th><th>Status</th><th class="num">Progres</th></tr></thead><tbody>
+        ${d.plans.map((p) => html`<tr><td>${p.unit_name}</td><td>${p.title}${p.inTw ? html` <span class="badge">TW ini</span>` : ''}${p.report ? html`<div class="muted">Laporan: ${p.report}</div>` : ''}</td><td>${p.due_date ? fmtDate(p.due_date) : '-'}</td><td>${PLAN_ST[p.status][0]}</td><td class="num">${p.progress}%</td></tr>`)}</tbody></table>` : html`<p>Belum ada action plan.</p>`}`
+      : html`<h2>7. Tindak lanjut monitoring</h2><p>Belum ada siklus monitoring yang berjalan pada ${tw.label}.</p>`}
+      <h2>${c ? 9 : 8}. Kesimpulan</h2><p style="white-space:pre-line">${c?.ro_conclusion ? `${c.ro_conclusion}\n\n` : ''}${d.autoConclusion}</p>`;
   }
-  view.innerHTML = html`<div class="no-print card mb rpt-actions"><div class="row gap wrap">
-      <button class="btn primary" data-pptx>${icon('download', 16)} Unduh PowerPoint (format resmi BRI)</button>
-      <button class="btn ghost" data-print>${icon('file', 16)} Cetak / Simpan PDF</button></div>
-      <p class="small muted mb0 mt">PowerPoint disusun otomatis memakai <b>Format Laporan KP &amp; RO</b> (cover, daftar isi, isi, penutup) — siap dipresentasikan atau diedit. Semua angka agregat; unit kecil tetap disembunyikan.</p></div>
-    <article class="report">
+  return html`<article class="report" data-report>
       <header class="rpt-head"><div class="row gap nowrap"><img src="${BRAND.icon}" alt="" width="46" height="46"><div>${wordmark()}<div class="xs muted">${BRAND.tagline}</div></div></div>
-        <div style="text-align:right"><div class="xs muted">RAHASIA · DATA AGREGAT</div><div class="xs muted">Dicetak ${fmtDateTime(new Date())} oleh ${state.me.user.name}</div></div></header>
-      <h1>${title}</h1><p class="muted">${cycle.title} · Periode assessment ${periodLabel} · ${fmtDate(cycle.start_date)} – ${fmtDate(cycle.end_date)}</p>
+        <div style="text-align:right"><div class="xs muted">RAHASIA · DATA AGREGAT</div><div class="xs muted">Digenerate ${fmtDateTime(d.generatedAt)} oleh ${state.me.user.name}</div></div></header>
+      <h1>${title}</h1><p class="muted">${fmtDate(tw.start)} – ${fmtDate(tw.end)}${tw.partial ? ` (berjalan, data s.d. ${fmtDate(tw.partial)})` : ''} · Periode assessment ${d.periodLabel}${d.cycle ? ` · ${d.cycle.title}` : ''}</p>
       ${sections}
       <footer class="rpt-foot">Seluruh angka merupakan data agregat; kelompok dengan responden kurang dari ${o.minN} orang disembunyikan. Data wellbeing tidak boleh digunakan untuk penilaian kinerja. Dokumen ini dihasilkan oleh ${BRAND.name}.</footer>
     </article>`;
-  const exportLog = (format) => api.post('/api/monitoring/report-export', { format, ro: nasional ? 'NASIONAL' : d.ro.id, cycle: cycle.id }).catch(() => {});
-  on(view, 'click', '[data-print]', () => { exportLog('PDF'); window.print(); });
-  on(view, 'click', '[data-pptx]', async (e) => {
-    const btn = e.target.closest('button'); const label = btn.innerHTML;
-    btn.disabled = true; btn.textContent = 'Menyusun slide…';
+}
+
+export async function report(view, params, query) {
+  document.getElementById('page-title').textContent = 'Laporan wellbeing per triwulan';
+  const opt = await api.get('/api/monitoring/report-options');
+  const ctr = has('SUPER_ADMIN');
+  const scope0 = opt.scopes.some((x) => x.id === query.ro) ? query.ro : opt.scopes[0].id;
+  const tw0 = opt.tws.some((t) => t.code === query.tw) ? query.tw : opt.tws[0].code;
+  let auto = true; try { auto = localStorage.getItem('wb-report-auto') !== '0'; } catch { /* */ }
+  const back = document.querySelector('[data-back]'); if (back) { back.hidden = false; back.href = ctr ? '#/ctr/monitoring' : has('ADMIN_RO') ? '#/ro/monitoring' : '#/unit'; }
+  const grp = (t) => opt.scopes.filter((x) => x.type === t).map((x) => html`<option value="${x.id}" ${x.id === scope0 ? 'selected' : ''}>${x.name}</option>`);
+  view.innerHTML = html`<div class="no-print card mb rpt-center">
+      <div class="card-head"><div><h2 class="mb0">${icon('file', 20)} Pusat Laporan Wellbeing</h2>
+        <p class="small muted mb0">${ctr ? 'Pilih laporan konsolidasi nasional atau laporan triwulan setiap RO/RAO.' : 'Laporan kondisi wellbeing wilayah Anda untuk setiap triwulan (TW).'}</p></div></div>
+      <form class="rpt-form" data-gen>
+        <label class="field"><span>Cakupan laporan</span>${opt.scopes.length > 1 ? html`<select name="ro">
+          ${ctr ? html`<optgroup label="Kantor Pusat">${grp('NASIONAL')}</optgroup><optgroup label="Regional Office">${grp('RO')}</optgroup><optgroup label="Regional Audit Office">${grp('RAO')}</optgroup>` : grp(opt.scopes[0].type)}</select>`
+          : html`<input type="hidden" name="ro" value="${scope0}"><div class="static-field">${opt.scopes[0].name}</div>`}</label>
+        <label class="field"><span>Triwulan</span><select name="tw">${opt.tws.map((t) => html`<option value="${t.code}" ${t.code === tw0 ? 'selected' : ''}>${t.label}${t.current ? ' · berjalan' : ''}</option>`)}</select></label>
+        <button class="btn primary" data-genbtn>${icon('refresh', 16)} Generate laporan</button>
+      </form>
+      <div class="rpt-live row gap wrap" data-live><span class="live-dot" aria-hidden="true"></span><span class="small" data-livetxt>Siap. Pilih cakupan & triwulan lalu tekan Generate laporan.</span>
+        <label class="check small" style="margin-left:auto"><input type="checkbox" data-auto ${auto ? 'checked' : ''}> Perbarui otomatis saat data berubah</label></div>
+    </div>
+    <div class="card mb no-print" data-progress hidden><h3 class="mb0" data-ptitle>Menyusun laporan…</h3><div class="pbar mt"><span data-pbar style="width:0%"></span></div><ol class="steps mt" data-steps></ol></div>
+    <div class="card mb no-print rpt-ready" data-ready hidden></div>
+    <div data-preview></div>`;
+  const $live = $('[data-live]', view); const $txt = $('[data-livetxt]', view);
+  let current = null; let deck = null; let busy = false; let lastStamp = null;
+
+  function setLive(state, text) { $live.dataset.state = state; $txt.textContent = text; }
+  async function generate({ silent = false } = {}) {
+    if (busy) return; busy = true; $('[data-ready]', view).style.opacity = silent ? '' : '.55';
+    const f = $('[data-gen]', view); const ro = silent && current ? scopeOf() : f.ro.value; const tw = silent && current ? current.tw.code : f.tw.value;
+    history.replaceState(null, '', `#/report?ro=${encodeURIComponent(ro)}&tw=${tw}`);
+    const $p = $('[data-progress]', view); const $steps = $('[data-steps]', view); const $bar = $('[data-pbar]', view);
+    const btn = $('[data-genbtn]', view); btn.disabled = true;
+    $p.hidden = false; $('[data-ptitle]', view).textContent = silent ? 'Data berubah — memperbarui laporan…' : 'Menyusun laporan…';
+    const items = [{ key: 'fetch', label: 'Mengambil data terbaru dari sistem' }];
+    const draw = (doneN, activeN, total) => {
+      $steps.innerHTML = html`${items.map((it, i) => html`<li class="${i < doneN ? 'done' : i === activeN ? 'active' : ''}"><span class="st-ico">${i < doneN ? '✓' : i === activeN ? '' : '·'}</span>${it.label}${it.ms != null && i < doneN ? html` <span class="xs muted">${it.ms} md</span>` : ''}</li>`)}`;
+      $bar.style.width = `${Math.round((doneN / total) * 100)}%`;
+    };
     try {
-      await api.post('/api/monitoring/report-export', { format: 'PPTX', ro: nasional ? 'NASIONAL' : d.ro.id, cycle: cycle.id });
-      const res = await fetch('assets/laporan-template.pptx', { credentials: 'same-origin' });
-      if (!res.ok) throw new Error('Template laporan tidak dapat dimuat.');
-      const me = state.me.user;
-      const out = await buildReportPptx(await res.arrayBuffer(), nasional ? 'NASIONAL' : 'RO', nasional ? b : d,
-        { DIM, DIMS, fmtNum, fmtDate, printedBy: me.name, printedUnit: me.unit_name || '', autoText });
-      saveFile(new Blob([out.bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), out.filename);
-      toast(`PowerPoint ${out.slides} slide berhasil dibuat.`, 'success');
-    } catch (ex) { toast(ex.message || 'Gagal menyusun PowerPoint.', 'error'); } finally { btn.disabled = false; btn.innerHTML = label; }
+      draw(0, 0, 8);
+      const t0 = performance.now();
+      const d = await api.get(`/api/monitoring/report?ro=${encodeURIComponent(ro)}&tw=${tw}`);
+      items[0].ms = Math.round(performance.now() - t0);
+      items.push(...d.steps.map((s) => ({ key: s.key, label: s.label, ms: s.ms })), { key: 'preview', label: 'Menyusun pratinjau laporan' }, { key: 'pptx', label: 'Menyusun slide PowerPoint format resmi BRI' });
+      const total = items.length;
+      for (let i = 1; i <= d.steps.length; i++) { draw(i, i, total); await wait(silent ? 120 : 320); }
+      if (d.empty) throw new Error(`Belum ada data assessment untuk ${d.tw.label}.`);
+      const iPrev = d.steps.length + 1; draw(iPrev, iPrev, total);
+      const t1 = performance.now(); $('[data-preview]', view).innerHTML = reportPreview(d); items[iPrev].ms = Math.round(performance.now() - t1);
+      await wait(silent ? 80 : 250); draw(iPrev + 1, iPrev + 1, total);
+      const t2 = performance.now(); const me = state.me.user;
+      deck = await buildReportPptx(await loadTemplate(), d.kind, d, { DIM, DIMS, fmtNum, fmtDate, printedBy: me.name, printedUnit: me.account_type === 'FUNGSIONAL' ? '' : me.unit_name || '', autoText: d.autoText });
+      items[iPrev + 1].ms = Math.round(performance.now() - t2);
+      draw(total, -1, total);
+      current = d; lastStamp = d.stamp;
+      const scopeName = d.kind === 'NASIONAL' ? 'Konsolidasi Nasional' : d.ro.name;
+      $('[data-ready]', view).hidden = false;
+      $('[data-ready]', view).innerHTML = html`<div class="row gap wrap"><div style="flex:1;min-width:240px"><div class="badge ok">Laporan siap</div><h3 class="mb0 mt">${d.tw.label} — ${scopeName}</h3>
+          <p class="small muted mb0">Digenerate ${hhmm(d.generatedAt)} · ${deck.slides} slide PowerPoint · data agregat terbaru${d.tw.partial ? ` (TW berjalan s.d. ${fmtDate(d.tw.partial)})` : ''}</p></div>
+        <button class="btn primary" data-pptx>${icon('download', 16)} Unduh PowerPoint</button><button class="btn ghost" data-print>${icon('file', 16)} Cetak / PDF</button></div>`;
+      setLive('ok', `Data terkini · laporan digenerate ${hhmm(d.generatedAt)}. Sistem memantau perubahan data setiap 15 detik.`);
+      setTimeout(() => { if ($p.isConnected) $p.hidden = true; }, silent ? 1200 : 2200);
+      if (silent) toast('Ada data baru — laporan diperbarui otomatis.', 'success');
+    } catch (ex) { $p.hidden = true; setLive('err', ex.message || 'Gagal menyusun laporan.'); toast(ex.message || 'Gagal menyusun laporan.', 'error'); }
+    finally { busy = false; btn.disabled = false; $('[data-ready]', view).style.opacity = ''; }
+  }
+  const scopeOf = () => (current ? (current.kind === 'NASIONAL' ? 'NASIONAL' : current.ro.id) : null);
+  on(view, 'submit', '[data-gen]', (e) => { e.preventDefault(); generate(); });
+  on(view, 'change', '[data-gen] select', () => { if (current) setLive('stale', 'Pilihan berubah — tekan Generate laporan untuk menyusun laporan baru.'); });
+  on(view, 'change', '[data-auto]', (e) => { auto = e.target.checked; try { localStorage.setItem('wb-report-auto', auto ? '1' : '0'); } catch { /* */ } });
+  on(view, 'click', '[data-regen]', () => generate());
+  on(view, 'click', '[data-print]', () => { api.post('/api/monitoring/report-export', { format: 'PDF', ro: scopeOf(), tw: current.tw.code }).catch(() => {}); window.print(); });
+  on(view, 'click', '[data-pptx]', async () => {
+    try {
+      await api.post('/api/monitoring/report-export', { format: 'PPTX', ro: scopeOf(), tw: current.tw.code });
+      saveFile(new Blob([deck.bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), deck.filename);
+      toast(`PowerPoint ${deck.slides} slide diunduh.`, 'success');
+    } catch (ex) { toast(ex.message, 'error'); }
   });
+  // Pantau perubahan data (ringan: hanya tanda tangan data) → laporan tampak real-time.
+  const timer = setInterval(async () => {
+    if (!view.isConnected) { clearInterval(timer); return; }
+    if (!current || busy || document.hidden) return;
+    try {
+      const { stamp } = await api.get('/api/monitoring/report-stamp');
+      if (stamp === lastStamp) return;
+      if (auto) generate({ silent: true });
+      else { lastStamp = stamp; $txt.innerHTML = html`Ada data baru sejak laporan digenerate. <button class="btn sm primary" data-regen>Generate ulang</button>`; $live.dataset.state = 'stale'; }
+    } catch { /* abaikan; coba lagi pada putaran berikutnya */ }
+  }, 15000);
+  generate();
 }

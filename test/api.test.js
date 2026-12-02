@@ -36,9 +36,9 @@ test('Atasan hanya melihat agregat unitnya, tidak bisa dashboard CTR/RO', async 
   assert.equal((await a.get('/api/provider/overview')).status, 403);
 });
 test('Admin RO: rincian demografis butuh izin CTR (BR-11)', async () => {
-  const ro = await login('90000002'); const ctr = await login('90000001');
+  const ro = await login('81000006'); const ctr = await login('80000001');
   assert.equal((await ro.get('/api/analytics/overview?view=ro&groupBy=gender')).status, 403);
-  const cand = (await ctr.get('/api/admin/grants')).body.candidates.find((c) => c.pn === '90000002');
+  const cand = (await ctr.get('/api/admin/grants')).body.candidates.find((c) => c.pn === '81000006');
   assert.equal((await ctr.post('/api/admin/grants', { grantee_id: cand.id, days: 7, reason: 'uji' })).status, 200);
   assert.equal((await ro.get('/api/analytics/overview?view=ro&groupBy=gender')).status, 200);
 });

@@ -20,6 +20,15 @@ const logPart = (userId, programCode, activity, ref = null) => {
   db.run('INSERT INTO participations(user_id,program_id,activity,ref,created_at) VALUES(?,?,?,?,?)', userId, p?.id ?? null, activity, ref, iso());
 };
 
+// Akun FUNGSIONAL (Admin CTR/RO) bukan pegawai: tidak boleh membuat/membaca data wellbeing pribadi.
+const FUNCTIONAL_OK = [['GET', /^\/me$/], ['PUT', /^\/profile\/prefs$/], ['GET', /^\/programs(\/[^/]+)?$/], ['GET', /^\/events$/], ['GET', /^\/contents(\/\d+)?$/],
+  ['GET', /^\/timeline$/], ['GET', /^\/consent\/text$/], ['GET', /^\/notifications$/], ['POST', /^\/notifications\//], ['GET', /^\/stream$/]];
+router.use((req, res, next) => {
+  if (req.user?.account_type !== 'FUNGSIONAL') return next();
+  if (FUNCTIONAL_OK.some(([m, re]) => m === req.method && re.test(req.path))) return next();
+  res.status(403).json({ error: 'Akun fungsional tidak memiliki fitur wellbeing pribadi. Gunakan akun pribadi Anda.' });
+});
+
 // ---------------- Profil & status ----------------
 router.get('/me', (req, res) => {
   const u = req.user;

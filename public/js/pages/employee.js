@@ -377,9 +377,11 @@ export async function profile(view) {
   const prefs = u.prefs || {};
   view.innerHTML = html`<div class="grid g-main"><div class="stack">
     <div class="card"><div class="row gap nowrap"><div class="avatar lg">${initials(u.name)}</div><div><h2 class="mb0">${u.name}</h2><p class="muted mb0">${u.position}</p><div class="row" style="margin-top:6px">${u.roleLabels.map((r) => html`<span class="badge">${r}</span>`)}</div></div></div>
-      <dl class="kv mt"><dt>Personal Number</dt><dd>${u.pn}</dd><dt>Unit kerja</dt><dd>${u.unit_name || '-'}</dd><dt>Wilayah</dt><dd>${u.ro_name || '-'}</dd><dt>Status</dt><dd>${u.employment_type}</dd>
+      ${u.account_type === 'FUNGSIONAL' ? html`<dl class="kv mt"><dt>ID akun fungsional</dt><dd>${u.pn}</dd><dt>Cakupan</dt><dd>${u.ro_name || 'Nasional'}</dd><dt>Jenis akun</dt><dd><span class="badge">Akun fungsional</span></dd></dl>
+      <p class="xs muted mb0 mt">Akun ini terpisah dari akun pribadi pegawai: tidak memiliki data wellbeing pribadi dan hanya untuk tugas administrasi. Setiap aktivitas tetap tercatat di audit log.</p></div>`
+      : html`<dl class="kv mt"><dt>Personal Number</dt><dd>${u.pn}</dd><dt>Unit kerja</dt><dd>${u.unit_name || '-'}</dd><dt>Wilayah</dt><dd>${u.ro_name || '-'}</dd><dt>Status</dt><dd>${u.employment_type}</dd>
         ${u.unit_id ? html`<dt>Tahap karier</dt><dd>${me.stageLabel}</dd>` : ''}${u.leads_unit_name ? html`<dt>Memimpin</dt><dd>${u.leads_unit_name}</dd>` : ''}</dl>
-      <p class="xs muted mb0 mt">Data kepegawaian bersumber dari HRIS (dummy). Perubahan data dilakukan melalui HC.</p></div>
+      <p class="xs muted mb0 mt">Data kepegawaian bersumber dari HRIS (dummy). Perubahan data dilakukan melalui HC.</p></div>`}
     ${u.unit_id ? html`<div class="card"><h3>Partisipasi wellbeing</h3><div class="row gap mb">${p.counts.map((c) => html`<span class="badge gray">${ACT[c.activity] || c.activity}: ${c.c}</span>`)}</div>
       ${p.participations.length ? html`<div class="tbl-wrap"><table class="tbl"><tbody>${p.participations.slice(0, 15).map((x) => html`<tr><td>${ACT[x.activity] || x.activity}</td><td>${x.program || x.ref || '-'}</td><td class="xs muted">${fmtDate(x.created_at)}</td></tr>`)}</tbody></table></div>` : empty('Belum ada partisipasi tercatat.')}</div>
     <div class="card"><h3>Mood 14 hari terakhir</h3><div class="mood-strip">${mood.map((m) => html`<div class="d" title="${m.date}: ${MOODS[m.mood].label}">${weather(m.mood, 30, false)}<br>${m.date.slice(8)}</div>`)}</div>${mood.length ? '' : html`<p class="small muted">Belum ada check-in.</p>`}</div>` : ''}

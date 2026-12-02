@@ -136,10 +136,11 @@ function seed() {
       const pn = u.pn || String(++pnSeq + Math.floor(rnd() * 7));
       if (!u.pn) pnSeq = Number(pn);
       const r = db.run(`INSERT INTO users(pn,name,email,phone,password_hash,gender,birth_date,join_date,position,job_grade,employment_type,unit_id,ro_id,leads_unit_id,provider_type,onboarded_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, pn, u.name, u.email || `${u.name.toLowerCase().replace(/[^a-z]+/g, '.')}@bri.co.id`, u.phone || `08${Math.floor(1e9 + rnd() * 8e9)}`,
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, pn, u.name, 'email' in u ? u.email : `${u.name.toLowerCase().replace(/[^a-z]+/g, '.')}@bri.co.id`, 'phone' in u ? u.phone : `08${Math.floor(1e9 + rnd() * 8e9)}`,
         pwHash, u.gender, u.birth_date, u.join_date, u.position, u.job_grade, u.employment_type || 'Tetap', u.unit_id, u.ro_id, u.leads_unit_id || null, u.provider_type || null, u.onboarded_at === undefined ? iso(u.join_date) : u.onboarded_at);
       const id = Number(r.lastInsertRowid);
-      db.run('INSERT INTO user_roles(user_id,role) VALUES(?,?)', id, 'PEKERJA');
+      if (u.functional) db.run("UPDATE users SET account_type='FUNGSIONAL' WHERE id=?", id);
+      else db.run('INSERT INTO user_roles(user_id,role) VALUES(?,?)', id, 'PEKERJA');
       for (const role of u.roles || []) db.run('INSERT INTO user_roles(user_id,role) VALUES(?,?)', id, role);
       const full = { ...u, id, pn };
       if (!u.noPopulation) users.push(full);
@@ -160,8 +161,19 @@ function seed() {
 
     // Akun demo
     const demo = {};
-    demo.ctr = addUser({ pn: '90000001', name: 'Dewi Kartikasari', gender: 'P', birth_date: '1982-04-12', join_date: '2006-03-01', position: 'Group Head Culture Transformation', job_grade: 16, unit_id: 'GRP-CTR', ro_id: 'KP', roles: ['SUPER_ADMIN'] });
-    demo.ro = addUser({ pn: '90000002', name: 'Rizal Ramadhan', gender: 'L', birth_date: '1987-09-03', join_date: '2011-07-18', position: 'Regional HC Business Partner (RHCBP)', job_grade: 13, unit_id: 'RO-JKT1', ro_id: 'RO-JKT1', roles: ['ADMIN_RO'] });
+    // Akun pribadi (pegawai) — tidak lagi memegang peran admin.
+    demo.dewi = addUser({ pn: '90000001', name: 'Dewi Kartikasari', gender: 'P', birth_date: '1982-04-12', join_date: '2006-03-01', position: 'Group Head Culture Transformation', job_grade: 16, unit_id: 'GRP-CTR', ro_id: 'KP', leads_unit_id: 'GRP-CTR', roles: ['ATASAN'] });
+    demo.rizal = addUser({ pn: '90000002', name: 'Rizal Ramadhan', gender: 'L', birth_date: '1987-09-03', join_date: '2011-07-18', position: 'Regional HC Business Partner (RHCBP)', job_grade: 13, unit_id: 'RO-JKT1', ro_id: 'RO-JKT1' });
+    // Akun FUNGSIONAL (tanpa identitas pribadi, bukan bagian populasi pegawai): Admin CTR & Admin per RO/RAO.
+    // email/phone diisi tetap agar urutan bilangan acak seed tidak bergeser.
+    const fn = (pn, name, position, ro_id, role) => addUser({ pn, name, position, ro_id, unit_id: null, roles: [role], functional: true, noPopulation: true, email: null, phone: null, gender: null, birth_date: null, join_date: null, job_grade: null, employment_type: 'Fungsional', onboarded_at: null });
+    demo.ctr = fn('80000001', 'Admin CTR', 'Akun fungsional Super Admin — Culture Transformation Group', 'KP', 'SUPER_ADMIN');
+    for (const r of BRI.REGIONS) {
+      const no = String(r.no).padStart(2, '0'); const city = r.city;
+      const a = fn(`810000${no}`, `Admin RO ${city}`, `Akun fungsional Admin Regional Office ${city}`, `RO-${r.code}`, 'ADMIN_RO');
+      fn(`820000${no}`, `Admin RAO ${city}`, `Akun fungsional Admin Regional Audit Office ${city}`, `RAO-${r.code}`, 'ADMIN_RO');
+      if (r.code === 'JKT1') demo.ro = a;
+    }
     demo.gh = addUser({ pn: '90000003', name: 'Hendra Wijaya', gender: 'L', birth_date: '1979-01-21', join_date: '2003-02-10', position: 'Group Head Digital Retail Banking', job_grade: 17, unit_id: 'GRP-DGT', ro_id: 'KP', leads_unit_id: 'GRP-DGT', roles: ['ATASAN'] });
     demo.rceo = addUser({ pn: '90000004', name: 'Sri Handayani', gender: 'P', birth_date: '1975-06-30', join_date: '1999-08-01', position: 'Regional CEO Jakarta 1', job_grade: 18, unit_id: 'RO-JKT1', ro_id: 'RO-JKT1', leads_unit_id: 'RO-JKT1', roles: ['ATASAN'] });
     demo.hsc = addUser({ pn: '90000005', name: 'Laras Puspitasari, M.Psi., Psikolog', gender: 'P', birth_date: '1988-02-14', join_date: '2022-01-01', position: 'Konselor HSC (Teman Cerita)', job_grade: null, unit_id: null, ro_id: null, provider_type: 'HSC', employment_type: 'Mitra', roles: ['PIHAK_KETIGA'], noPopulation: true });
@@ -192,19 +204,19 @@ function seed() {
       addUser(p);
     }
     // Pimpinan & admin RO lain (dari populasi)
-    const leaders = { 'GRP-CTR': demo.ctr.id };
+    const leaders = { 'GRP-CTR': demo.dewi.id };
     for (const [id] of ROS) {
       if (id !== 'RO-JKT1') {
         const inRo = users.filter((u) => u.unit_id === id);
         db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', id, `Regional CEO ${ROS.find((r) => r[0] === id)[1].replace('Regional Office ', '')}`, inRo[0].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRo[0].id, 'ATASAN');
-        db.run('UPDATE users SET position=? WHERE id=?', 'Regional HC Business Partner (RHCBP)', inRo[1].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRo[1].id, 'ADMIN_RO');
+        db.run('UPDATE users SET position=? WHERE id=?', 'Regional HC Business Partner (RHCBP)', inRo[1].id); // pegawai; peran admin dipegang akun fungsional
       }
     }
     // Kepala Audit Region & admin (koordinator) setiap RAO
     for (const [id, name] of RAOS) {
       const inRao = users.filter((u) => u.unit_id === id);
       db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', id, `Kepala ${name}`, inRao[0].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRao[0].id, 'ATASAN');
-      db.run('UPDATE users SET position=? WHERE id=?', 'Koordinator HC RAO', inRao[1].id); db.run('INSERT INTO user_roles VALUES(?,?)', inRao[1].id, 'ADMIN_RO');
+      db.run('UPDATE users SET position=? WHERE id=?', 'Koordinator HC RAO', inRao[1].id); // pegawai; peran admin dipegang akun fungsional
       // Akun demo tetap untuk RAO Jakarta 1
       if (id === 'RAO-JKT1') { db.run("UPDATE users SET pn='90000011' WHERE id=?", inRao[0].id); db.run("UPDATE users SET pn='90000010' WHERE id=?", inRao[1].id); }
     }

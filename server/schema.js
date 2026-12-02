@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users(
   employment_type TEXT, unit_id TEXT REFERENCES units(id), ro_id TEXT,
   leads_unit_id TEXT REFERENCES units(id), provider_type TEXT,
   onboarded_at TEXT, prefs TEXT NOT NULL DEFAULT '{}', is_active INTEGER NOT NULL DEFAULT 1,
+  account_type TEXT NOT NULL DEFAULT 'PERSONAL', -- PERSONAL (pegawai/mitra) | FUNGSIONAL (akun admin tanpa identitas pribadi)
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS ix_users_unit ON users(unit_id);
 CREATE INDEX IF NOT EXISTS ix_users_ro ON users(ro_id);

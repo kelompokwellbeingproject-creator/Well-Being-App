@@ -66,6 +66,20 @@ function periodLabel(code) {
   const [y, mc] = code.split('-');
   return `${MONTH_NAME[MONTH_CODE.indexOf(mc)] || mc} ${y}`;
 }
+// ---------- Triwulan (TW) ----------
+const ROMAN = ['I', 'II', 'III', 'IV'];
+const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Kode TW dari tanggal: '2026-Q4'. */
+function twOf(date) { const d = new Date(date); return `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`; }
+function isTwCode(code) { return /^\d{4}-Q[1-4]$/.test(String(code || '')); }
+/** Rentang & label TW: { code, label, start, end } (tanggal YYYY-MM-DD, inklusif). */
+function twInfo(code) {
+  if (!isTwCode(code)) return null;
+  const y = Number(code.slice(0, 4)); const q = Number(code.slice(-1));
+  return { code, year: y, q, label: `TW ${ROMAN[q - 1]} ${y}`, start: ymdLocal(new Date(y, (q - 1) * 3, 1)), end: ymdLocal(new Date(y, q * 3, 0)) };
+}
+/** TW sebelumnya. */
+function prevTw(code) { const t = twInfo(code); return t.q === 1 ? `${t.year - 1}-Q4` : `${t.year}-Q${t.q - 1}`; }
 function periodSortKey(code) { const [y, mc] = code.split('-'); return Number(y) * 100 + MONTH_CODE.indexOf(mc); }
 function nextWindow(date, months = [5, 10]) {
   const d = new Date(date); const y = d.getFullYear(), m = d.getMonth() + 1;
@@ -178,6 +192,6 @@ function suppress(rows, minN, { complementary = true } = {}) {
 
 module.exports = {
   DIMENSIONS, DIM_LABEL, CATEGORIES, CAT_LABEL, STAGE_LABEL, MONTH_NAME,
-  categoryOf, scoreAnswers, parseMonths, periodOf, isWindowOpen, periodLabel, periodSortKey, nextWindow,
+  categoryOf, scoreAnswers, parseMonths, periodOf, twOf, twInfo, prevTw, isTwCode, isWindowOpen, periodLabel, periodSortKey, nextWindow,
   careerStage, compareScores, addWorkdays, riskTier, recommend, suppress,
 };

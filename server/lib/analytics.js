@@ -155,6 +155,30 @@ function overview(o) {
   };
 }
 
+/**
+ * Aktivitas wellbeing dalam rentang tanggal (mis. satu triwulan) — HANYA agregat.
+ * Check-in suasana hati & partisipasi program disupresi bila jumlah pegawai < anonymity_min_n.
+ * @param {object} scope { unitPath?, roId? }  @param {string} from YYYY-MM-DD  @param {string} to YYYY-MM-DD (inklusif)
+ */
+function activity(scope, from, to) {
+  const minN = params.num('anonymity_min_n');
+  const pop = population(scope); const set = new Set(pop.map((u) => u.id));
+  if (pop.length < minN) return { suppressed: true, minN };
+  const moods = db.all('SELECT user_id, mood FROM moods WHERE date >= ? AND date <= ?', from, to).filter((r) => set.has(r.user_id));
+  const moodUsers = new Set(moods.map((r) => r.user_id)).size;
+  const dist = {}; moods.forEach((r) => (dist[r.mood] = (dist[r.mood] || 0) + 1));
+  const mood = moodUsers < minN ? { suppressed: true, users: null } : { users: moodUsers, checkins: moods.length, rate: Math.round((moodUsers / pop.length) * 1000) / 10,
+    pct: Object.fromEntries(Object.entries(dist).map(([k, v]) => [k, Math.round((v / moods.length) * 1000) / 10])) };
+  const rows = db.all(`SELECT p.user_id, p.activity, pr.name program, pr.dimension FROM participations p LEFT JOIN programs pr ON pr.id=p.program_id
+    WHERE p.created_at >= ? AND p.created_at < ?`, from, `${to}T23:59:59.999Z`).filter((r) => set.has(r.user_id));
+  const participants = new Set(rows.map((r) => r.user_id)).size;
+  const byDim = {}; const byProg = {};
+  rows.forEach((r) => { if (r.dimension) byDim[r.dimension] = (byDim[r.dimension] || 0) + 1; if (r.program) byProg[r.program] = (byProg[r.program] || 0) + 1; });
+  const participation = participants < minN ? { suppressed: true, participants: null, activities: rows.length } : { participants, activities: rows.length, rate: Math.round((participants / pop.length) * 1000) / 10,
+    byDimension: byDim, topPrograms: Object.entries(byProg).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count })) };
+  return { suppressed: false, minN, population: pop.length, mood, participation };
+}
+
 /** Kondisi kritis per unit untuk notifikasi intervensi (agregat, tanpa identitas). */
 function criticalUnits(period) {
   const minN = params.num('anonymity_min_n'), critical = params.num('critical_pct');
@@ -173,4 +197,4 @@ function criticalUnits(period) {
   return out;
 }
 
-module.exports = { groupRows, moodWeekly, participation, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };
+module.exports = { groupRows, moodWeekly, participation, activity, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };

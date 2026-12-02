@@ -43,11 +43,11 @@ test('ZIP: tulis lalu baca kembali identik (stored & deflate)', async () => {
 test('Laporan RO: memakai layout template resmi, XML valid, teks berbahaya di-escape', async () => {
   const { buildReportPptx } = await import('../public/js/report-pptx.js');
   const { readZip } = await import('../public/js/pptx.js');
-  const get = await as('90000001');
-  const d = await get('/api/monitoring/case?ro=RO-JKT1');
+  const get = await as('80000001');
+  const d = await get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q4');
   d.case.ro_analysis = 'Uji <script>alert(1)</script> & "kutip" \u0001';
   const out = await buildReportPptx(TEMPLATE, 'RO', d, ctx);
-  assert.match(out.filename, /^Laporan-Wellbeing-RO-Jakarta-1-.*\.pptx$/);
+  assert.match(out.filename, /^Laporan-Wellbeing-TW-IV-2026-RO-Jakarta-1-.*\.pptx$/);
   const z = await readZip(out.bytes);
   const txt = (n) => new TextDecoder().decode(z.get(n));
   const slides = [...z.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
@@ -68,11 +68,23 @@ test('Laporan RO: memakai layout template resmi, XML valid, teks berbahaya di-es
   assert.ok(!all.includes('Rina'), 'tidak memuat nama pegawai');
 });
 
+test('Laporan TW tanpa siklus monitoring (TW III 2026) tetap tersusun', async () => {
+  const { buildReportPptx } = await import('../public/js/report-pptx.js');
+  const get = await as('81000006');
+  const d = await get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q3');
+  assert.equal(d.cycle, null); assert.equal(d.case, null); assert.equal(d.periodLabel, 'Mei 2026');
+  const out = await buildReportPptx(TEMPLATE, 'RO', d, ctx);
+  assert.ok(out.slides >= 10);
+  const n = await (await as('80000001'))('/api/monitoring/report?ro=NASIONAL&tw=2026-Q3');
+  assert.equal(n.cycle, null);
+  assert.ok((await buildReportPptx(TEMPLATE, 'NASIONAL', n, ctx)).slides >= 8);
+});
+
 test('Laporan Nasional: tabel 36 RO/RAO terbagi beberapa slide', async () => {
   const { buildReportPptx } = await import('../public/js/report-pptx.js');
   const { readZip } = await import('../public/js/pptx.js');
-  const get = await as('90000001');
-  const b = await get('/api/monitoring/board');
+  const get = await as('80000001');
+  const b = await get('/api/monitoring/report?ro=NASIONAL&tw=2026-Q4');
   const out = await buildReportPptx(TEMPLATE, 'NASIONAL', b, ctx);
   const z = await readZip(out.bytes);
   const all = [...z.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).map((n) => new TextDecoder().decode(z.get(n))).join('');

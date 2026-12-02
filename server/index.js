@@ -66,7 +66,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   createApp().listen(port, () => {
     console.log(`BRI Wellbeing Hub berjalan di http://localhost:${port}`);
-    console.log('Akun demo: PN 12345678 (pekerja) / 90000001 (super admin) — password: Wellbeing@2026');
+    console.log('Akun demo: PN 12345678 (pekerja) / 80000001 (Admin CTR) / 81000006 (Admin RO Jakarta 1) — password: Wellbeing@2026');
   });
   jobs.start();
 }

@@ -34,7 +34,7 @@ const ROUTES = [
   { path: '/unit/followup', page: P('monitoring', 'ukoFollowup'), title: 'Tugas Unit', roles: ['ATASAN'] },
   { path: '/ro/monitoring', page: P('monitoring', 'roMonitoring'), title: 'Monitoring Wilayah', roles: ['ADMIN_RO'] },
   { path: '/ctr/monitoring', page: P('monitoring', 'ctrMonitoring'), title: 'Monitoring Wilayah', roles: ['SUPER_ADMIN'] },
-  { path: '/report', page: P('monitoring', 'report'), title: 'Cetak Laporan & Kesimpulan', roles: ['ADMIN_RO', 'SUPER_ADMIN', 'ATASAN'] },
+  { path: '/report', page: P('monitoring', 'report'), title: 'Laporan Wellbeing per Triwulan', roles: ['ADMIN_RO', 'SUPER_ADMIN', 'ATASAN'] },
   { path: '/ro/dashboard', page: P('dash', 'roDash'), title: 'Dashboard Regional Office', roles: ['ADMIN_RO'] },
   { path: '/ro/events', page: P('admin', 'eventsAdmin'), title: 'Kelola Wellbeing Calendar', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/ro/programs', page: P('admin', 'programsAdmin'), title: 'Kelola Program', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
@@ -62,11 +62,12 @@ function navGroups() {
   const g = [];
   // "Tugas unit" hanya untuk pimpinan di wilayah (RO/KC/KCP/Kantor Kas/BRI Unit); unit Kantor Pusat dipantau langsung oleh CTR.
   const regional = state.me?.user?.leads_unit_path && !state.me.user.leads_unit_path.startsWith('/KP/');
-  if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ...(regional ? [['#/unit/followup', 'clipboard', 'Tugas unit']] : [])] });
-  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/ro/monitoring', 'activity', 'Monitoring wilayah'], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/ro/events', 'calendar', 'Kelola Kalender'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
+  const leadsRegion = state.me?.user?.leads_unit_id && state.me.user.leads_unit_id === state.me.user.ro_id; // RCEO / Kepala RAO
+  if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ...(regional ? [['#/unit/followup', 'clipboard', 'Tugas unit']] : []), ...(leadsRegion ? [['#/report', 'file', 'Laporan TW wilayah']] : [])] });
+  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/ro/monitoring', 'activity', 'Monitoring wilayah'], ['#/report', 'file', 'Laporan TW'], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/ro/events', 'calendar', 'Kelola Kalender'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
   if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
-    ['#/ctr/monitoring', 'activity', 'Monitoring wilayah'], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/research', 'flask', 'Piloting & Riset'], ['#/ctr/instrument', 'file', 'Instrumen'],
+    ['#/ctr/monitoring', 'activity', 'Monitoring wilayah'], ['#/report', 'file', 'Laporan TW'], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/research', 'flask', 'Piloting & Riset'], ['#/ctr/instrument', 'file', 'Instrumen'],
     ['#/ctr/rules', 'sliders', 'Parameter & Aturan'], ['#/ro/events', 'calendar', 'Kalender Nasional'], ['#/ro/programs', 'grid', 'Program'],
     ['#/ctr/content', 'book', 'Konten'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;
@@ -105,7 +106,7 @@ function markActive(hash) {
     if (act && !acc.classList.contains('open')) setAcc(acc.dataset.acc, true);
   });
 }
-const homeRoute = () => (state.me?.user?.unit_id ? '#/home' : has('PIHAK_KETIGA') ? '#/provider' : has('SUPER_ADMIN') ? '#/ctr/dashboard' : '#/profile');
+const homeRoute = () => (state.me?.user?.unit_id ? '#/home' : has('PIHAK_KETIGA') ? '#/provider' : has('SUPER_ADMIN') ? '#/ctr/monitoring' : has('ADMIN_RO') ? '#/ro/monitoring' : '#/profile');
 
 function applyPrefs() {
   const p = state.me?.user?.prefs || {};
@@ -116,6 +117,8 @@ function applyPrefs() {
 function shell() {
   const u = state.me.user;
   const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Program'], ['#/history', 'clipboard', 'Hasil'], ['#/calendar', 'calendar', 'Kalender'], ['#/profile', 'user', 'Profil']]
+    : has('SUPER_ADMIN') ? [['#/ctr/monitoring', 'activity', 'Monitoring'], ['#/report', 'file', 'Laporan'], ['#/ctr/dashboard', 'chart', 'Dashboard'], ['#/profile', 'user', 'Akun']]
+    : has('ADMIN_RO') ? [['#/ro/monitoring', 'activity', 'Monitoring'], ['#/report', 'file', 'Laporan'], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/profile', 'user', 'Akun']]
     : [['#/provider', 'clipboard', 'Klien'], ['#/notifications', 'bell', 'Notifikasi'], ['#/profile', 'user', 'Profil']];
   $('#root').innerHTML = html`
   <div class="app" id="app">
@@ -128,7 +131,7 @@ function shell() {
         <a class="nav-link" href="#/profile" title="Profil, privasi & tampilan">${icon('settings', 18)}<span class="lbl">Profil, Privasi & Tampilan</span></a>
         <button class="nav-link link-btn" data-logout style="width:100%;color:#E8F1FF" title="Keluar">${icon('logout', 18)}<span class="lbl">Keluar</span></button>
         <button class="nav-link link-btn nav-collapse" data-navmode style="width:100%;color:#E8F1FF" title="Ubah tampilan menu">${icon('sidebar', 18)}<span class="lbl">Ringkas menu</span></button></div>
-      <div class="me-card"><div class="avatar">${initials(u.name)}</div><div class="small lbl" style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${u.name}</b><span style="opacity:.75">PN ${u.pn} · ${u.unit_name || u.position}</span></div></div>
+      <div class="me-card"><div class="avatar">${initials(u.name)}</div><div class="small lbl" style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${u.name}</b><span style="opacity:.75">${u.account_type === 'FUNGSIONAL' ? `ID ${u.pn} · Akun fungsional` : `PN ${u.pn} · ${u.unit_name || u.position}`}</span></div></div>
     </aside>
     <div class="main">
       <header class="topbar">

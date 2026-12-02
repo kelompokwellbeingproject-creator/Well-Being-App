@@ -31,14 +31,14 @@ test('csvCell mencegah formula injection', () => {
 });
 
 test('[TINGGI] Stored XSS: program dengan tautan javascript: ditolak', async () => {
-  const ro = await login('90000002');
+  const ro = await login('81000006');
   const r = await ro.post('/api/admin/programs', { code: 'XSS1', name: 'Tes', dimension: 'SOUL', action: 'javascript:alert(document.cookie)' });
   assert.equal(r.status, 400);
   const ok = await ro.post('/api/admin/programs', { code: 'YOGA-RO', name: 'Yoga RO', dimension: 'PHYSIC' });
   assert.equal(ok.status, 200);
 });
 test('[TINGGI] Stored XSS: siaran dengan link javascript: ditolak', async () => {
-  const ro = await login('90000002');
+  const ro = await login('81000006');
   assert.equal((await ro.post('/api/admin/broadcast', { title: 'a', body: 'b', link: 'javascript:alert(1)', notify: true })).status, 400);
   assert.equal((await ro.post('/api/admin/broadcast', { title: 'a', body: 'b', dimension: '<img>' })).status, 400);
 });
@@ -51,7 +51,7 @@ test('[TINGGI] Booking dengan slot milik jenis layanan lain ditolak', async () =
   assert.equal((await e.post('/api/bookings', { type: 'CFP', slotId: cfp.id })).status, 409, 'slot tidak bisa dibooking dua kali');
 });
 test('[TINGGI] Parameter: anonimitas tidak bisa < 5 dan nilai tidak valid tidak tersimpan sebagian', async () => {
-  const c = await login('90000001');
+  const c = await login('80000001');
   assert.equal((await c.put('/api/admin/params', { anonymity_min_n: '2' })).status, 400);
   assert.equal((await c.put('/api/admin/params', { max_recommendations: '3', cutoff_penguatan: '90' })).status, 400);
   const p = (await c.get('/api/admin/params')).body;
@@ -68,14 +68,14 @@ test('[SEDANG] Leaderboard: kalori/jarak tidak wajar & backdate ditolak', async 
   assert.equal((await e.post('/api/challenges/WAM/log', { minutes: 590 })).status, 400, 'total per hari > 600 menit');
 });
 test('[SEDANG] Instrumen FINAL tidak bisa dikembalikan ke PILOT', async () => {
-  const c = await login('90000001');
+  const c = await login('80000001');
   const ins = (await c.get('/api/admin/instruments')).body.find((i) => i.code === 'WB-MINI');
   assert.equal((await c.put(`/api/admin/instruments/${ins.id}`, { status: 'FINAL' })).status, 200);
   assert.equal((await c.put(`/api/admin/instruments/${ins.id}`, { status: 'PILOT' })).status, 409);
   assert.equal((await c.put(`/api/admin/items/${ins.items[0].id}`, { text: 'ubah' })).status, 409);
 });
 test('[SEDANG] Izin akses hanya untuk RHCBP; role Atasan wajib unit valid', async () => {
-  const c = await login('90000001');
+  const c = await login('80000001');
   const users = (await c.get('/api/admin/users?q=12345678')).body.users;
   assert.equal((await c.post('/api/admin/grants', { grantee_id: users[0].id, days: 7, reason: 'x' })).status, 400);
   assert.equal((await c.put(`/api/admin/users/${users[0].id}`, { roles: ['PEKERJA', 'ATASAN'], leads_unit_id: 'TIDAK-ADA' })).status, 400);
@@ -85,9 +85,9 @@ test('[RENDAH] Input tidak valid tidak menyebabkan error 500', async () => {
   assert.equal((await e.get('/api/events?from=bukan-tanggal&to=xx')).status, 200);
   assert.equal((await e.post('/api/posts/999999/like')).status, 404);
   assert.equal((await e.put('/api/profile/prefs', { textSize: '<script>' })).status, 400);
-  const ro = await login('90000002');
+  const ro = await login('81000006');
   assert.equal((await ro.post('/api/admin/events', { title: 'x', start_at: 'bukan tanggal' })).status, 400);
-  const c = await login('90000001');
+  const c = await login('80000001');
   assert.equal((await c.get('/api/analytics/overview?view=ctr&unit=TIDAK-ADA')).status, 403);
 });
 test('[RENDAH] Login PN tidak terdaftar & PN terdaftar memberi pesan sama', async () => {
@@ -101,7 +101,7 @@ test('[TINGGI] Audit log tidak membocorkan identitas pegawai dengan rujukan risi
   const db = require('../server/db');
   const u = db.get("SELECT pn, name FROM users WHERE unit_id='GRP-RMG' LIMIT 1");
   db.run("INSERT INTO audit_logs(actor_id,actor_pn,action,target_user_id,detail,created_at) SELECT id, pn, 'REFERRAL_CONSENT_YES', id, '{\"referral\":1}', '2026-12-01T00:00:00Z' FROM users WHERE pn=?", u.pn);
-  const c = await login('90000001');
+  const c = await login('80000001');
   const all = JSON.stringify((await c.get('/api/admin/audit')).body);
   assert.ok(!all.includes(u.name), 'nama pegawai tidak boleh muncul pada entri rujukan');
   const byName = (await c.get(`/api/admin/audit?q=${encodeURIComponent(u.name)}`)).body;
@@ -110,7 +110,7 @@ test('[TINGGI] Audit log tidak membocorkan identitas pegawai dengan rujukan risi
 
 // ---------- Siklus monitoring (matriks kewenangan CTR → RO → UKO) ----------
 test('[MONITORING] Admin RO hanya dapat membuka & mengubah kasus wilayahnya; kolom CTR terkunci', async () => {
-  const ro = await login('90000002');
+  const ro = await login('81000006');
   const d = (await ro.get('/api/monitoring/case')).body;
   assert.equal(d.ro.id, 'RO-JKT1'); assert.equal(d.role, 'RO');
   assert.ok(!JSON.stringify(d).includes('"user_id"'), 'tidak ada data individu');
@@ -123,7 +123,7 @@ test('[MONITORING] Admin RO hanya dapat membuka & mengubah kasus wilayahnya; kol
   assert.equal((await ro.get('/api/monitoring/board')).status, 403);
 });
 test('[MONITORING] Alur tahap: RO 1→2→3, CTR validasi 3→4; RO tidak bisa melompat ke 4', async () => {
-  const ro = await login('90000002'); const ctr = await login('90000001');
+  const ro = await login('81000006'); const ctr = await login('80000001');
   const bdg = (await ctr.get('/api/monitoring/case?ro=RO-BDG')).body;
   assert.equal(bdg.case.stage, 2);
   const roB = (await ro.get('/api/monitoring/case')).body; // JKT1 tahap 4
@@ -132,7 +132,7 @@ test('[MONITORING] Alur tahap: RO 1→2→3, CTR validasi 3→4; RO tidak bisa m
   assert.equal((await ctr.put(`/api/monitoring/case/${bdg.case.id}`, { ctr_validation: 'VALID', priority: true, priority_reason: 'Uji', stage: 4 })).status, 200);
 });
 test('[MONITORING] Pimpinan UKO hanya memperbarui laporan action plan unitnya', async () => {
-  const kc = await login('90000009'); const ro = await login('90000002');
+  const kc = await login('90000009'); const ro = await login('81000006');
   const mine = (await kc.get('/api/monitoring/my-plans')).body;
   assert.ok(mine.plans.length >= 1); assert.ok(mine.plans.every((p) => p.unit_id.startsWith('RO-JKT1-KC1')));
   const p = mine.plans[0];
@@ -145,13 +145,13 @@ test('[MONITORING] Pimpinan UKO hanya memperbarui laporan action plan unitnya', 
   assert.equal((await kc.post(`/api/monitoring/case/${mine.case.id}/notes`, { kind: 'EVIDENCE', body: 'Data lokal' })).status, 200);
 });
 test('[MONITORING] Pengingat unit kecil tidak membuka jumlah pegawai yang belum mengisi', async () => {
-  const ro = await login('90000002');
+  const ro = await login('81000006');
   const r = (await ro.post('/api/monitoring/remind', { unit_id: 'RO-JKT1-KC1-KK1' })).body;
   assert.equal(r.sent, null);
   assert.equal((await ro.post('/api/monitoring/remind', { unit_id: 'RO-MDN-KC1' })).status, 403);
 });
 test('[MONITORING] Tabel UKO & rincian dashboard menyupresi unit yang sama (tanpa celah selisih)', async () => {
-  const ro = await login('90000002');
+  const ro = await login('81000006');
   const d = (await ro.get('/api/monitoring/case')).body;
   const ov = (await ro.get('/api/analytics/overview?view=ro&unit=RO-JKT1-KC1&groupBy=unit')).body;
   for (const r of ov.breakdown.filter((x) => !String(x.id).includes(':'))) {
@@ -161,7 +161,7 @@ test('[MONITORING] Tabel UKO & rincian dashboard menyupresi unit yang sama (tanp
 });
 
 test('[LAPORAN] Unduhan laporan PowerPoint/PDF: hak akses per wilayah & tercatat di audit', async () => {
-  const ro = await login('90000002'); // Admin RO Jakarta 1
+  const ro = await login('81000006'); // Admin RO Jakarta 1
   assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'RO-JKT1' })).status, 200);
   assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'RO-MDN' })).status, 403);
   assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'NASIONAL' })).status, 403);
@@ -169,9 +169,53 @@ test('[LAPORAN] Unduhan laporan PowerPoint/PDF: hak akses per wilayah & tercatat
   assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'KC-TIDAK-ADA' })).status, 404);
   const emp = await login('12345678');
   assert.equal((await emp.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'RO-JKT1' })).status, 403);
-  const ctr = await login('90000001');
+  const ctr = await login('80000001');
   assert.equal((await ctr.post('/api/monitoring/report-export', { format: 'PDF', ro: 'NASIONAL' })).status, 200);
   const logs = await ctr.get('/api/admin/audit?q=report_export');
   const rows = (logs.body.rows || logs.body).filter((r) => r.action === 'REPORT_EXPORT');
   assert.ok(rows.length >= 2, 'unduhan laporan tercatat di audit');
+});
+
+test('[AKUN] Peran admin hanya pada akun fungsional; akun fungsional tanpa data pribadi', async () => {
+  const ctr = await login('80000001');
+  const list = (await ctr.get('/api/admin/users?q=9000000')).body.users;
+  const rizal = list.find((u) => u.pn === '90000002');
+  assert.ok(!rizal.roles.includes('ADMIN_RO'), 'akun pribadi tidak lagi memegang Admin RO');
+  assert.equal((await ctr.put(`/api/admin/users/${rizal.id}`, { roles: ['PEKERJA', 'ADMIN_RO'] })).status, 400);
+  const fn = (await ctr.get('/api/admin/users?q=81000006')).body.users[0];
+  assert.equal(fn.account_type, 'FUNGSIONAL');
+  assert.equal((await ctr.put(`/api/admin/users/${fn.id}`, { roles: ['ADMIN_RO', 'PEKERJA'] })).status, 400);
+  const ro = await login('81000006');
+  const me = (await ro.get('/api/me')).body;
+  assert.equal(me.user.unit_id, null); assert.equal(me.user.birth_date, null);
+  assert.deepEqual(me.user.roles, ['ADMIN_RO']);
+  // Akun fungsional tidak ikut dihitung dalam populasi pegawai.
+  const ov = (await ctr.get('/api/analytics/overview?view=ctr')).body;
+  assert.ok(ov.population < 1600, 'populasi tidak memuat 37 akun fungsional');
+});
+
+test('[LAPORAN TW] RO hanya wilayahnya per TW; CTR semua RO + nasional; data agregat & TW valid', async () => {
+  const ro = await login('81000006'); const ctr = await login('80000001'); const kc = await login('90000009'); const emp = await login('12345678');
+  const opt = (await ro.get('/api/monitoring/report-options')).body;
+  assert.deepEqual(opt.scopes.map((x) => x.id), ['RO-JKT1']);
+  assert.ok(opt.tws.length >= 4 && opt.tws[0].current);
+  assert.equal((await ro.get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q4')).status, 200);
+  assert.equal((await ro.get('/api/monitoring/report?ro=RO-MDN&tw=2026-Q4')).status, 403);
+  assert.equal((await ro.get('/api/monitoring/report?ro=NASIONAL&tw=2026-Q4')).status, 403);
+  assert.equal((await ro.get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q9')).status, 400);
+  assert.equal((await ro.get('/api/monitoring/report?ro=RO-JKT1&tw=2031-Q1')).status, 404);
+  assert.equal((await kc.get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q4')).status, 403, 'pimpinan UKO tidak membuka laporan RO');
+  assert.equal((await emp.get('/api/monitoring/report-options')).status, 403);
+  const c = (await ctr.get('/api/monitoring/report-options')).body;
+  assert.equal(c.scopes.length, 37);
+  const n = await ctr.get('/api/monitoring/report?ro=NASIONAL&tw=2026-Q4');
+  assert.equal(n.status, 200); assert.equal(n.body.cases.length, 36);
+  const r = (await ctr.get('/api/monitoring/report?ro=RO-MDN&tw=2026-Q4')).body;
+  assert.ok(!JSON.stringify(r).match(/"(user_id|pn|birth_date|answers)"/), 'tidak ada data individu');
+  assert.ok(r.plans.every((p) => p.updated_by_name === undefined), 'nama pengubah action plan tidak disertakan');
+  const s1 = (await ctr.get('/api/monitoring/report-stamp')).body.stamp;
+  assert.equal((await ro.post('/api/mood', { mood: 'CERAH' })).status, 403, 'akun fungsional tidak punya data wellbeing pribadi');
+  await emp.post('/api/mood', { mood: 'CERAH' });
+  const s2 = (await ctr.get('/api/monitoring/report-stamp')).body.stamp;
+  assert.notEqual(s1, s2, 'tanda tangan data berubah ketika ada data baru');
 });

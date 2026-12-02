@@ -16,12 +16,16 @@
 | 8 | 12345678 | Kalender → daftar kegiatan besok → CTR jalankan job | Notifikasi H-1 diterima |
 | 9 | 12345678 | Komunitas → pilih minat | Langsung masuk saluran chat; pesan real-time |
 | 10 | 90000003 Atasan | Wellbeing Unit | Hanya agregat Digital Transformation Group; Desk UX (< 5) disembunyikan |
-| 11 | 90000002 RHCBP | Rincian per jenis kelamin | Ditolak sampai CTR memberi izin; setelah izin → tampil (n ≥ 5) |
-| 12 | 90000001 CTR | Parameter: tanggal simulasi 2027-05-03 | Jendela periode Mei terbuka; pegawai diminta mengisi |
-| 13 | 90000001 | Riset → ekspor CSV | ID pseudonim, tanpa PN/nama; tercatat di audit |
+| 11 | 81000006 Admin RO | Rincian per jenis kelamin | Ditolak sampai CTR memberi izin; setelah izin → tampil (n ≥ 5) |
+| 12 | 80000001 Admin CTR | Parameter: tanggal simulasi 2027-05-03 | Jendela periode Mei terbuka; pegawai diminta mengisi |
+| 13 | 80000001 | Riset → ekspor CSV | ID pseudonim, tanpa PN/nama; tercatat di audit |
 | 14 | Pegawai | Profil → tarik consent | Tidak bisa assessment baru; dikecualikan dari dashboard |
-| 15a | 90000001 CTR | Siklus monitoring → kartu RO Surabaya (tahap 3) → validasi & arahan | RO pindah ke tahap 4; Admin RO menerima notifikasi |
-| 15b | 90000002 Admin RO | Monitoring wellbeing → tab 1 ingatkan UKO, tab 2 isu UKO, tab 4 "Jadikan action plan", Cetak laporan | Pengingat tanpa identitas; action plan tersimpan; laporan A4 dengan kesimpulan; **Unduh PowerPoint** menghasilkan .pptx format resmi BRI (cover → daftar isi → isi → penutup) |
+| 15a | 80000001 Admin CTR | Siklus monitoring → kartu RO Surabaya (tahap 3) → validasi & arahan | RO pindah ke tahap 4; Admin RO menerima notifikasi |
+| 15b | 81000006 Admin RO | Monitoring wellbeing → tab 1 ingatkan UKO, tab 2 isu UKO, tab 4 "Jadikan action plan", Laporan TW | Pengingat tanpa identitas; action plan tersimpan; laporan A4 dengan kesimpulan; **Unduh PowerPoint** menghasilkan .pptx format resmi BRI (cover → daftar isi → isi → penutup) |
+| 15c | 81000006 Admin RO | Laporan TW → pilih TW III 2026 → Generate laporan | Langkah proses tampil satu per satu; laporan & PowerPoint TW III (tanpa siklus monitoring) tersusun; hanya RO Jakarta 1 yang dapat dipilih |
+| 15d | 80000001 Admin CTR | Laporan TW → Konsolidasi Nasional, lalu RO Medan → Generate & unduh | PowerPoint nasional (status 36 RO/RAO) dan PowerPoint TW RO Medan terunduh; tercatat di audit `REPORT_GENERATE`/`REPORT_EXPORT` |
+| 15e | 81000006 + 23456789 | Laporan TW terbuka, lalu pegawai melakukan check-in suasana hati | Dalam ≤ 15 detik indikator menampilkan data baru dan laporan diperbarui otomatis (atau tombol "Generate ulang" bila otomatis dimatikan) |
+| 15f | 80000001 Admin CTR | Pengguna & role → beri peran Admin RO ke akun pribadi 90000002 | Ditolak: peran admin hanya untuk akun fungsional; akun fungsional tidak bisa membuka fitur wellbeing pribadi |
 | 15c | 90000009 Pimpinan KC | Tindak lanjut unit → perbarui progres & laporan, kirim evidence | Hanya action plan unitnya; tidak dapat mengubah judul/target |
 | 15 | Semua | Mode mobile 390 px, teks besar, kontras tinggi | Navigasi bawah, tanpa scroll horizontal, terbaca |
 

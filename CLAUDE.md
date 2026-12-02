@@ -25,3 +25,4 @@ Prototipe web system Well-being App BRI (web + mobile/PWA). Bahasa UI: Indonesia
 8. Setiap tautan dari data (program.action, notifikasi.link, media_url) wajib lewat `safeLink()` di server dan `safeHref()` di frontend.
 9. Entri audit yang menyangkut rujukan/konseling harus disamarkan dari tampilan CTR (lihat `SENSITIVE_AUDIT`).
 10. Validasi input di server; error 500 tidak boleh mengirim pesan internal. Setiap perbaikan keamanan → tambah uji di `test/security.test.js`.
+11. Peran Super Admin/Admin RO hanya untuk akun FUNGSIONAL (`users.account_type`), tanpa fitur wellbeing pribadi; akun pribadi tidak boleh memegang peran admin.

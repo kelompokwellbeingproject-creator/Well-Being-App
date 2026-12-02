@@ -464,3 +464,25 @@ a.tab:hover { color: var(--bri-700); }
 .sidebar .nav-link.link-btn { padding: 9px 12px; width: 100%; text-align: left; font-weight: 600; font-size: .93rem; color: #E8F1FF; }
 .sidebar .nav-link.link-btn:hover { background: rgba(255, 255, 255, .09); }
 .app.mini .sidebar .nav-link.link-btn { padding: 10px 0; justify-content: center; }
+
+/* Pusat laporan per TW */
+.rpt-form { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(160px, 1fr) auto; gap: 12px; align-items: end; margin-top: 12px; }
+.rpt-form .field { margin: 0; }
+.static-field { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg, #F6F8FB); font-weight: 600; }
+.rpt-live { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); align-items: center; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: #9AA6BD; flex: none; }
+.rpt-live[data-state="ok"] .live-dot { background: #1E8E5A; box-shadow: 0 0 0 0 rgba(30,142,90,.5); animation: livepulse 2s infinite; }
+.rpt-live[data-state="stale"] .live-dot { background: #E0A21A; }
+.rpt-live[data-state="err"] .live-dot { background: #C93C3C; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(30,142,90,.45); } 70% { box-shadow: 0 0 0 8px rgba(30,142,90,0); } 100% { box-shadow: 0 0 0 0 rgba(30,142,90,0); } }
+.pbar { height: 8px; border-radius: 99px; background: var(--bri-50, #EAF2FC); overflow: hidden; }
+.pbar span { display: block; height: 100%; background: linear-gradient(90deg, #00529C, #0A7BD8); transition: width .3s ease; }
+.steps { list-style: none; padding: 0; margin-bottom: 0; display: grid; gap: 6px; }
+.steps li { display: flex; gap: 10px; align-items: center; font-size: .9rem; color: var(--muted); }
+.steps li.done { color: var(--text, #1F2A44); } .steps li.active { color: #00529C; font-weight: 600; }
+.st-ico { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font-size: .75rem; background: #EEF1F6; flex: none; }
+.steps li.done .st-ico { background: #E3F5EC; color: #1E8E5A; font-weight: 700; }
+.steps li.active .st-ico { border: 2px solid #0A7BD8; border-top-color: transparent; background: transparent; animation: spin .8s linear infinite; }
+.rpt-ready { border-color: #BFE3CF; }
+@media (max-width: 720px) { .rpt-form { grid-template-columns: 1fr; } .rpt-live label { margin-left: 0 !important; } }
+@media (prefers-reduced-motion: reduce) { .steps li.active .st-ico, .rpt-live[data-state="ok"] .live-dot { animation: none; } }

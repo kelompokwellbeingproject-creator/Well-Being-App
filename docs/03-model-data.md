@@ -37,7 +37,7 @@ erDiagram
 | Tabel | Kolom penting (tipe, wajib*) | Keterangan |
 |---|---|---|
 | units | id* TEXT, name*, type* (KP/GROUP/DIVISI/RO/RAO/KC/KCP/KK/UNIT), parent_id, ro_id, path* | Hierarki unit dari HRIS; `path` untuk query subtree. `ro_id` = wilayah koordinasi (RO atau RAO; Kantor Pusat = KP). Nama resmi: `server/data/bri-units.js` |
-| users | id*, pn* CHAR(8) unik, name*, email, phone, password_hash* (scrypt; produksi = SSO), gender, birth_date, join_date, position, job_grade, employment_type, unit_id, ro_id, leads_unit_id, provider_type, onboarded_at, prefs JSON | Sinkron HRIS. `leads_unit_id` = cakupan atasan |
+| users | id*, pn* CHAR(8) unik, name*, email, phone, password_hash* (scrypt; produksi = SSO), gender, birth_date, join_date, position, job_grade, employment_type, unit_id, ro_id, leads_unit_id, provider_type, onboarded_at, prefs JSON, account_type (PERSONAL/FUNGSIONAL) | Sinkron HRIS. `leads_unit_id` = cakupan atasan. Akun FUNGSIONAL (Admin CTR/RO/RAO) tanpa unit_id & data pribadi, `ro_id` = cakupan |
 | user_roles | user_id*, role* (PEKERJA/ATASAN/ADMIN_RO/PIHAK_KETIGA/SUPER_ADMIN) | Role bersifat aditif |
 | consents | user_id*, version*, purposes*, allow_tier2* BOOL, given_at*, withdrawn_at | Riwayat consent (UU PDP) |
 | instruments | code* unik, name*, kind* (MINI/FULL), version*, status* (DRAFT/PILOT/FINAL) | FINAL = butir terkunci |

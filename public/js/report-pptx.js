@@ -113,7 +113,7 @@ function tablePages(deck, title, cols, head, rows, { perPage = 12, rowH = 0.34, 
 function cover(ctx, title) {
   return new Slide('cover')
     .ph('title', title)
-    .ph('subTitle', `${ctx.cycle.title} · Periode assessment ${ctx.periodLabel}`)
+    .ph('subTitle', `${ctx.tw.label} (${ctx.fmtDate(ctx.tw.start)} – ${ctx.fmtDate(ctx.tw.end)})${ctx.tw.partial ? ' · berjalan' : ''} · Periode assessment ${ctx.periodLabel}`)
     .ph('body', `Disusun oleh ${ctx.printedBy}${ctx.printedUnit ? ` · ${ctx.printedUnit}` : ''}`, { idx: 14 })
     .ph('body', new Date(ctx.now).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), { idx: 13 })
     .ph('body', 'Rahasia · Data Agregat Wellbeing', { idx: 15 });
@@ -131,6 +131,52 @@ function agenda(toc) {
 }
 const closing = () => new Slide('closing').ph('title', 'Terima Kasih');
 
+// ---------- Aktivitas wellbeing selama triwulan ----------
+const MOOD = [['CERAH', 'Cerah', 'F5B301'], ['BERAWAN', 'Berawan', '8FB3DE'], ['BERANGIN', 'Berangin', '71C5E8'], ['HUJAN', 'Hujan', '5B7DB1'], ['BADAI', 'Badai', '4B4F7A']];
+function activitySlide(deck, d, ctx) {
+  const { fmtNum, fmtDate, DIM } = ctx; const a = d.activity; const tw = d.tw;
+  const s = deck.content(`Aktivitas Wellbeing ${tw.label}`);
+  if (!a || a.suppressed) { s.box('Aktivitas tidak ditampilkan karena jumlah pegawai di bawah batas anonimitas.', { x: X0, y: Y0, w: W0, h: 1, fill: C.grayBg, pad: 0.25, size: 14, anchor: 'ctr' }); return; }
+  const p = a.participation; const m = a.mood;
+  const heavy = m.suppressed ? null : (m.pct.HUJAN || 0) + (m.pct.BADAI || 0);
+  kpis(s, [
+    { value: p.suppressed ? '–' : `${fmtNum(p.rate, 1)}%`, label: p.suppressed ? 'Pegawai ikut program (di bawah batas tampil)' : `Pegawai ikut program (${p.participants} orang)` },
+    { value: fmtNum(p.activities, 0), label: 'Aktivitas program tercatat' },
+    { value: m.suppressed ? '–' : `${fmtNum(m.rate, 1)}%`, label: m.suppressed ? 'Check-in suasana hati (di bawah batas)' : `Pegawai check-in suasana hati (${m.users})` },
+    { value: heavy == null ? '–' : `${fmtNum(heavy, 1)}%`, label: 'Check-in Hujan/Badai', color: heavy == null ? C.muted : heavy >= 25 ? C.low : heavy >= 15 ? C.mid : C.ok },
+  ]);
+  const y = Y0 + 1.6; const leftW = 6.6;
+  // Sebaran suasana hati (bar bertumpuk)
+  s.text('Sebaran check-in suasana hati', { x: X0, y, w: leftW, h: 0.32, size: 14, bold: true, color: C.navy });
+  if (m.suppressed) s.text('Belum mencapai batas tampil anonimitas.', { x: X0, y: y + 0.45, w: leftW, h: 0.3, size: 12, color: C.muted });
+  else {
+    let bx = X0;
+    MOOD.forEach(([k, label, col]) => { const v = m.pct[k] || 0; const w = leftW * v / 100; if (w < 0.01) return;
+      s.box(w >= 0.55 ? `${fmtNum(v, 0)}%` : '', { x: bx, y: y + 0.45, w, h: 0.48, fill: col, size: 11, bold: true, color: k === 'CERAH' || k === 'BERAWAN' || k === 'BERANGIN' ? C.ink : C.white, align: 'center', anchor: 'ctr', name: `Mood ${label}` }); bx += w; });
+    MOOD.forEach(([, label, col], i) => { const lx = X0 + i * 1.32; s.box(null, { x: lx, y: y + 1.08, w: 0.16, h: 0.16, fill: col, shape: 'ellipse' }); s.text(label, { x: lx + 0.22, y: y + 1.03, w: 1.05, h: 0.26, size: 11, color: C.muted }); });
+  }
+  // Partisipasi per aspek
+  const y2 = y + 1.45;
+  s.text('Partisipasi program per aspek', { x: X0, y: y2, w: leftW, h: 0.32, size: 14, bold: true, color: C.navy });
+  const dims = p.suppressed ? [] : Object.entries(p.byDimension).sort((q, r) => r[1] - q[1]);
+  const maxV = Math.max(1, ...dims.map(([, v]) => v));
+  if (!dims.length) s.text(p.suppressed ? 'Belum mencapai batas tampil anonimitas.' : 'Belum ada aktivitas tercatat.', { x: X0, y: y2 + 0.45, w: leftW, h: 0.3, size: 12, color: C.muted });
+  dims.slice(0, 4).forEach(([k, v], i) => {
+    const ry = y2 + 0.42 + i * 0.29; const col = (DIM[k]?.color || '#55648A').replace('#', '');
+    s.text(DIM[k]?.happy || k, { x: X0, y: ry, w: 1.8, h: 0.3, size: 12, color: C.ink });
+    s.box(null, { x: X0 + 1.85, y: ry + 0.05, w: Math.max(0.05, 3.9 * v / maxV), h: 0.22, fill: col, name: 'Bar partisipasi' });
+    s.text(fmtNum(v, 0), { x: X0 + 1.95 + 3.9 * v / maxV, y: ry, w: 0.8, h: 0.3, size: 11, bold: true, color: C.ink });
+  });
+  // Panel kanan: program terbanyak + agenda monitoring
+  const lines = [];
+  if (!p.suppressed && p.topPrograms.length) { lines.push({ text: 'Program terbanyak diikuti', size: 11, color: C.muted, gap: 0.02 }); p.topPrograms.slice(0, 3).forEach((t) => lines.push({ text: `${t.name} · ${fmtNum(t.count, 0)}`, size: 12, bold: true, gap: 0.02, maxLines: 1 })); lines[lines.length - 1].gap = 0.14; }
+  lines.push({ text: 'Agenda monitoring triwulan ini', size: 11, color: C.muted, gap: 0.02 });
+  if (d.agenda?.length) d.agenda.slice(0, 3).forEach((g) => lines.push({ text: `${fmtDate(g.date)} — ${g.activity}`, size: 11, maxLines: 2, gap: 0.04 }));
+  else lines.push({ text: d.cycle ? 'Tidak ada agenda terjadwal pada triwulan ini.' : 'Belum ada siklus monitoring pada triwulan ini.', size: 12, color: C.muted });
+  sidePanel(s, 'Sorotan triwulan', lines, { x: 7.55, y, w: X0 + W0 - 7.55, h: YMAX - y });
+  note(s, `Periode ${fmtDate(tw.start)} – ${fmtDate(tw.partial || tw.end)}${tw.partial ? ' (triwulan berjalan)' : ''}. Kelompok < ${a.minN} pegawai tidak ditampilkan.`, { y: YMAX - 0.3, h: 0.3, w: leftW });
+}
+
 // ---------- Laporan RO / RAO ----------
 function roSlides(deck, d, ctx) {
   const { DIM, DIMS, fmtNum, fmtDate } = ctx; const o = d.overview; const c = d.case;
@@ -140,13 +186,13 @@ function roSlides(deck, d, ctx) {
     { value: o.suppressed ? '–' : fmtNum(o.overall, 1), label: 'Indeks wellbeing', color: scoreColor(o.suppressed ? null : o.overall) },
     { value: o.suppressed ? '–' : `${fmtNum(o.responseRate, 1)}%`, label: `Partisipasi${o.suppressed ? '' : ` (${o.n} dari ${o.population})`}` },
     { value: d.issues.length, label: 'Isu teridentifikasi', color: d.issues.length ? C.low : C.ok },
-    { value: c.stage >= 6 ? 'Selesai' : `${c.stage}/5`, label: c.stage >= 6 ? 'Siklus monitoring' : `Tahap: ${STAGE_SHORT[c.stage - 1] || '-'}` },
+    !c ? { value: '—', label: 'Belum ada siklus monitoring' } : { value: c.stage >= 6 ? 'Selesai' : `${c.stage}/5`, label: c.stage >= 6 ? 'Siklus monitoring' : `Tahap: ${STAGE_SHORT[c.stage - 1] || '-'}` },
   ]);
   y += 0.3;
-  const concl = clip(d.autoConclusion, W0 - 0.5, 14, c.priority ? 7 : 9);
+  const concl = clip(d.autoConclusion, W0 - 0.5, 14, c?.priority ? 7 : 9);
   const hC = textHeight(concl, W0 - 0.5, 14, false, 1.3) + 0.4;
   s.box(concl, { x: X0, y, w: W0, h: hC, fill: C.grayBg, radius: 0.04, pad: 0.25, size: 14, color: C.ink, lineSpacing: 110, name: 'Ringkasan' });
-  if (c.priority) s.box([{ runs: [{ text: '⚑ Dalam perhatian khusus Pusat (CTR): ', bold: true, color: C.low }, { text: clip(c.priority_reason || '-', W0 - 4, 12, 1) }] }], { x: X0, y: Math.min(y + hC + 0.2, YMAX - 0.5), w: W0, h: 0.5, fill: C.lowBg, radius: 0.1, pad: [0.25, 0.08, 0.25, 0.08], size: 12, anchor: 'ctr', name: 'Perhatian khusus' });
+  if (c?.priority) s.box([{ runs: [{ text: '⚑ Dalam perhatian khusus Pusat (CTR): ', bold: true, color: C.low }, { text: clip(c.priority_reason || '-', W0 - 4, 12, 1) }] }], { x: X0, y: Math.min(y + hC + 0.2, YMAX - 0.5), w: W0, h: 0.5, fill: C.lowBg, radius: 0.1, pad: [0.25, 0.08, 0.25, 0.08], size: 12, anchor: 'ctr', name: 'Perhatian khusus' });
 
   // 2. Kondisi per aspek
   s = deck.content('Kondisi per Aspek Wellbeing');
@@ -162,6 +208,8 @@ function roSlides(deck, d, ctx) {
     ], { x: 8.75, y: Y0, w: 3.98, h: 3.95 });
     note(s, `Skala 0–100. Kategori: Baik ≥ 70 · Perlu Penguatan 50–69 · Perlu Dukungan < 50. Responden ${o.n} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
   }
+
+  activitySlide(deck, d, ctx);
 
   // 3. Per unit kerja (UKO)
   const rows = d.table.rows.map((r) => {
@@ -191,7 +239,8 @@ function roSlides(deck, d, ctx) {
     });
   });
 
-  // 5. Analisis wilayah & arahan Pusat (dua kolom)
+  // 5. Analisis wilayah & arahan Pusat (dua kolom) — hanya bila ada siklus monitoring pada TW ini
+  if (c) {
   s = deck.content('Analisis Wilayah & Arahan Pusat');
   const half = (W0 - 0.3) / 2; const ph = YMAX - Y0;
   sidePanel(s, 'Analisis RO/RAO', [{ text: c.ro_analysis || 'Belum diisi.', size: 13, maxLines: 16, color: c.ro_analysis ? C.ink : C.muted }], { x: X0, y: Y0, w: half, h: ph, fill: C.grayBg });
@@ -201,6 +250,7 @@ function roSlides(deck, d, ctx) {
     { text: 'Target', size: 11, color: C.muted, gap: 0 }, { text: c.target || '—', size: 13, maxLines: 3 },
     { text: 'Standar tindak lanjut', size: 11, color: C.muted, gap: 0 }, { text: c.standard || '—', size: 13, maxLines: 3 },
   ], { x: X0 + half + 0.3, y: Y0, w: half, h: ph });
+  }
 
   // 6. Rekomendasi ide intervensi (kartu per aspek)
   const groups = d.ideas.map((g) => ({ g, color: g.dimension === 'PARTISIPASI' ? '55648A' : (DIM[g.dimension]?.color || '#55648A').replace('#', '') }));
@@ -232,18 +282,19 @@ function roSlides(deck, d, ctx) {
     return [clip(p.unit_name, 2.3, 11, 2), { lines: [clip(p.title, 4.3, 11, 2, true), ...(extra ? [clip(extra, 4.3, 9.5, 2)] : [])], bold: false },
       clip(p.target_metric || '-', 2.1, 11, 2), p.due_date ? fmtDate(p.due_date) : '-', { text: st[0], color: st[1], fill: st[2], bold: true }, { text: `${p.progress}%`, bold: true }];
   });
-  if (pr.length) tablePages(deck, 'Action Plan & Progres', [{ w: 2.5 }, { w: 4.5 }, { w: 2.3 }, { w: 1.1 }, { w: 1.12 }, { w: 0.6, align: 'right' }], ['Unit', 'Action plan', 'Target', 'Tenggat', 'Status', { text: '%', align: 'right' }], pr, { perPage: 7, rowH: 0.6 });
+  if (!c) { const s4 = deck.content('Tindak Lanjut Monitoring'); s4.box(`Belum ada siklus monitoring yang berjalan pada ${d.tw.label}. Tindak lanjut wilayah dicatat pada siklus monitoring berikutnya.`, { x: X0, y: Y0, w: W0, h: 1.1, fill: C.grayBg, pad: 0.25, size: 14, anchor: 'ctr' }); }
+  else if (pr.length) tablePages(deck, 'Action Plan & Progres', [{ w: 2.5 }, { w: 4.5 }, { w: 2.3 }, { w: 1.1 }, { w: 1.12 }, { w: 0.6, align: 'right' }], ['Unit', 'Action plan', 'Target', 'Tenggat', 'Status', { text: '%', align: 'right' }], pr, { perPage: 7, rowH: 0.6 });
   else { const s4 = deck.content('Action Plan & Progres'); s4.box('Belum ada action plan untuk siklus ini.', { x: X0, y: Y0, w: W0, h: 1, fill: C.grayBg, pad: 0.25, size: 14, anchor: 'ctr' }); }
 
   // 8. Kesimpulan (+ evaluasi CTR)
-  const kes = [c.ro_conclusion || d.autoConclusion, c.evaluation && `Evaluasi CTR: ${c.evaluation}`, c.next_cycle && `Next cycle: ${c.next_cycle}`].filter(Boolean).join('\n');
+  const kes = [c?.ro_conclusion, d.autoConclusion, c?.evaluation && `Evaluasi CTR: ${c.evaluation}`, c?.next_cycle && `Next cycle: ${c.next_cycle}`].filter(Boolean).join('\n');
   const lt = longText(deck, 'Kesimpulan', kes);
   if (lt.bottom + 1.7 <= YMAX && !o.suppressed) {
     const worst = DIMS.filter((k) => o.dims[k]).sort((a, b) => o.dims[a].avg - o.dims[b].avg)[0];
     const done = d.plans.filter((p) => p.status === 'SELESAI').length;
     kpis(lt.s, [
       { value: DIM[worst].label, label: 'Aspek fokus intervensi berikutnya', color: C.low, bg: C.lowBg },
-      { value: `${done}/${d.plans.length}`, label: 'Action plan selesai', color: C.blue },
+      c ? { value: `${done}/${d.plans.length}`, label: 'Action plan selesai', color: C.blue } : { value: d.activity?.participation?.rate != null ? `${fmtNum(d.activity.participation.rate, 1)}%` : '–', label: 'Pegawai ikut program triwulan ini', color: C.blue },
       { value: d.issues.filter((i) => i.severity === 'TINGGI').length, label: 'Isu prioritas tinggi', color: C.low },
     ], lt.bottom + 0.3);
   }
@@ -258,11 +309,11 @@ function nasionalSlides(deck, b, ctx) {
   let y = kpis(s, [
     { value: o.suppressed ? '–' : fmtNum(o.overall, 1), label: 'Indeks wellbeing nasional', color: scoreColor(o.suppressed ? null : o.overall) },
     { value: o.suppressed ? '–' : `${fmtNum(o.responseRate, 1)}%`, label: `Partisipasi${o.suppressed ? '' : ` (${fmtNum(o.n, 0)} dari ${fmtNum(o.population, 0)})`}` },
-    { value: prio.length, label: 'RO/RAO perhatian khusus', color: prio.length ? C.low : C.ok },
-    { value: `${done}/${plans}`, label: 'Action plan selesai' },
+    b.cycle ? { value: prio.length, label: 'RO/RAO perhatian khusus', color: prio.length ? C.low : C.ok } : { value: `${b.cases.filter((c) => !c.suppressed && c.overall < 60).length}`, label: 'RO/RAO dengan indeks < 60', color: C.mid },
+    b.cycle ? { value: `${done}/${plans}`, label: 'Action plan selesai' } : { value: b.cases.reduce((a, c) => a + (c.critical || 0), 0), label: 'Isu kritis seluruh wilayah', color: C.low },
   ]);
   y += 0.3;
-  const t = clip(ctx.autoText, W0 - 0.5, 14, 6);
+  const t = clip(b.autoText || ctx.autoText, W0 - 0.5, 14, 6);
   const hT = textHeight(t, W0 - 0.5, 14, false, 1.3) + 0.4;
   s.box(t, { x: X0, y, w: W0, h: hT, fill: C.grayBg, radius: 0.04, pad: 0.25, size: 14, lineSpacing: 110, name: 'Ringkasan' });
   y += hT + 0.3;
@@ -280,23 +331,32 @@ function nasionalSlides(deck, b, ctx) {
   if (o.suppressed) s.box('Responden nasional belum mencukupi.', { x: X0, y: Y0, w: W0, h: 1, fill: C.grayBg, pad: 0.25, size: 14, anchor: 'ctr' });
   else {
     aspectBars(s, o, ctx);
-    // status siklus ringkas
+    // status siklus ringkas (bila ada siklus pada TW ini)
     const byStage = [1, 2, 3, 4, 5, 6].map((n) => b.cases.filter((c) => (n === 6 ? c.stage >= 6 : c.stage === n)).length);
-    sidePanel(s, 'Progres siklus wilayah', [...STAGE_SHORT, 'Selesai'].map((l, i) => ({ text: `${l}: ${byStage[i]} wilayah`, size: 12, gap: 0.04 })), { x: 8.75, y: Y0, w: 3.98, h: 3.95 });
+    if (b.cycle) sidePanel(s, 'Progres siklus wilayah', [...STAGE_SHORT, 'Selesai'].map((l, i) => ({ text: `${l}: ${byStage[i]} wilayah`, size: 12, gap: 0.04 })), { x: 8.75, y: Y0, w: 3.98, h: 3.95 });
+    else { const ent = ctx.DIMS.filter((k) => o.dims[k]).sort((q, r) => o.dims[q].avg - o.dims[r].avg); sidePanel(s, 'Sorotan', [{ text: 'Paling perlu perhatian', size: 11, color: C.muted, gap: 0 }, { text: `${ctx.DIM[ent[0]].happy} · ${fmtNum(o.dims[ent[0]].avg, 1)}`, size: 14, bold: true, color: C.low }, { text: 'Belum ada siklus monitoring pada triwulan ini.', size: 12, color: C.muted }], { x: 8.75, y: Y0, w: 3.98, h: 3.95 }); }
     note(s, `Skala 0–100. Kategori: Baik ≥ 70 · Perlu Penguatan 50–69 · Perlu Dukungan < 50. Responden ${fmtNum(o.n, 0)} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
   }
 
-  const stageLabel = (n) => (n >= 6 ? 'Selesai' : STAGE_SHORT[n - 1] || '-');
+  activitySlide(deck, b, ctx);
+
+  const stageLabel = (n) => (n == null ? '–' : n >= 6 ? 'Selesai' : STAGE_SHORT[n - 1] || '-');
   const rows = b.cases.map((c) => [{ text: `${c.priority ? '⚑ ' : ''}${short(c.ro_name)}`, bold: !!c.priority, color: c.priority ? C.low : undefined }, stageLabel(c.stage),
     c.suppressed ? { text: '–', color: C.muted } : { text: fmtNum(c.overall, 1), bold: true, color: scoreColor(c.overall), fill: scoreBg(c.overall) },
     `${fmtNum(c.rate, 0)}%`, { text: String(c.critical ?? 0), color: c.critical ? C.low : undefined, bold: !!c.critical },
     c.ctr_validation === 'VALID' ? 'Valid' : c.ctr_validation === 'PERLU_REVISI' ? 'Perlu revisi' : '–', `${c.plansDone}/${c.plans}`]);
   const R = { align: 'right' };
-  tablePages(deck, 'Status Siklus per RO/RAO', [{ w: 3.3 }, { w: 2.4 }, { w: 1.2, ...R }, { w: 1.4, ...R }, { w: 1.2, ...R }, { w: 1.4 }, { w: 1.22, ...R }],
+  if (!b.cycle) {
+    tablePages(deck, 'Kondisi per RO/RAO', [{ w: 4.6 }, { w: 1.8, ...R }, { w: 1.9, ...R }, { w: 1.9, ...R }, { w: 1.92, ...R }],
+      ['RO/RAO', { text: 'Indeks', align: 'right' }, { text: 'Periode lalu', align: 'right' }, { text: 'Partisipasi', align: 'right' }, { text: 'Isu kritis', align: 'right' }],
+      b.cases.map((c) => [short(c.ro_name), c.suppressed ? { text: '–', color: C.muted } : { text: fmtNum(c.overall, 1), bold: true, color: scoreColor(c.overall), fill: scoreBg(c.overall) },
+        c.prevOverall == null ? '–' : fmtNum(c.prevOverall, 1), `${fmtNum(c.rate, 0)}%`, { text: String(c.critical ?? 0), color: c.critical ? C.low : undefined, bold: !!c.critical }]),
+      { perPage: 12, rowH: 0.33, footer: '"–" = responden di bawah batas anonimitas.' });
+  } else tablePages(deck, 'Status Siklus per RO/RAO', [{ w: 3.3 }, { w: 2.4 }, { w: 1.2, ...R }, { w: 1.4, ...R }, { w: 1.2, ...R }, { w: 1.4 }, { w: 1.22, ...R }],
     ['RO/RAO', 'Tahap', { text: 'Indeks', align: 'right' }, { text: 'Partisipasi', align: 'right' }, { text: 'Isu kritis', align: 'right' }, 'Validasi', { text: 'Action plan', align: 'right' }], rows,
     { perPage: 12, rowH: 0.33, footer: '⚑ = ditetapkan dalam perhatian khusus. "–" = responden di bawah batas anonimitas.' });
 
-  chunk(prio, 6).forEach((part, pi) => {
+  if (b.cycle) chunk(prio, 6).forEach((part, pi) => {
     const s2 = deck.content('RO/RAO dalam Perhatian Khusus', null, { cont: pi > 0 });
     if (!part.length) { s2.box('Tidak ada RO/RAO yang ditetapkan dalam perhatian khusus.', { x: X0, y: Y0, w: W0, h: 1, fill: C.okBg, pad: 0.25, size: 14, color: C.ok, anchor: 'ctr' }); return; }
     const cw = (W0 - 0.3) / 2; const ch = 1.4;
@@ -309,14 +369,14 @@ function nasionalSlides(deck, b, ctx) {
     });
   });
 
-  const lt = longText(deck, 'Kesimpulan & Rekomendasi', `${ctx.autoText}\nRekomendasi: lanjutkan intervensi pada aspek prioritas di wilayah perhatian khusus, pastikan pelaporan UKO berkala, dan evaluasi efektivitas pada periode assessment berikutnya.`);
+  const lt = longText(deck, 'Kesimpulan & Rekomendasi', `${b.autoText || ctx.autoText}\nRekomendasi: lanjutkan intervensi pada aspek prioritas di wilayah perhatian khusus, pastikan pelaporan UKO berkala, dan evaluasi efektivitas pada periode assessment berikutnya.`);
   if (lt.bottom + 1.7 <= YMAX && !o.suppressed) {
     const { DIM, DIMS } = ctx;
     const worst = DIMS.filter((k) => o.dims[k]).sort((a, c) => o.dims[a].avg - o.dims[c].avg)[0];
     kpis(lt.s, [
       { value: DIM[worst].label, label: 'Aspek prioritas nasional', color: C.low, bg: C.lowBg },
-      { value: `${b.cases.filter((c) => c.stage >= 4).length}/${b.cases.length}`, label: 'Wilayah di tahap tindak lanjut atau lebih', color: C.blue },
-      { value: `${done}/${plans}`, label: 'Action plan selesai', color: C.blue },
+      b.cycle ? { value: `${b.cases.filter((c) => c.stage >= 4).length}/${b.cases.length}`, label: 'Wilayah di tahap tindak lanjut atau lebih', color: C.blue } : { value: b.activity?.participation?.rate != null ? `${fmtNum(b.activity.participation.rate, 1)}%` : '–', label: 'Pegawai ikut program triwulan ini', color: C.blue },
+      b.cycle ? { value: `${done}/${plans}`, label: 'Action plan selesai', color: C.blue } : { value: b.cases.reduce((a, c) => a + (c.critical || 0), 0), label: 'Isu kritis seluruh wilayah', color: C.low },
     ], lt.bottom + 0.3);
   }
 }
@@ -325,19 +385,19 @@ function nasionalSlides(deck, b, ctx) {
  * Susun file .pptx laporan.
  * @param {Uint8Array|ArrayBuffer} template  isi public/assets/laporan-template.pptx
  * @param {'RO'|'NASIONAL'} kind
- * @param {object} data  respons /api/monitoring/case (RO) atau /api/monitoring/board (NASIONAL)
+ * @param {object} data  respons /api/monitoring/report?ro=&tw= (kind RO atau NASIONAL)
  * @param {object} ctx   { DIM, DIMS, fmtNum, fmtDate, printedBy, printedUnit, now, autoText (nasional) }
  * @returns {Promise<{ bytes: Uint8Array, filename: string, slides: number }>}
  */
 export async function buildReportPptx(template, kind, data, ctx0) {
-  const ctx = { ...ctx0, cycle: data.cycle, periodLabel: data.periodLabel, now: ctx0.now || new Date() };
-  const title = kind === 'NASIONAL' ? 'Laporan Monitoring Wellbeing Nasional' : `Laporan Monitoring Wellbeing ${data.ro.name}`;
-  ctx.subtitle = `${kind === 'NASIONAL' ? 'Seluruh BRI' : data.ro.name} · ${data.cycle.title} · Periode ${data.periodLabel}`;
+  const ctx = { ...ctx0, cycle: data.cycle, tw: data.tw, periodLabel: data.periodLabel, now: ctx0.now || new Date() };
+  const title = kind === 'NASIONAL' ? `Laporan Wellbeing Nasional ${data.tw.label}` : `Laporan Wellbeing ${data.tw.label} ${data.ro.name}`;
+  ctx.subtitle = `${kind === 'NASIONAL' ? 'Konsolidasi Nasional' : data.ro.name} · ${data.tw.label}${data.tw.partial ? ' (berjalan)' : ''} · Periode assessment ${data.periodLabel}`;
   const deck = new Deck(ctx);
   if (kind === 'NASIONAL') nasionalSlides(deck, data, ctx); else roSlides(deck, data, ctx);
   const slides = [cover(ctx, title), agenda(deck.toc), ...deck.slides, closing()];
   const bytes = await buildDeck(template, slides, { title, subject: ctx.subtitle });
   const slug = (kind === 'NASIONAL' ? 'Nasional' : short(data.ro.name)).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const ymd = new Date(ctx.now).toISOString().slice(0, 10);
-  return { bytes, filename: `Laporan-Wellbeing-${slug}-${data.periodLabel.replace(/\s+/g, '-')}-${ymd}.pptx`, slides: slides.length };
+  return { bytes, filename: `Laporan-Wellbeing-${data.tw.label.replace(/\s+/g, '-')}-${slug}-${ymd}.pptx`, slides: slides.length };
 }

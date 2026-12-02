@@ -104,22 +104,27 @@ router.put('/cycles/:id', (req, res) => {
   } catch (e) { if (!e.status) console.error(e); bad(res, e.status ? e.message : 'Terjadi kesalahan pada server.', e.status || 500); }
 });
 
+/** Baris per RO/RAO (agregat) untuk papan CTR & laporan nasional. cycle boleh null (TW tanpa siklus monitoring). */
+function regionRows(cycle, period) {
+  return db.all("SELECT u.id ro_id, u.name ro_name, u.type ro_type FROM units u WHERE u.type IN ('RO','RAO') ORDER BY u.type DESC, u.name").map((ro) => {
+    const c = cycle ? caseRow(cycle.id, ro.ro_id) : { stage: null, priority: 0, ctr_validation: 'BELUM' };
+    const t = M.unitTable(unitOf(ro.ro_id), period);
+    const top = t.rows.find((r) => r.id === ro.ro_id);
+    const issues = M.identifyIssues(t);
+    const plans = cycle ? plansOf(c.id) : [];
+    const worst = top?.dims ? Object.entries(top.dims).sort((a, b) => b[1].dukungan - a[1].dukungan)[0] : null;
+    return { ...c, ro_name: ro.ro_name, ro_type: ro.ro_type, overall: top?.overall ?? null, prevOverall: top?.prevOverall ?? null, rate: top?.rate ?? null, suppressed: !top || top.suppressed || top.hidden,
+      worst: worst ? { dimension: worst[0], dukungan: worst[1].dukungan } : null, issues: issues.length, critical: issues.filter((i) => i.kind === 'KRITIS').length,
+      plans: plans.length, plansDone: plans.filter((p) => p.status === 'SELESAI').length, progress: plans.length ? Math.round(plans.reduce((x, p) => x + p.progress, 0) / plans.length) : 0 };
+  });
+}
+
 // ---------- Papan pipeline CTR (konsolidasi seluruh RO) ----------
 router.get('/board', (req, res) => {
   if (!has(req.user, 'SUPER_ADMIN')) return bad(res, 'Hanya CTR.', 403);
   const cycle = activeCycle(Number(req.query.cycle) || null); if (!cycle) return res.json({ cycle: null, cases: [], stages: M.STAGES });
   const period = db.get("SELECT 1 FROM assessments WHERE period_code=? AND status='SUBMITTED' LIMIT 1", cycle.period_code) ? cycle.period_code : M.latestPeriod();
-  const cases = db.all("SELECT u.id ro_id, u.name ro_name, u.type ro_type FROM units u WHERE u.type IN ('RO','RAO') ORDER BY u.type DESC, u.name").map((ro) => {
-    const c = caseRow(cycle.id, ro.ro_id);
-    const t = M.unitTable(unitOf(ro.ro_id), period);
-    const top = t.rows.find((r) => r.id === ro.ro_id);
-    const issues = M.identifyIssues(t);
-    const plans = plansOf(c.id);
-    const worst = top?.dims ? Object.entries(top.dims).sort((a, b) => b[1].dukungan - a[1].dukungan)[0] : null;
-    return { ...c, ro_name: ro.ro_name, ro_type: ro.ro_type, overall: top?.overall ?? null, prevOverall: top?.prevOverall ?? null, rate: top?.rate ?? null, suppressed: !top || top.suppressed || top.hidden,
-      worst: worst ? { dimension: worst[0], dukungan: worst[1].dukungan } : null, issues: issues.length, critical: issues.filter((i) => i.kind === 'KRITIS').length,
-      plans: plans.length, plansDone: plans.filter((p) => p.status === 'SELESAI').length, progress: plans.length ? Math.round(plans.reduce((s, p) => s + p.progress, 0) / plans.length) : 0 };
-  });
+  const cases = regionRows(cycle, period);
   audit(req, 'VIEW_MONITORING_BOARD', null, { cycle: cycle.id });
   res.json({ cycle: { ...cycle, tw_plan: JSON.parse(cycle.tw_plan || '[]') }, period, periodLabel: R.periodLabel(period), stages: M.STAGES, cases, national: A.overview({ label: 'Seluruh BRI', scope: {}, groupBy: 'ro', period }) });
 });
@@ -136,22 +141,161 @@ router.get('/case', (req, res) => {
   res.json(b);
 });
 
+// ================= Laporan per Triwulan (TW) =================
+// RO/RAO: laporan kondisi wilayahnya per TW. CTR: laporan TW setiap RO/RAO + konsolidasi nasional.
+// Seluruh angka berasal dari analytics.js/monitoring.js (agregat + supresi); tidak ada data individu.
+const ymd = (d) => new Date(d).toISOString().slice(0, 10);
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const tgl = (s) => { const [y, m, d] = s.split('-').map(Number); return `${d} ${BLN[m - 1]} ${y}`; };
+const periodsAvail = () => db.all("SELECT DISTINCT period_code p FROM assessments WHERE status='SUBMITTED'").map((r) => r.p).sort((a, b) => R.periodSortKey(a) - R.periodSortKey(b));
+/** Periode assessment yang berlaku pada akhir TW (atau hari ini bila TW masih berjalan). */
+function twPeriod(tw) {
+  const end = new Date(Math.min(new Date(tw.end + 'T23:59:59'), +params.now()));
+  const want = R.periodOf(end, R.parseMonths(params.str('period_months')));
+  const avail = periodsAvail().filter((p) => R.periodSortKey(p) <= R.periodSortKey(want));
+  return avail[avail.length - 1] || null;
+}
+const cycleForTw = (tw) => db.get('SELECT * FROM monitoring_cycles WHERE start_date <= ? AND end_date >= ? ORDER BY id DESC LIMIT 1', tw.end, tw.start);
+/** Daftar TW yang dapat dilaporkan: dari TW assessment pertama s.d. TW berjalan (terbaru di atas). */
+function twOptions() {
+  const first = db.get("SELECT min(submitted_at) t FROM assessments WHERE status='SUBMITTED'")?.t;
+  const cur = R.twOf(params.now()); const out = [];
+  let code = cur;
+  for (let i = 0; i < 12; i++) {
+    const t = R.twInfo(code); out.push({ ...t, current: code === cur });
+    if (!first || t.start <= ymd(first)) break;
+    code = R.prevTw(code);
+  }
+  return out;
+}
+/** Tanda tangan data: berubah setiap ada assessment/check-in/partisipasi/tindak lanjut baru → laporan dapat diperbarui. */
+function dataStamp() {
+  const parts = [
+    "SELECT count(*) a, coalesce(max(submitted_at),'') b FROM assessments WHERE status='SUBMITTED'",
+    "SELECT count(*) a, coalesce(max(updated_at),'') b FROM action_plans",
+    "SELECT count(*) a, coalesce(max(updated_at),'') b FROM ro_cases",
+    "SELECT count(*) a, coalesce(max(id),0) b FROM case_notes",
+    "SELECT count(*) a, coalesce(max(id),0) b FROM moods",
+    "SELECT count(*) a, coalesce(max(id),0) b FROM participations",
+    "SELECT count(*) a, coalesce(max(id),0) b FROM consents",
+    "SELECT count(*) a, coalesce(max(id),0) b FROM monitoring_cycles",
+    "SELECT group_concat(key || '=' || value) a, '' b FROM settings WHERE key IN ('anonymity_min_n','critical_pct')",
+  ].map((q) => { const r = db.get(q); return `${r.a}:${r.b}`; }).join('|');
+  let h = 5381; for (let i = 0; i < parts.length; i++) h = ((h * 33) ^ parts.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+/** Siapa boleh membuat laporan untuk cakupan ini. */
+function reportAccess(user, ro) {
+  if (ro === 'NASIONAL') return has(user, 'SUPER_ADMIN') ? 'CTR' : null;
+  const u = typeof ro === 'string' && ro.length <= 40 ? unitOf(ro) : null;
+  if (!u || !['RO', 'RAO'].includes(u.type)) return undefined;
+  const role = roleFor(user, ro);
+  return ['CTR', 'RO', 'RO_LEADER'].includes(role) ? role : null;
+}
+function twNarrative(label, tw, act, partial) {
+  if (!act || act.suppressed) return `Selama ${tw.label}, aktivitas wellbeing ${label} belum dapat ditampilkan karena jumlah pegawai di bawah batas anonimitas.`;
+  const p = act.participation; const m = act.mood;
+  const parts = [`Selama ${tw.label}${partial ? ` (berjalan, data s.d. ${tgl(partial)})` : ''},`];
+  parts.push(p.suppressed ? 'partisipasi program wellbeing masih sangat rendah (di bawah batas tampil)' : `${p.participants} pegawai (${p.rate}%) mengikuti ${p.activities} aktivitas program wellbeing`);
+  if (!m.suppressed) {
+    const neg = Math.round(((m.pct.HUJAN || 0) + (m.pct.BADAI || 0)) * 10) / 10;
+    parts.push(`dan ${m.users} pegawai (${m.rate}%) melakukan check-in suasana hati dengan ${neg}% check-in bernuansa berat (Hujan/Badai).`);
+  } else parts.push('; check-in suasana hati belum mencapai batas tampil.');
+  return parts.join(' ').replace(' ;', ';');
+}
+
+router.get('/report-options', (req, res) => {
+  const u = req.user; let scopes;
+  if (has(u, 'SUPER_ADMIN')) scopes = [{ id: 'NASIONAL', name: 'Konsolidasi Nasional (seluruh RO/RAO)', type: 'NASIONAL' }, ...db.all("SELECT id, name, type FROM units WHERE type IN ('RO','RAO') ORDER BY type DESC, name")];
+  else {
+    const ro = has(u, 'ADMIN_RO') ? u.ro_id : u.leads_unit_id;
+    scopes = ro && reportAccess(u, ro) ? [db.get('SELECT id, name, type FROM units WHERE id=?', ro)] : [];
+  }
+  if (!scopes.length) return bad(res, 'Laporan wilayah tersedia untuk Admin CTR, Admin RO/RAO, dan pimpinan RO/RAO.', 403);
+  res.json({ scopes, tws: twOptions(), stamp: dataStamp() });
+});
+
+router.get('/report-stamp', (req, res) => {
+  if (!has(req.user, 'SUPER_ADMIN') && !has(req.user, 'ADMIN_RO') && !has(req.user, 'ATASAN')) return bad(res, 'Tidak berwenang.', 403);
+  res.json({ stamp: dataStamp(), at: iso() });
+});
+
+router.get('/report', (req, res) => {
+  try {
+    const tw = R.twInfo(String(req.query.tw || R.twOf(params.now())));
+    if (!tw) return bad(res, 'Triwulan tidak valid.');
+    if (!twOptions().some((t) => t.code === tw.code)) return bad(res, 'Laporan untuk triwulan ini belum tersedia.', 404);
+    const ro = String(req.query.ro || '');
+    const role = reportAccess(req.user, ro);
+    if (role === undefined) return bad(res, 'Wilayah tidak ditemukan.', 404);
+    if (!role) return bad(res, 'Anda tidak memiliki akses ke laporan wilayah ini.', 403);
+    const t0 = Date.now(); let last = t0; const steps = [];
+    const step = (key, label) => { const n = Date.now(); steps.push({ key, label, ms: n - last }); last = n; };
+    const stamp = dataStamp();
+    const nowYmd = ymd(params.now()); const partial = tw.end > nowYmd ? nowYmd : null;
+    const to = partial || tw.end;
+    const period = twPeriod(tw); const cycleRow = cycleForTw(tw);
+    const cycle = cycleRow ? { ...cycleRow, tw_plan: JSON.parse(cycleRow.tw_plan || '[]') } : null;
+    const agenda = cycle ? cycle.tw_plan.filter((a) => a.date >= tw.start && a.date <= tw.end) : [];
+    const inTw = (d) => d && d.slice(0, 10) >= tw.start && d.slice(0, 10) <= tw.end;
+    const base = { kind: ro === 'NASIONAL' ? 'NASIONAL' : 'RO', tw: { ...tw, partial }, period, periodLabel: R.periodLabel(period), cycle, agenda, stages: M.STAGES, generatedAt: iso(), stamp };
+    if (!period) return res.json({ ...base, empty: true, steps });
+
+    if (ro === 'NASIONAL') {
+      const national = A.overview({ label: 'Seluruh BRI', scope: {}, groupBy: 'ro', period });
+      step('data', 'Mengumpulkan data assessment, check-in & partisipasi nasional');
+      const cases = regionRows(cycle, period);
+      step('calc', 'Menghitung indeks & supresi anonimitas untuk 36 RO/RAO');
+      const activity = A.activity({}, tw.start, to);
+      step('activity', 'Merangkum aktivitas wellbeing selama triwulan');
+      const o = national; const prio = cases.filter((c) => c.priority);
+      const worst = o.suppressed ? null : Object.entries(o.dims).sort((x, y) => x[1].avg - y[1].avg)[0];
+      const autoText = o.suppressed ? 'Responden nasional belum mencukupi.' : [
+        `Pada ${tw.label} (periode assessment ${R.periodLabel(period)}), indeks wellbeing nasional sebesar ${o.overall} dengan partisipasi assessment ${o.responseRate}% (${o.n} dari ${o.population} pegawai).`,
+        `Aspek yang paling perlu perhatian adalah ${R.DIM_LABEL[worst[0]]} (${worst[1].pct.DUKUNGAN}% Perlu Dukungan).`,
+        cycle ? (prio.length ? `${prio.length} RO/RAO ditetapkan dalam perhatian khusus: ${prio.map((c) => c.ro_name.replace('Regional Office ', 'RO ').replace('Regional Audit Office ', 'RAO ')).join(', ')}.` : 'Tidak ada RO/RAO dalam perhatian khusus.') : 'Belum ada siklus monitoring yang berjalan pada triwulan ini.',
+        cycle ? `Status siklus: ${cases.filter((c) => c.stage >= 4).length} dari ${cases.length} wilayah sudah di tahap tindak lanjut atau lebih; ${cases.reduce((a, c) => a + c.plansDone, 0)} dari ${cases.reduce((a, c) => a + c.plans, 0)} action plan selesai.` : '',
+        twNarrative('nasional', tw, activity, partial),
+      ].filter(Boolean).join(' ');
+      step('narrative', 'Menyusun kesimpulan & rekomendasi nasional');
+      audit(req, 'REPORT_GENERATE', null, { ro, tw: tw.code });
+      return res.json({ ...base, national, cases, activity, autoText, steps });
+    }
+
+    const unit = unitOf(ro);
+    const overview = A.overview({ label: unit.name, scope: { roId: ro }, groupBy: 'ukotype', rootUnit: unit, period });
+    step('data', 'Mengumpulkan data assessment, check-in & partisipasi wilayah');
+    const table = M.unitTable(unit, period);
+    step('calc', 'Menghitung indeks per unit kerja & supresi anonimitas');
+    const issues = M.identifyIssues(table); const ideas = M.recommendIdeas(issues);
+    step('issues', 'Mengidentifikasi isu & ide program intervensi');
+    const c = cycle ? caseRow(cycle.id, ro) : null;
+    const plans = c ? plansOf(c.id).map((p) => ({ ...p, updated_by_name: undefined, inTw: inTw(p.due_date) || inTw(p.updated_at) })) : [];
+    const noteCounts = c ? db.all('SELECT kind, role, count(*) n FROM case_notes WHERE case_id=? AND substr(created_at,1,10) BETWEEN ? AND ? GROUP BY kind, role', c.id, tw.start, tw.end) : [];
+    const activity = A.activity({ roId: ro }, tw.start, to);
+    step('activity', 'Merangkum tindak lanjut & aktivitas selama triwulan');
+    const prevOverall = table.rows.find((r) => r.id === ro)?.prevOverall ?? null;
+    const summary = overview.suppressed ? { suppressed: true } : { overall: overview.overall, n: overview.n, population: overview.population, responseRate: overview.responseRate, dims: overview.dims };
+    const autoConclusion = `${M.conclusion({ label: unit.name, summary, prevOverall, table, issues, plans, periodLabel: R.periodLabel(period) })} ${twNarrative(unit.name, tw, activity, partial)}`;
+    step('narrative', 'Menyusun narasi kesimpulan');
+    audit(req, 'REPORT_GENERATE', null, { ro, tw: tw.code, role });
+    res.json({ ...base, role, ro: { id: unit.id, name: unit.name, type: unit.type }, case: c, prevPeriodLabel: table.prevPeriod ? R.periodLabel(table.prevPeriod) : null,
+      overview, table, issues, ideas, plans, noteCounts, activity, autoConclusion, steps });
+  } catch (e) { console.error(e); bad(res, 'Terjadi kesalahan pada server.', 500); }
+});
+
 // ---------- Jejak audit unduhan laporan (PowerPoint format resmi / cetak PDF) ----------
 // File disusun di peramban dari data agregat yang sama dengan halaman laporan; server hanya memeriksa hak akses & mencatat audit.
 router.post('/report-export', (req, res) => {
   const b = req.body || {};
   const format = ['PPTX', 'PDF'].includes(b.format) ? b.format : null;
   if (!format) return bad(res, 'Format laporan tidak valid.');
-  const cycle = activeCycle(Number(b.cycle) || null); if (!cycle) return bad(res, 'Siklus monitoring tidak ditemukan.', 404);
-  if (b.ro === 'NASIONAL') {
-    if (!has(req.user, 'SUPER_ADMIN')) return bad(res, 'Hanya CTR.', 403);
-  } else {
-    const roId = typeof b.ro === 'string' && b.ro.length <= 40 ? b.ro : null;
-    const ro = roId ? unitOf(roId) : null;
-    if (!ro || !['RO', 'RAO'].includes(ro.type)) return bad(res, 'Wilayah tidak ditemukan.', 404);
-    if (!roleFor(req.user, roId)) return bad(res, 'Anda tidak memiliki akses ke laporan wilayah ini.', 403);
-  }
-  audit(req, 'REPORT_EXPORT', null, { cycle: cycle.id, ro: b.ro, format });
+  const tw = b.tw == null ? null : R.twInfo(String(b.tw));
+  if (b.tw != null && !tw) return bad(res, 'Triwulan tidak valid.');
+  const role = reportAccess(req.user, b.ro);
+  if (role === undefined) return bad(res, 'Wilayah tidak ditemukan.', 404);
+  if (!role) return bad(res, b.ro === 'NASIONAL' ? 'Hanya CTR.' : 'Anda tidak memiliki akses ke laporan wilayah ini.', 403);
+  audit(req, 'REPORT_EXPORT', null, { ro: b.ro, tw: tw?.code || null, format });
   res.json({ ok: true });
 });
 

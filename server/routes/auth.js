@@ -67,17 +67,19 @@ router.post('/logout', (req, res) => {
 router.get('/demo-accounts', (req, res) => {
   if (!demoEnabled()) return res.json([]);
   res.json([
+    { pn: '80000001', label: 'Admin CTR — akun fungsional Super Admin' },
+    { pn: '81000006', label: 'Admin RO Jakarta 1 — akun fungsional' },
+    { pn: '82000006', label: 'Admin RAO Jakarta 1 — akun fungsional' },
     { pn: '12345678', label: 'Pekerja (Rina, Mid Career)' },
     { pn: '23456789', label: 'Pekerja baru BFLP (Bima)' },
+    { pn: '90000001', label: 'Pegawai — Dewi, Group Head CTR (akun pribadi)' },
+    { pn: '90000002', label: 'Pegawai — Rizal, RHCBP Jakarta 1 (akun pribadi)' },
     { pn: '90000003', label: 'Atasan — Group Head Digital Retail Banking' },
     { pn: '90000004', label: 'Atasan — RCEO Jakarta 1' },
     { pn: '90000009', label: 'Atasan UKO — Pimpinan KC Jakarta Kelapa Gading' },
-    { pn: '90000002', label: 'Admin RO / RHCBP Jakarta 1' },
-    { pn: '90000010', label: 'Admin RAO — Koordinator HC RAO Jakarta 1' },
     { pn: '90000011', label: 'Atasan — Kepala RAO Jakarta 1' },
     { pn: '90000005', label: 'Pihak Ketiga — Konselor HSC' },
     { pn: '90000006', label: 'Pihak Ketiga — CFP' },
-    { pn: '90000001', label: 'Super Admin — CTR Group' },
   ]);
 });
 

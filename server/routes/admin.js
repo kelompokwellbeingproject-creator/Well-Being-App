@@ -232,7 +232,7 @@ router.put('/mapping', SUPER, (req, res) => {
 // ---------------- Pengguna & role ----------------
 router.get('/users', SUPER, (req, res) => {
   const q = `%${String(req.query.q || '').trim()}%`;
-  const rows = db.all(`SELECT u.id, u.pn, u.name, u.position, u.employment_type, u.provider_type, u.leads_unit_id, u.is_active, un.name unit_name, ro.name ro_name,
+  const rows = db.all(`SELECT u.id, u.pn, u.name, u.position, u.employment_type, u.provider_type, u.leads_unit_id, u.is_active, u.account_type, un.name unit_name, ro.name ro_name,
     (SELECT group_concat(role) FROM user_roles WHERE user_id=u.id) roles FROM users u LEFT JOIN units un ON un.id=u.unit_id LEFT JOIN units ro ON ro.id=u.ro_id
     WHERE u.pn LIKE ? OR u.name LIKE ? ORDER BY (SELECT count(*) FROM user_roles WHERE user_id=u.id) DESC, u.name LIMIT 60`, q, q);
   res.json({ users: rows.map((r) => ({ ...r, roles: (r.roles || '').split(',') })), roleLabels: ROLE_LABEL });
@@ -240,12 +240,19 @@ router.get('/users', SUPER, (req, res) => {
 router.put('/users/:id', SUPER, (req, res) => {
   const u = db.get('SELECT * FROM users WHERE id=?', req.params.id); if (!u) return res.status(404).json({ error: 'Pengguna tidak ditemukan.' });
   const roles = (req.body?.roles || []).filter((r) => ROLE_LABEL[r]);
-  if (!roles.includes('PEKERJA') && !u.provider_type) roles.push('PEKERJA');
+  // Pemisahan akun: peran admin (Super Admin/Admin RO) hanya untuk akun FUNGSIONAL; akun fungsional tidak boleh memegang peran pegawai.
+  const ADMIN = ['SUPER_ADMIN', 'ADMIN_RO'];
+  if (u.account_type === 'FUNGSIONAL') {
+    if (roles.some((r) => !ADMIN.includes(r)) || roles.length !== 1) return res.status(400).json({ error: 'Akun fungsional hanya dapat memegang satu peran admin (Super Admin atau Admin RO).' });
+  } else {
+    if (roles.some((r) => ADMIN.includes(r))) return res.status(400).json({ error: 'Peran admin hanya diberikan pada akun fungsional, bukan akun pribadi pegawai.' });
+    if (!roles.includes('PEKERJA') && !u.provider_type) roles.push('PEKERJA');
+  }
   if (u.id === req.user.id && !roles.includes('SUPER_ADMIN')) return res.status(400).json({ error: 'Anda tidak dapat mencabut role Super Admin milik sendiri.' });
   if (u.id === req.user.id && req.body.is_active === false) return res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun sendiri.' });
   if (roles.includes('ATASAN') && (!req.body.leads_unit_id || !db.get('SELECT 1 FROM units WHERE id=?', req.body.leads_unit_id))) return res.status(400).json({ error: 'Pilih unit yang dipimpin untuk role Atasan.' });
   if (roles.includes('PIHAK_KETIGA') && !['HSC', 'CFP', 'DOKTER'].includes(req.body.provider_type)) return res.status(400).json({ error: 'Pilih jenis pihak ketiga (HSC/CFP/DOKTER).' });
-  if (roles.includes('ADMIN_RO') && !u.ro_id) return res.status(400).json({ error: 'Admin RO harus pegawai yang terdaftar di sebuah wilayah.' });
+  if (roles.includes('ADMIN_RO') && !u.ro_id) return res.status(400).json({ error: 'Akun Admin RO harus terhubung ke sebuah wilayah (RO/RAO).' });
   db.tx(() => {
     db.run('DELETE FROM user_roles WHERE user_id=?', u.id);
     for (const r of new Set(roles)) db.run('INSERT INTO user_roles VALUES(?,?)', u.id, r);

@@ -35,8 +35,8 @@ export async function login(root) {
     <section class="auth-form">
       <form novalidate class="auth-card">
         <h2>Masuk ke akunmu</h2>
-        <p class="muted">Gunakan Personal Number (PN) dan password yang sama dengan SSO BRI.</p>
-        <label class="field"><span>Personal Number (8 digit)</span><input name="pn" inputmode="numeric" autocomplete="username" maxlength="8" pattern="\\d{8}" required placeholder="contoh: 12345678" autofocus></label>
+        <p class="muted">Gunakan Personal Number (PN) dan password yang sama dengan SSO BRI. Admin CTR/RO masuk dengan ID akun fungsional (8 digit).</p>
+        <label class="field"><span>Personal Number / ID akun fungsional (8 digit)</span><input name="pn" inputmode="numeric" autocomplete="username" maxlength="8" pattern="\\d{8}" required placeholder="contoh: 12345678" autofocus></label>
         <label class="field"><span>Password SSO</span><input name="password" type="password" autocomplete="current-password" required></label>
         <div class="alert danger" data-err hidden></div>
         <button class="btn primary block mt" type="submit">Masuk</button>

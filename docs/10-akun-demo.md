@@ -1,65 +1,74 @@
 # 10 · Daftar akun demo per role
 
-Password semua akun: **Wellbeing@2026**. Data dummy bersifat deterministik: PN di bawah sama di versi server (setelah `npm run seed`) dan di versi HTML/GitHub Pages (setelah *DEMO · Reset data*).
+Password semua akun: **Wellbeing@2026**. Data dummy bersifat deterministik: nomor di bawah sama di versi server (setelah `npm run seed`) dan di versi HTML/GitHub Pages (setelah *DEMO · Reset data*).
+
+**Pemisahan akun.** Peran **Super Admin (CTR)** dan **Admin RO/RAO** hanya dipegang **akun fungsional** — akun tanpa nama orang, tanpa data kepegawaian, dan tanpa fitur wellbeing pribadi (tidak ikut populasi, tidak bisa mengisi assessment/check-in). Login memakai **ID akun fungsional 8 digit** pada kolom yang sama dengan PN. Akun pribadi pegawai (mis. RHCBP Rizal, Group Head CTR Dewi) tetap dipakai untuk wellbeing pribadinya dan **tidak** memegang peran admin; server menolak pemberian peran admin ke akun pribadi.
+
+Pola ID akun fungsional: `80000001` = Admin CTR · `810000NN` = Admin RO · `820000NN` = Admin RAO, dengan `NN` = nomor wilayah (01 Medan … 06 Jakarta 1 … 18 Jayapura).
 
 ## Akun utama untuk uji coba
 
-| PN | Nama | Role | Unit / cakupan | Untuk mencoba |
+| PN / ID | Nama | Role | Unit / cakupan | Untuk mencoba |
 |---|---|---|---|---|
+| 80000001 | Admin CTR | **Akun fungsional** — Super Admin (CTR) | Seluruh BRI | Monitoring wilayah (Pusat), **Laporan TW** nasional & setiap RO/RAO, Dashboard HC, riset, instrumen, parameter, pengguna, audit |
+| 81000006 | Admin RO Jakarta 1 | **Akun fungsional** — Admin RO | Regional Office Jakarta 1 | Monitoring wilayah, **Laporan TW** wilayah, dashboard hingga UKO, kalender, program, siaran, sesi RHCBP |
+| 82000006 | Admin RAO Jakarta 1 | **Akun fungsional** — Admin RAO | Regional Audit Office Jakarta 1 | Monitoring & Laporan TW RAO |
 | 12345678 | Rina Anggraini | Pekerja | Desk Digital Channel (Kantor Pusat) | Beranda, hasil & rincian per pilar, program, booking, komunitas, kalender |
 | 23456789 | Bima Pratama | Pekerja baru (BFLP) | KC Jakarta Kelapa Gading | Welcoming, mood tracker, consent, mini assessment |
+| 90000001 | Dewi Kartikasari | Atasan — Group Head CTR (akun pribadi) | Culture Transformation Group | Wellbeing pribadi + Wellbeing Unit group |
+| 90000002 | Rizal Ramadhan | Pekerja — RHCBP (akun pribadi) | Regional Office Jakarta 1 | Wellbeing pribadi (tugas admin memakai 81000006) |
 | 90000003 | Hendra Wijaya | Atasan — Group Head | Digital Retail Banking Group | Wellbeing Unit (agregat group & desk) |
-| 90000004 | Sri Handayani | Atasan — RCEO | Regional Office Jakarta 1 | Wellbeing Unit wilayah, tugas unit (lihat saja) |
+| 90000004 | Sri Handayani | Atasan — RCEO | Regional Office Jakarta 1 | Wellbeing Unit wilayah, **Laporan TW wilayah** (lihat saja) |
 | 90000009 | Agus Setiawan | Atasan — Pimpinan KC (UKO) | KC Jakarta Kelapa Gading + KCP/Kantor Kas/BRI Unit | Wellbeing Unit KC, Tugas unit |
-| 90000011 | Gilang Tanjung | Atasan — Kepala RAO | Regional Audit Office Jakarta 1 | Wellbeing Unit RAO |
-| 90000002 | Rizal Ramadhan | Admin RO (RHCBP) | Regional Office Jakarta 1 | Monitoring wilayah, dashboard hingga UKO, kalender, program, siaran, sesi RHCBP |
-| 90000010 | Galih Anggraini | Admin RAO (Koordinator HC) | Regional Audit Office Jakarta 1 | Monitoring wilayah RAO |
+| 90000011 | Gilang Tanjung | Atasan — Kepala RAO | Regional Audit Office Jakarta 1 | Wellbeing Unit RAO, Laporan TW RAO |
 | 90000005 | Laras Puspitasari, M.Psi., Psikolog | Pihak ketiga — Konselor HSC | Teman Cerita | Rujukan risiko tinggi, jadwal & slot |
 | 90000008 | Bagas Aditya, M.Psi., Psikolog | Pihak ketiga — Konselor HSC | Teman Cerita | Rujukan (konselor kedua) |
 | 90000006 | Yudha Prasetyo, CFP® | Pihak ketiga — CFP | Konsultasi keuangan | Klien & jadwal |
 | 90000007 | dr. Andini Maharani | Pihak ketiga — Dokter BRIMEDIKA | Konsultasi kesehatan | Klien & jadwal |
-| 90000001 | Dewi Kartikasari | Super Admin — CTR Group | Seluruh BRI | Monitoring wilayah (Pusat), Dashboard HC, riset, instrumen, parameter, pengguna, audit |
 
-## Admin RO & Admin RAO (36)
+## Akun fungsional Admin (37)
 
-| PN | Nama | Jabatan | Unit dipimpin / wilayah |
+| ID akun | Nama akun | Peran | Cakupan |
 |---|---|---|---|
-| 10000648 | Dewi Hidayat | Koordinator HC RAO | Regional Audit Office Bandar Lampung |
-| 10000756 | Dani Pratama | Koordinator HC RAO | Regional Audit Office Bandung |
-| 10000914 | Utami Halim | Koordinator HC RAO | Regional Audit Office Banjarmasin |
-| 10001003 | Tiara Gunawan | Koordinator HC RAO | Regional Audit Office Denpasar |
-| 90000010 | Galih Anggraini | Koordinator HC RAO | Regional Audit Office Jakarta 1 |
-| 10000695 | Laras Halim | Koordinator HC RAO | Regional Audit Office Jakarta 2 |
-| 10000731 | Satria Rahmawati | Koordinator HC RAO | Regional Audit Office Jakarta 3 |
-| 10001026 | Eka Daulay | Koordinator HC RAO | Regional Audit Office Jayapura |
-| 10000948 | Satria Manurung | Koordinator HC RAO | Regional Audit Office Makassar |
-| 10000869 | Fajar Gunawan | Koordinator HC RAO | Regional Audit Office Malang |
-| 10000971 | Bunga Tanjung | Koordinator HC RAO | Regional Audit Office Manado |
-| 10000517 | Budi Wardani | Koordinator HC RAO | Regional Audit Office Medan |
-| 10000580 | Mahesa Nugroho | Koordinator HC RAO | Regional Audit Office Padang |
-| 10000613 | Lukman Santoso | Koordinator HC RAO | Regional Audit Office Palembang |
-| 10000543 | Rizky Wijaya | Koordinator HC RAO | Regional Audit Office Pekanbaru |
-| 10000779 | Bayu Setiawan | Koordinator HC RAO | Regional Audit Office Semarang |
-| 10000842 | Putri Wijaya | Koordinator HC RAO | Regional Audit Office Surabaya |
-| 10000812 | Yuni Putri | Koordinator HC RAO | Regional Audit Office Yogyakarta |
-| 10002185 | Eka Susanti | Regional HC Business Partner (RHCBP) | Regional Office Bandar Lampung |
-| 10003380 | Fitri Anggraini | Regional HC Business Partner (RHCBP) | Regional Office Bandung |
-| 10004872 | Andi Purba | Regional HC Business Partner (RHCBP) | Regional Office Banjarmasin |
-| 10005772 | Dimas Lestari | Regional HC Business Partner (RHCBP) | Regional Office Denpasar |
-| 90000002 | Rizal Ramadhan | Regional HC Business Partner (RHCBP) | Regional Office Jakarta 1 |
-| 10002790 | Citra Kurniawan | Regional HC Business Partner (RHCBP) | Regional Office Jakarta 2 |
-| 10003117 | Teguh Santoso | Regional HC Business Partner (RHCBP) | Regional Office Jakarta 3 |
-| 10006036 | Rani Halim | Regional HC Business Partner (RHCBP) | Regional Office Jayapura |
-| 10005186 | Ratna Daulay | Regional HC Business Partner (RHCBP) | Regional Office Makassar |
-| 10004554 | Ratna Manurung | Regional HC Business Partner (RHCBP) | Regional Office Malang |
-| 10005506 | Sari Hidayat | Regional HC Business Partner (RHCBP) | Regional Office Manado |
-| 10001064 | Galih Pratama | Regional HC Business Partner (RHCBP) | Regional Office Medan |
-| 10001571 | Jihan Nasution | Regional HC Business Partner (RHCBP) | Regional Office Padang |
-| 10001865 | Maya Nasution | Regional HC Business Partner (RHCBP) | Regional Office Palembang |
-| 10001321 | Citra Nugroho | Regional HC Business Partner (RHCBP) | Regional Office Pekanbaru |
-| 10003691 | Jihan Susanti | Regional HC Business Partner (RHCBP) | Regional Office Semarang |
-| 10004279 | Kartika Siregar | Regional HC Business Partner (RHCBP) | Regional Office Surabaya |
-| 10003983 | Putra Santoso | Regional HC Business Partner (RHCBP) | Regional Office Yogyakarta |
+| 80000001 | Admin CTR | Super Admin (CTR) | Seluruh BRI (Kantor Pusat) |
+| 81000001 | Admin RO Medan | Admin RO | Regional Office Medan |
+| 81000002 | Admin RO Pekanbaru | Admin RO | Regional Office Pekanbaru |
+| 81000003 | Admin RO Padang | Admin RO | Regional Office Padang |
+| 81000004 | Admin RO Palembang | Admin RO | Regional Office Palembang |
+| 81000005 | Admin RO Bandar Lampung | Admin RO | Regional Office Bandar Lampung |
+| 81000006 | Admin RO Jakarta 1 | Admin RO | Regional Office Jakarta 1 |
+| 81000007 | Admin RO Jakarta 2 | Admin RO | Regional Office Jakarta 2 |
+| 81000008 | Admin RO Jakarta 3 | Admin RO | Regional Office Jakarta 3 |
+| 81000009 | Admin RO Bandung | Admin RO | Regional Office Bandung |
+| 81000010 | Admin RO Semarang | Admin RO | Regional Office Semarang |
+| 81000011 | Admin RO Yogyakarta | Admin RO | Regional Office Yogyakarta |
+| 81000012 | Admin RO Surabaya | Admin RO | Regional Office Surabaya |
+| 81000013 | Admin RO Malang | Admin RO | Regional Office Malang |
+| 81000014 | Admin RO Banjarmasin | Admin RO | Regional Office Banjarmasin |
+| 81000015 | Admin RO Makassar | Admin RO | Regional Office Makassar |
+| 81000016 | Admin RO Manado | Admin RO | Regional Office Manado |
+| 81000017 | Admin RO Denpasar | Admin RO | Regional Office Denpasar |
+| 81000018 | Admin RO Jayapura | Admin RO | Regional Office Jayapura |
+| 82000001 | Admin RAO Medan | Admin RAO | Regional Audit Office Medan |
+| 82000002 | Admin RAO Pekanbaru | Admin RAO | Regional Audit Office Pekanbaru |
+| 82000003 | Admin RAO Padang | Admin RAO | Regional Audit Office Padang |
+| 82000004 | Admin RAO Palembang | Admin RAO | Regional Audit Office Palembang |
+| 82000005 | Admin RAO Bandar Lampung | Admin RAO | Regional Audit Office Bandar Lampung |
+| 82000006 | Admin RAO Jakarta 1 | Admin RAO | Regional Audit Office Jakarta 1 |
+| 82000007 | Admin RAO Jakarta 2 | Admin RAO | Regional Audit Office Jakarta 2 |
+| 82000008 | Admin RAO Jakarta 3 | Admin RAO | Regional Audit Office Jakarta 3 |
+| 82000009 | Admin RAO Bandung | Admin RAO | Regional Audit Office Bandung |
+| 82000010 | Admin RAO Semarang | Admin RAO | Regional Audit Office Semarang |
+| 82000011 | Admin RAO Yogyakarta | Admin RAO | Regional Audit Office Yogyakarta |
+| 82000012 | Admin RAO Surabaya | Admin RAO | Regional Audit Office Surabaya |
+| 82000013 | Admin RAO Malang | Admin RAO | Regional Audit Office Malang |
+| 82000014 | Admin RAO Banjarmasin | Admin RAO | Regional Audit Office Banjarmasin |
+| 82000015 | Admin RAO Makassar | Admin RAO | Regional Audit Office Makassar |
+| 82000016 | Admin RAO Manado | Admin RAO | Regional Audit Office Manado |
+| 82000017 | Admin RAO Denpasar | Admin RAO | Regional Audit Office Denpasar |
+| 82000018 | Admin RAO Jayapura | Admin RAO | Regional Audit Office Jayapura |
+
+Catatan: pegawai RHCBP/Koordinator HC RAO di setiap wilayah tetap ada sebagai **akun pribadi** (tanpa peran admin).
 
 ## Atasan — Regional CEO (RO) (18)
 
@@ -166,12 +175,6 @@ Password semua akun: **Wellbeing@2026**. Data dummy bersifat deterministik: PN d
 | 90000006 | Yudha Prasetyo, CFP® | Certified Financial Planner | - |
 | 90000007 | dr. Andini Maharani | Dokter BRIMEDIKA | - |
 | 90000008 | Bagas Aditya, M.Psi., Psikolog | Konselor HSC (Teman Cerita) | - |
-
-## Super Admin (CTR) (1)
-
-| PN | Nama | Jabatan | Unit dipimpin / wilayah |
-|---|---|---|---|
-| 90000001 | Dewi Kartikasari | Group Head Culture Transformation | Kantor Pusat |
 
 ## Contoh pekerja per jenis unit
 
