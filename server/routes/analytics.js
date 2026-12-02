@@ -13,11 +13,11 @@ const DEMOGRAPHIC = ['gender', 'age', 'tenure', 'employment'];
 /** Tentukan cakupan data yang BOLEH dilihat — ditegakkan di server, bukan di UI. */
 function resolveScope(req) {
   const u = req.user, view = req.query.view;
-  const groupBy = ['unit', 'ro', 'ukotype', ...DEMOGRAPHIC].includes(req.query.groupBy) ? req.query.groupBy : 'unit';
+  const groupBy = ['unit', 'ro', 'ukotype', 'uko', ...DEMOGRAPHIC].includes(req.query.groupBy) ? req.query.groupBy : 'unit';
   if (view === 'unit') {
     if (!has(u, 'ATASAN') || !u.leads_unit_id) return { error: 'Fitur Wellbeing Unit khusus untuk atasan/pimpinan unit.' };
     const root = db.get('SELECT * FROM units WHERE id=?', u.leads_unit_id);
-    return { label: root.name, scope: { unitPath: root.path }, groupBy: 'unit', rootUnit: root };
+    return { label: root.name, scope: { unitPath: root.path }, groupBy: groupBy === 'uko' ? 'uko' : 'unit', rootUnit: root };
   }
   if (view === 'ro') {
     if (!has(u, 'ADMIN_RO')) return { error: 'Khusus Admin Regional Office.' };
@@ -57,6 +57,22 @@ router.get('/overview', (req, res) => {
   res.json(data);
 });
 
+// Dashboard bercerita per TW (agregat): ringkasan, pembanding TW sebelumnya, tren aspek per TW, kuadran unit, tren program & mood.
+router.get('/story', (req, res) => {
+  const s = resolveScope(req);
+  if (s.error) return res.status(403).json({ error: s.error });
+  try {
+    const data = A.story({ ...s, tw: String(req.query.tw || '') });
+    if (req.query.view === 'ctr') {
+      const sla = db.get(`SELECT count(*) total, sum(CASE WHEN contacted_at IS NOT NULL AND contacted_at <= due_at THEN 1 ELSE 0 END) ontime
+        FROM referrals WHERE consent_contact=1 AND due_at IS NOT NULL AND (contacted_at IS NOT NULL OR due_at < ?)`, require('../lib/params').now().toISOString());
+      data.hsc = { total: db.get('SELECT count(*) n FROM referrals').n, slaPct: sla.total ? Math.round((sla.ontime / sla.total) * 1000) / 10 : null };
+    }
+    audit(req, 'VIEW_AGGREGATE', null, { view: req.query.view, scope: s.label, groupBy: s.groupBy, tw: data.tw.code });
+    res.json(data);
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Terjadi kesalahan pada server.' }); }
+});
+
 router.get('/export.csv', (req, res) => {
   const s = resolveScope(req);
   if (s.error) return res.status(403).json({ error: s.error });
@@ -67,6 +83,17 @@ router.get('/export.csv', (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="agregat-wellbeing-${d.period}.csv"`);
   res.send('﻿' + lines.join('\n'));
+});
+
+// Catat unduhan/salinan kartu dashboard (data agregat yang sudah diterima klien) ke audit trail.
+const EXPORT_CARDS = new Set(['story', 'overall', 'quad', 'trend', 'units', 'programs', 'mood', 'xlsx']);
+router.post('/export-log', (req, res) => {
+  const card = String(req.body?.card || ''); const view = String(req.body?.view || '');
+  if (!EXPORT_CARDS.has(card) || !['unit', 'ro', 'ctr'].includes(view)) return res.status(400).json({ error: 'Permintaan tidak valid.' });
+  const s = resolveScope({ ...req, query: { view } });
+  if (s.error) return res.status(403).json({ error: s.error });
+  audit(req, 'EXPORT_AGGREGATE', null, { view, card, scope: s.label });
+  res.json({ ok: true });
 });
 
 module.exports = router;

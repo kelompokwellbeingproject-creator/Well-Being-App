@@ -37,8 +37,11 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | GET | /stream | Server-Sent Events (notifikasi & chat real-time) |
 
 ## Dashboard agregat
-| GET | /analytics/overview?view=unit\|ro\|ctr&period=&groupBy=&unit= | Cakupan ditegakkan di server |
+| Metode | Path | Keterangan |
 |---|---|---|
+| GET | /analytics/overview?view=unit\|ro\|ctr&period=&groupBy=&unit= | Cakupan ditegakkan di server |
+| GET | /analytics/story?view=unit\|ro\|ctr&tw=&groupBy=&unit= | Dashboard bercerita per TW (agregat; lihat docs/13) |
+| POST | /analytics/export-log {card, view} | Catat unduhan kartu dashboard ke audit |
 | GET | /analytics/export.csv | Ekspor agregat (tersupresi) |
 
 ## Pihak ketiga / RHCBP

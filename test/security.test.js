@@ -365,3 +365,30 @@ test('[LAPORAN PRIBADI] Hanya data milik sendiri, lengkap dengan saran & rencana
   assert.equal(r.body.plan.length, 4); assert.ok(r.body.support.emergency);
   assert.equal((await ro.get('/api/my-report')).status, 403);
 });
+
+test('[DASHBOARD CERITA] Cakupan ditegakkan per role, hanya agregat, supresi < n minimal, log unduhan tervalidasi', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const dewi = await login('90000001'); const rizal = await login('90000002');
+  const n = (await ctr.get('/api/analytics/story?view=ctr&groupBy=ro')).body;
+  assert.ok(n.tw && n.tws.length && n.twTrend.length && n.current.overall != null);
+  assert.ok(n.hsc && typeof n.hsc.total === 'number');
+  const txt = JSON.stringify(n);
+  assert.ok(!/user_id|"pn"|"answers"|risk_level/.test(txt), 'tanpa data individu');
+  for (const r of n.current.breakdown) if (r.suppressed) assert.equal(r.overall ?? null, null);
+  for (const p of n.programTrend.programs) for (const v of p.series) assert.ok(v == null || v >= n.minN);
+  for (const t of n.twTrend) if (!t.suppressed) assert.ok(t.overall != null);
+  // RO hanya wilayahnya; drill-down ke unit luar wilayah ditolak; demografi butuh izin CTR
+  const r1 = await ro.get('/api/analytics/story?view=ro&groupBy=uko');
+  assert.equal(r1.status, 200); assert.equal(r1.body.hsc, undefined);
+  assert.equal((await ro.get('/api/analytics/story?view=ctr')).status, 403);
+  assert.equal((await ro.get('/api/analytics/story?view=ro&unit=RO-SBY')).status, 403);
+  assert.equal((await ro.get('/api/analytics/story?view=ro&groupBy=gender')).status, 403);
+  // Atasan hanya unit yang dipimpin; pegawai biasa ditolak
+  assert.equal((await dewi.get('/api/analytics/story?view=unit')).status, 200);
+  assert.equal((await rizal.get('/api/analytics/story?view=unit')).status, 403);
+  // TW tak dikenal → kembali ke TW berjalan
+  assert.equal((await ctr.get('/api/analytics/story?view=ctr&tw=2099-Q9')).body.tw.code, n.tws[0].code);
+  // Log unduhan
+  assert.equal((await ro.post('/api/analytics/export-log', { card: 'units', view: 'ro' })).status, 200);
+  assert.equal((await ro.post('/api/analytics/export-log', { card: '<script>', view: 'ro' })).status, 400);
+  assert.equal((await ro.post('/api/analytics/export-log', { card: 'units', view: 'ctr' })).status, 403);
+});

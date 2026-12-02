@@ -699,3 +699,28 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .bk-brand.light { color: #fff; font-size: 1.2rem; }
 .bk-close-m { display: flex; gap: 18px; justify-content: center; margin-top: 10px; }
 .bk-close-m span { width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; border: 5px solid rgba(255,255,255,.9); box-shadow: 0 10px 24px rgba(0,0,0,.2); }
+
+/* ---------- Dashboard bercerita ---------- */
+.dash2 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.dash2 .up, .admin-home .up { color: #1E8E5A; font-weight: 700; } .dash2 .down, .admin-home .down { color: #C93C3C; font-weight: 700; } .dash2 .flat { color: #6B7A99; font-weight: 600; }
+.dash-filter select, .unit-filter select, .unit-filter input { padding: 6px 10px; font-size: .85rem; }
+.dl-tools { display: flex; gap: 4px; flex-shrink: 0; }
+.dl-tools .btn.sm { padding: 4px 10px; font-size: .75rem; }
+.story { background: linear-gradient(135deg, #F2F8FF 0%, #FFF7F0 100%); border: 1px solid #D9E8FA; }
+.story-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.story-list li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.5; font-size: .92rem; }
+.story-ico { flex: 0 0 30px; height: 30px; border-radius: 50%; background: #fff; color: #00529C; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(20,37,74,.12); }
+.asp-card { border: 1px solid #E3E9F3; border-radius: 14px; padding: 14px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+.asp-score { font-size: 1.6rem; font-weight: 800; color: #14254A; }
+.asp-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .74rem; color: #4A5878; }
+.asp-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.asp-bar { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: #EEF2F8; }
+.asp-bar i { display: block; height: 100%; }
+.asp-cmp { font-size: .78rem; line-height: 1.45; border-top: 1px dashed #E3E9F3; padding-top: 8px; }
+.quad-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 10px; }
+.quad-legend > div { display: flex; flex-direction: column; font-size: .82rem; }
+.admin-hero .admin-mascots { display: flex; gap: 4px; align-self: flex-end; }
+.admin-tile { border: 1px solid #E3E9F3; border-radius: 14px; background: #fff; padding: 12px; }
+.admin-tile:hover { border-color: #0A7BD8; }
+@media (max-width: 720px) { .quad-legend { grid-template-columns: 1fr; } .admin-hero .admin-mascots { display: none; } .dash2 .card-head { flex-wrap: wrap; } }
+@media print { .dl-tools, .dash-filter button { display: none !important; } }

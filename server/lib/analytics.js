@@ -88,6 +88,10 @@ function groupRows(pop, results, groupBy, rootUnit) {
   } else if (groupBy === 'ukotype') {
     groups = [['RO', 'Kantor Wilayah (RO)'], ['RAO', 'Regional Audit Office (RAO)'], ['KC', 'Kantor Cabang (KC)'], ['KCP', 'Kantor Cabang Pembantu (KCP)'], ['KK', 'Kantor Kas'], ['UNIT', 'BRI Unit']]
       .map(([id, name]) => ({ id, name, test: (u) => u.unit_type === id }));
+  } else if (groupBy === 'uko') {
+    // Setiap unit kerja operasional (pegawai langsung di unit tsb.) — untuk kuadran & rincian UKO
+    const list = rootUnit ? db.all('SELECT * FROM units WHERE path LIKE ? ORDER BY path', rootUnit.path + '%') : db.all("SELECT * FROM units WHERE type IN ('KC','KCP','KK','UNIT') ORDER BY path");
+    groups = list.map((c) => ({ id: c.id, name: c.name, test: (u) => u.unit_id === c.id }));
   } else if (groupBy === 'employment') {
     groups = [...new Set(pop.map((u) => u.employment_type))].map((id) => ({ id, name: id, test: (u) => u.employment_type === id }));
   }
@@ -214,6 +218,59 @@ function surveyResults(survey) {
   return { n, minN, suppressed: false, questions };
 }
 
+// ---------- Dashboard bercerita (per triwulan) ----------
+const availPeriods = () => db.all("SELECT DISTINCT period_code p FROM assessments WHERE status='SUBMITTED'").map((r) => r.p).sort((a, b) => R.periodSortKey(a) - R.periodSortKey(b));
+/** Periode assessment yang berlaku pada akhir TW (atau hari ini bila TW berjalan). */
+function periodForTw(code) {
+  const tw = R.twInfo(code); if (!tw) return null;
+  const end = new Date(Math.min(+new Date(tw.end + 'T23:59:59'), +params.now()));
+  const want = R.periodOf(end, R.parseMonths(params.str('period_months')));
+  const av = availPeriods().filter((p) => R.periodSortKey(p) <= R.periodSortKey(want));
+  return av[av.length - 1] || null;
+}
+/** Daftar TW dari TW berjalan mundur sampai TW assessment pertama. */
+function twList(max = 8) {
+  const first = db.get("SELECT min(submitted_at) t FROM assessments WHERE status='SUBMITTED'")?.t;
+  let code = R.twOf(params.now()); const out = [];
+  for (let i = 0; i < max; i++) { const t = R.twInfo(code); out.push(t); if (!first || t.start <= String(first).slice(0, 10)) break; code = R.prevTw(code); }
+  return out;
+}
+/**
+ * Paket dashboard bercerita untuk satu cakupan & TW — HANYA agregat (n ≥ minimal, supresi komplementer via groupRows).
+ * o: { scope, groupBy, rootUnit, label, tw }
+ */
+function story(o) {
+  const minN = params.num('anonymity_min_n');
+  const tws = twList(8);
+  const tw = R.twInfo(o.tw) && tws.some((t) => t.code === o.tw) ? R.twInfo(o.tw) : tws[0];
+  const period = periodForTw(tw.code);
+  const cur = overview({ ...o, period });
+  // Pembanding: TW sebelumnya yang memakai periode assessment berbeda
+  let prevTw = null; let prevPeriod = null;
+  for (let c = R.prevTw(tw.code), i = 0; i < 8; i++, c = R.prevTw(c)) { const pp = periodForTw(c); if (!pp) break; if (pp !== period) { prevTw = R.twInfo(c); prevPeriod = pp; break; } }
+  const pop = population(o.scope); const ids = pop.map((u) => u.id);
+  const all = latestPerPeriod(ids);
+  const sumOf = (p) => { const x = summarize(all.filter((r) => r.period === p)); return x.n < minN ? null : x; };
+  const prev = prevPeriod ? sumOf(prevPeriod) : null;
+  // Tren aspek per TW (6 TW terakhir s.d. TW terpilih)
+  const idx = tws.findIndex((t) => t.code === tw.code);
+  const twTrend = tws.slice(idx, idx + 6).reverse().map((t) => { const p = periodForTw(t.code); const x = p ? sumOf(p) : null;
+    return { tw: t.label, code: t.code, period: p, periodLabel: R.periodLabel(p), suppressed: !x, overall: x?.overall ?? null, dims: x ? Object.fromEntries(Object.entries(x.dims).map(([d, v]) => [d, v.avg])) : {} }; });
+  // Tren program terpopuler per bulan (6 bulan terakhir, peserta unik; < minN → null)
+  const set = new Set(ids); const now = params.now();
+  const months = [...Array(6)].map((_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1); return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' }) }; });
+  const since = `${months[0].key}-01`;
+  const rows = db.all('SELECT p.user_id, substr(p.created_at,1,7) m, pr.name program, pr.dimension FROM participations p JOIN programs pr ON pr.id=p.program_id WHERE p.created_at >= ?', since).filter((r) => set.has(r.user_id));
+  const byProg = new Map();
+  for (const r of rows) { if (!byProg.has(r.program)) byProg.set(r.program, { name: r.program, dimension: r.dimension, months: new Map(), users: new Set() }); const g = byProg.get(r.program); g.users.add(r.user_id); if (!g.months.has(r.m)) g.months.set(r.m, new Set()); g.months.get(r.m).add(r.user_id); }
+  const programs = [...byProg.values()].filter((g) => g.users.size >= minN).sort((a, b) => b.users.size - a.users.size).slice(0, 6)
+    .map((g) => ({ name: g.name, dimension: g.dimension, total: g.users.size, series: months.map((m) => { const n = g.months.get(m.key)?.size || 0; return n >= minN ? n : null; }) })).filter((g) => g.series.some((v) => v != null));
+  return { label: o.label, minN, tw, tws, period, periodLabel: R.periodLabel(period), current: cur,
+    compare: prev ? { tw: prevTw, period: prevPeriod, periodLabel: R.periodLabel(prevPeriod), overall: prev.overall, n: prev.n, dims: prev.dims } : null,
+    twTrend, programTrend: { months: months.map((m) => m.label), programs }, mood: cur.suppressed ? moodWeekly(ids, 12) : moodWeekly(ids, 12),
+    cutoffs: { baik: params.num('cutoff_baik'), penguatan: params.num('cutoff_penguatan') } };
+}
+
 /** Kondisi kritis per unit untuk notifikasi intervensi (agregat, tanpa identitas). */
 function criticalUnits(period) {
   const minN = params.num('anonymity_min_n'), critical = params.num('critical_pct');
@@ -232,4 +289,4 @@ function criticalUnits(period) {
   return out;
 }
 
-module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, surveyResults, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };
+module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, surveyResults, story, twList, periodForTw, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };
