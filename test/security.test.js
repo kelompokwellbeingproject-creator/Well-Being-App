@@ -248,3 +248,30 @@ test('[KALENDER] Target audiens: CTR hingga BRI Unit, RO hanya unit di wilayahny
   // RO tidak dapat mengubah agenda nasional
   assert.equal((await ro.put(`/api/admin/events/${b.body.id}`, { title: 'Ubah', start_at: at })).status, 404);
 });
+
+test('[PROGRAM] Atur urutan/unggulan/aktif: CTR untuk semua, RO hanya program wilayahnya; urutan tampil di pegawai', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('12345678');
+  const list = (await ctr.get('/api/admin/programs')).body;
+  const soul = list.filter((p) => p.dimension === 'SOUL' && !p.ro_id && p.is_active);
+  assert.ok(soul.length >= 3);
+  assert.ok(list.every((p) => p.participants === null || p.participants >= 5), 'jumlah peserta disupresi bila < n minimal');
+  // RO tidak boleh mengatur program nasional
+  assert.equal((await ro.post(`/api/admin/programs/${soul[1].id}/move`, { dir: -1 })).status, 404);
+  assert.equal((await ro.put(`/api/admin/programs/${soul[1].id}/feature`, { featured: true })).status, 404);
+  assert.equal((await ctr.post(`/api/admin/programs/${soul[1].id}/move`, { dir: 5 })).status, 400);
+  // CTR menaikkan program ke-2 → menjadi pertama di aplikasi pegawai
+  assert.equal((await ctr.post(`/api/admin/programs/${soul[1].id}/move`, { dir: -1 })).status, 200);
+  let seen = (await emp.get('/api/programs?dim=SOUL')).body.map((p) => p.id);
+  assert.equal(seen[0], soul[1].id);
+  // Unggulan tampil paling atas
+  const last = soul[soul.length - 1];
+  await ctr.put(`/api/admin/programs/${last.id}/feature`, { featured: true });
+  seen = (await emp.get('/api/programs?dim=SOUL')).body.map((p) => p.id);
+  assert.equal(seen[0], last.id);
+  // Nonaktif → hilang dari pegawai
+  await ctr.put(`/api/admin/programs/${last.id}`, { is_active: false });
+  seen = (await emp.get('/api/programs?dim=SOUL')).body.map((p) => p.id);
+  assert.ok(!seen.includes(last.id));
+  await ctr.put(`/api/admin/programs/${last.id}`, { is_active: true });
+  await ctr.put(`/api/admin/programs/${last.id}/feature`, { featured: false });
+});

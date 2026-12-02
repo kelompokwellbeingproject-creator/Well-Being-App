@@ -1,6 +1,6 @@
 // Halaman Admin RO (RHCBP), Pihak Ketiga, dan Super Admin (CTR).
 import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, download, has, DIM, DIMS, CAT, fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, relTime, empty, today } from '../core.js';
-import { icon } from '../art.js';
+import { icon, mascot } from '../art.js';
 import { rerender } from '../app.js';
 
 const dimOpts = (sel = '') => html`<option value="">—</option>${DIMS.map((k) => html`<option value="${k}" ${sel === k ? 'selected' : ''}>${DIM[k].label}</option>`)}`;
@@ -12,18 +12,26 @@ const isSuper = () => has('SUPER_ADMIN');
 // serta melihat kegiatan nasional CTR yang menjangkau wilayahnya.
 const MONTH = (d) => new Date(d).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 export async function eventsAdmin(view, params, query) {
-  const [events, programs, aud, comms] = await Promise.all([api.get('/api/admin/events'), api.get('/api/admin/programs'), api.get('/api/admin/event-audience'), api.get('/api/communities')]);
+  const [listEvents, programs, aud, comms] = await Promise.all([api.get('/api/admin/events'), api.get('/api/admin/programs'), api.get('/api/admin/event-audience'), api.get('/api/communities')]);
   const sup = isSuper();
   const scopeName = aud.scope?.name || 'seluruh BRI';
   let filter = ['ALL', 'NASIONAL', 'WILAYAH'].includes(query.f) ? query.f : 'ALL';
+  let mode = query.v === 'list' ? 'list' : 'cal';
+  let cur = new Date(today().getFullYear(), today().getMonth(), 1); let sel = ymd(today());
+  let monthEvents = [];
+  const gridStart = () => { const d = new Date(cur); d.setDate(1 - ((cur.getDay() + 6) % 7)); return d; };
+  const loadMonth = async () => { const a = gridStart(); const b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 42); monthEvents = await api.get(`/api/admin/events?from=${encodeURIComponent(a.toISOString())}&to=${encodeURIComponent(b.toISOString())}`); };
+  const allEvents = () => [...new Map([...listEvents, ...monthEvents].map((e) => [e.id, e])).values()];
   document.getElementById('page-title').textContent = sup ? 'Kalender Nasional' : 'Kalender Wellbeing';
   view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">${sup ? 'Kalender Wellbeing Nasional' : `Kalender Wellbeing · ${scopeName}`}</h2>
       <p class="small muted mb0">${sup ? 'Tambahkan agenda dan pilih target audiens hingga level BRI Unit. Peserta mendapat pengingat H-1 otomatis.' : 'Tambahkan agenda untuk unit kerja operasional di wilayah Anda. Agenda nasional dari CTR ikut tampil (lihat saja).'}</p></div>
       <button class="btn primary" data-new>${icon('plus', 18)} Tambah agenda</button></div>
-    <div class="row gap wrap mb" role="group" aria-label="Filter agenda">${[['ALL', 'Semua'], ['NASIONAL', sup ? 'Agenda nasional' : 'Nasional (CTR)'], ['WILAYAH', sup ? 'Agenda wilayah (RO)' : 'Wilayah saya']].map(([k, l]) => html`<button class="chip" data-f="${k}" aria-pressed="${String(filter === k)}">${l}</button>`)}</div>
+    <div class="row gap wrap mb between"><div class="row gap wrap" role="group" aria-label="Filter agenda">${[['ALL', 'Semua'], ['NASIONAL', sup ? 'Agenda nasional' : 'Nasional (CTR)'], ['WILAYAH', sup ? 'Agenda wilayah (RO)' : 'Wilayah saya']].map(([k, l]) => html`<button class="chip" data-f="${k}" aria-pressed="${String(filter === k)}">${l}</button>`)}</div>
+      <div class="seg-tabs" style="margin:0" role="group" aria-label="Tampilan">${[['cal', 'calendar', 'Kalender'], ['list', 'list', 'Daftar']].map(([k, i, l]) => html`<a href="#" data-mode="${k}" class="${mode === k ? 'on' : ''}">${icon(i, 16)} ${l}</a>`)}</div></div>
     <div data-list></div></div>`;
-  const draw = () => {
-    const rows = events.filter((e) => filter === 'ALL' || e.scope === filter);
+  const pass = (e) => filter === 'ALL' || e.scope === filter;
+  const drawList = () => {
+    const rows = listEvents.filter(pass);
     if (!rows.length) { $('[data-list]', view).innerHTML = empty('Belum ada agenda pada filter ini.', '🗓️'); return; }
     const byMonth = []; rows.forEach((e) => { const m = MONTH(e.start_at); const g = byMonth.find((x) => x.m === m); g ? g.items.push(e) : byMonth.push({ m, items: [e] }); });
     $('[data-list]', view).innerHTML = html`${byMonth.map((g) => html`<h3 class="cal-month">${g.m} <span class="xs muted">· ${g.items.length} agenda</span></h3>
@@ -33,8 +41,44 @@ export async function eventsAdmin(view, params, query) {
         <td class="num">${e.registered}${e.quota ? '/' + e.quota : ''}</td><td class="num">${e.attended}</td><td class="num">${e.rating ?? '-'}</td>
         <td>${e.editable ? html`<div class="row nowrap"><button class="btn sm ghost" data-edit="${e.id}" aria-label="Ubah">${icon('edit', 16)}</button><button class="btn sm ghost" data-del="${e.id}" aria-label="Hapus">${icon('trash', 16)}</button></div>` : html`<span class="xs muted">dikelola CTR</span>`}</td></tr>`)}</tbody></table></div>`)}`;
   };
+  // Tampilan kalender bulanan — sama seperti yang dilihat pegawai, dengan kontrol pengelolaan.
+  const drawCal = () => {
+    const list = monthEvents.filter(pass);
+    const start = gridStart();
+    const days = [...Array(42)].map((_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+    const byDay = {}; list.forEach((e) => (byDay[ymd(e.start_at)] ||= []).push(e));
+    const dayList = byDay[sel] || [];
+    $('[data-list]', view).innerHTML = html`<div class="grid g-main"><div>
+      <div class="card-head"><button class="icon-btn" data-m="-1" aria-label="Bulan sebelumnya">${icon('back')}</button><h2 class="mb0">${MONTH(cur)}</h2><button class="icon-btn" data-m="1" aria-label="Bulan berikutnya">${icon('right')}</button></div>
+      <div class="cal">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d) => html`<div class="dow">${d}</div>`)}
+      ${days.map((d) => { const k = ymd(d); const evs = byDay[k] || []; return html`<button class="day ${d.getMonth() !== cur.getMonth() ? 'out' : ''} ${k === ymd(today()) ? 'today' : ''} ${k === sel ? 'sel' : ''}" data-day="${k}" aria-label="${fmtDate(d, { dateStyle: 'full' })}, ${evs.length} agenda">
+        <b>${d.getDate()}</b>${evs.slice(0, 3).map((e) => html`<span class="ev" style="background:${DIM[e.dimension]?.soft || '#eee'};color:${DIM[e.dimension]?.color || '#333'}">${e.emoji || ''}${e.title}</span>`)}${evs.length > 3 ? html`<span class="xs muted">+${evs.length - 3}</span>` : ''}</button>`; })}</div>
+      <p class="xs muted mt">Tampilan ini sama dengan kalender di aplikasi pegawai. Warna mengikuti aspek wellbeing.</p></div>
+      <div><div class="row between"><h3 class="mb0">${fmtDate(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</h3><button class="btn sm" data-newday>${icon('plus', 14)} Agenda</button></div>
+      ${dayList.length ? html`<div class="list mt">${dayList.map((e) => html`<button class="ev-item" data-show="${e.id}" style="width:100%;text-align:left;font:inherit;cursor:pointer"><div class="ev-date"><small>${fmtTime(e.start_at)}</small></div>
+        <div style="min-width:0"><b class="small">${e.emoji || ''} ${e.title}</b><div class="xs muted">${e.location || ''}</div><div class="xs" style="color:var(--bri-700)">${e.target_label}</div>
+        <span class="badge ${e.scope === 'NASIONAL' ? '' : 'gray'} xs">${e.scope === 'NASIONAL' ? 'Nasional' : e.ro_name || 'Wilayah'}</span> <span class="xs muted">${e.registered}${e.quota ? '/' + e.quota : ''} terdaftar</span></div></button>`)}</div>` : html`<div class="mt">${empty('Tidak ada agenda di tanggal ini.', '📅')}</div>`}</div></div>`;
+  };
+  const draw = () => (mode === 'cal' ? drawCal() : drawList());
+  if (mode === 'cal') await loadMonth();
   draw();
   on(view, 'click', '[data-f]', (e, b) => { filter = b.dataset.f; $$('[data-f]', view).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); });
+  on(view, 'click', '[data-mode]', async (e, b) => { e.preventDefault(); mode = b.dataset.mode; $$('[data-mode]', view).forEach((x) => x.classList.toggle('on', x === b)); if (mode === 'cal' && !monthEvents.length) await loadMonth(); draw(); });
+  on(view, 'click', '[data-m]', async (e, b) => { cur = new Date(cur.getFullYear(), cur.getMonth() + Number(b.dataset.m), 1); sel = ymd(cur); await loadMonth(); draw(); });
+  on(view, 'click', '[data-day]', (e, b) => { sel = b.dataset.day; draw(); });
+  on(view, 'click', '[data-newday]', () => form({ start_at: new Date(`${sel}T09:00`).toISOString() }));
+  on(view, 'click', '[data-show]', (e, b) => {
+    const ev = allEvents().find((x) => x.id === Number(b.dataset.show)); if (!ev) return;
+    modal(html`<div class="row gap nowrap"><div class="rec-ico" style="background:${DIM[ev.dimension]?.soft || '#eef'};color:${DIM[ev.dimension]?.color || '#333'}">${icon('calendar', 22)}</div><div><h2 class="mb0">${ev.emoji || ''} ${ev.title}</h2><p class="small muted mb0">${fmtDateTime(ev.start_at)}${ev.end_at ? ` – ${fmtTime(ev.end_at)}` : ''} · ${ev.mode}</p></div></div>
+      ${ev.description ? html`<p class="small mt">${ev.description}</p>` : ''}
+      <dl class="kv mt"><dt>Lokasi</dt><dd>${ev.location || '-'}</dd><dt>Penyelenggara</dt><dd>${ev.scope === 'NASIONAL' ? 'CTR (nasional)' : ev.ro_name}</dd><dt>Target audiens</dt><dd>${ev.target_label}</dd>
+        <dt>Program</dt><dd>${ev.program_name || ev.community_name || '-'}</dd><dt>Peserta</dt><dd>${ev.registered}${ev.quota ? ` / kuota ${ev.quota}` : ''} terdaftar · ${ev.attended} hadir${ev.rating ? ` · ⭐ ${ev.rating}` : ''}</dd></dl>
+      ${ev.editable ? html`<div class="row gap mt"><button class="btn primary" data-medit>${icon('edit', 16)} Ubah agenda</button><button class="btn ghost" data-mdel>${icon('trash', 16)} Hapus</button></div>` : html`<p class="xs muted mt mb0">Agenda nasional dikelola oleh CTR.</p>`}`,
+    { label: 'Detail agenda', onMount: (m, close) => {
+      on(m, 'click', '[data-medit]', () => { close(); form(ev); });
+      on(m, 'click', '[data-mdel]', async () => { close(); if (await confirmBox('Hapus agenda ini? Peserta terdaftar akan diberi tahu.', { danger: true, ok: 'Hapus' })) { try { await api.del(`/api/admin/events/${ev.id}`); toast('Agenda dihapus.'); rerender(); } catch (ex) { toast(ex.message, 'error'); } } });
+    } });
+  });
 
   const form = (e = {}) => {
     const t = e.target || { types: [], units: [] };
@@ -82,21 +126,59 @@ export async function eventsAdmin(view, params, query) {
     } });
   };
   on(view, 'click', '[data-new]', () => form());
-  on(view, 'click', '[data-edit]', (e, b) => form(events.find((x) => x.id === Number(b.dataset.edit))));
+  on(view, 'click', '[data-edit]', (e, b) => form(allEvents().find((x) => x.id === Number(b.dataset.edit))));
   on(view, 'click', '[data-del]', async (e, b) => { if (await confirmBox('Hapus agenda ini? Peserta terdaftar akan diberi tahu.', { danger: true, ok: 'Hapus' })) { try { await api.del(`/api/admin/events/${b.dataset.del}`); toast('Agenda dihapus.'); rerender(); } catch (ex) { toast(ex.message, 'error'); } } });
 }
 
 // ================= Program =================
-export async function programsAdmin(view) {
+// Dua tampilan: "Seperti dilihat pegawai" (kartu per aspek + atur urutan/unggulan/aktif) dan "Tabel".
+const PKIND_ICON = { CHALLENGE: 'trophy', MCU: 'activity', PENGINGAT: 'bell', BOOKING: 'phone', KOMUNITAS: 'users', INFO: 'file', EDUKASI: 'book', EVENT: 'calendar', KALKULATOR: 'wallet' };
+const PKIND_LABEL = { CHALLENGE: 'Challenge', MCU: 'Pemeriksaan', PENGINGAT: 'Pengingat', BOOKING: 'Layanan', KOMUNITAS: 'Komunitas', INFO: 'Informasi', EDUKASI: 'Edukasi', EVENT: 'Kegiatan', KALKULATOR: 'Kalkulator' };
+export async function programsAdmin(view, params, query) {
   const list = await api.get('/api/admin/programs');
-  view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Program inisiatif wellbeing</h2><p class="small muted mb0">${isSuper() ? 'Program nasional & RO. Program dibuat berkelanjutan (berulang) agar dapat dipantau dari periode ke periode.' : 'Anda dapat menambah program khusus wilayah Anda.'}</p></div><button class="btn primary" data-new>${icon('plus', 18)} Program baru</button></div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kode</th><th>Program</th><th>Aspek</th><th>Jenis</th><th>Berulang</th><th>Bobot</th><th>Status</th><th></th></tr></thead><tbody>
-    ${list.map((p) => html`<tr><td class="xs"><code>${p.code}</code></td><td><b>${p.name}</b><div class="xs muted">${p.description}</div></td><td>${DIM[p.dimension].label}</td><td class="small">${p.kind}</td><td>${p.recurring ? '✓' : ''}</td><td>${['', 'Ringan', 'Sedang', 'Intensif'][p.effort]}</td>
-      <td>${p.is_active ? html`<span class="badge ok">Aktif</span>` : html`<span class="badge gray">Nonaktif</span>`}${p.ro_id ? html` <span class="leaf">${p.ro_id}</span>` : ''}</td>
-      <td>${isSuper() || p.ro_id ? html`<button class="btn sm ghost" data-edit="${p.id}">${icon('edit', 16)}</button>` : ''}</td></tr>`)}</tbody></table></div></div>`;
+  let mode = query.v === 'table' ? 'table' : 'cards'; let dim = DIMS.includes(query.dim) ? query.dim : ''; let q = ''; let showOff = true;
+  view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Program inisiatif wellbeing</h2><p class="small muted mb0">${isSuper() ? 'Atur katalog program nasional & RO: urutan tampil, program unggulan, dan status aktif. Perubahan langsung terlihat di aplikasi pegawai.' : 'Program nasional tampil sesuai pengaturan CTR. Anda dapat menambah & mengatur program khusus wilayah Anda.'}</p></div><button class="btn primary" data-new>${icon('plus', 18)} Program baru</button></div>
+    <div class="row gap wrap mb between"><div class="chips"><button class="chip" data-dim="" aria-pressed="${String(!dim)}">Semua</button>${DIMS.map((k) => html`<button class="chip" data-dim="${k}" aria-pressed="${String(dim === k)}">${DIM[k].happy}</button>`)}</div>
+      <div class="row gap"><input data-q placeholder="Cari program…" style="width:200px"><label class="check small"><input type="checkbox" data-off checked> Tampilkan nonaktif</label>
+      <div class="seg-tabs" style="margin:0">${[['cards', 'grid', 'Seperti pegawai'], ['table', 'list', 'Tabel']].map(([k, i, l]) => html`<a href="#" data-mode="${k}" class="${mode === k ? 'on' : ''}">${icon(i, 16)} ${l}</a>`)}</div></div></div>
+    <div data-plist></div></div>`;
+  const visible = () => list.filter((p) => (!dim || p.dimension === dim) && (showOff || p.is_active) && (!q || `${p.name} ${p.code} ${p.description}`.toLowerCase().includes(q)));
+  const ctl = (p, i, arr) => p.editable ? html`<div class="prog-ctl">
+      <button class="icon-btn sm" data-move="${p.id}" data-dir="-1" aria-label="Naikkan urutan" ${i === 0 ? 'disabled' : ''}>${icon('up', 16)}</button>
+      <button class="icon-btn sm" data-move="${p.id}" data-dir="1" aria-label="Turunkan urutan" ${i === arr.length - 1 ? 'disabled' : ''}>${icon('down', 16)}</button>
+      <button class="icon-btn sm ${p.featured ? 'on' : ''}" data-star="${p.id}" aria-pressed="${String(!!p.featured)}" aria-label="Jadikan unggulan" title="Unggulan (tampil paling atas)">${icon('star', 16)}</button>
+      <label class="switch" title="Aktif / nonaktif"><input type="checkbox" data-active="${p.id}" ${p.is_active ? 'checked' : ''}><span></span></label>
+      <button class="icon-btn sm" data-edit="${p.id}" aria-label="Ubah">${icon('edit', 16)}</button></div>` : html`<span class="xs muted">diatur CTR</span>`;
+  const card = (p, i, arr) => html`<div class="prog-card ${p.is_active ? '' : 'off'}">
+      <div class="rec"><div class="rec-ico" style="background:${DIM[p.dimension].soft};color:${DIM[p.dimension].color}">${icon(PKIND_ICON[p.kind] || 'sparkle', 22)}</div>
+        <div class="grow"><h4>${p.featured ? html`<span class="badge" style="margin-right:4px">★ Unggulan</span>` : ''}${p.name}</h4><p class="small muted mb0">${p.description || ''}</p>
+          <div class="row gap" style="margin-top:6px"><span class="leaf">${PKIND_LABEL[p.kind] || p.kind}</span>${p.ro_id ? html`<span class="leaf">${p.ro_id}</span>` : html`<span class="leaf">Nasional</span>`}${p.is_active ? '' : html`<span class="badge gray xs">Nonaktif · tidak tampil di pegawai</span>`}
+          <span class="xs muted">${p.participants != null ? `${fmtNum(p.participants, 0)} peserta` : 'peserta < batas tampil'}</span></div></div></div>
+      ${ctl(p, i, arr)}</div>`;
+  const draw = () => {
+    const rows = visible();
+    if (mode === 'table') {
+      $('[data-plist]', view).innerHTML = html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Urutan</th><th>Kode</th><th>Program</th><th>Aspek</th><th>Jenis</th><th>Bobot</th><th class="num">Peserta</th><th>Status</th><th></th></tr></thead><tbody>
+        ${DIMS.flatMap((k) => rows.filter((p) => p.dimension === k).map((p, i, arr) => html`<tr><td class="small">${p.featured ? '★ ' : ''}${i + 1}</td><td class="xs"><code>${p.code}</code></td><td><b>${p.name}</b><div class="xs muted">${p.description}</div></td><td>${DIM[p.dimension].label}</td><td class="small">${PKIND_LABEL[p.kind] || p.kind}</td><td>${['', 'Ringan', 'Sedang', 'Intensif'][p.effort]}</td>
+          <td class="num">${p.participants != null ? fmtNum(p.participants, 0) : '–'}</td><td>${p.is_active ? html`<span class="badge ok">Aktif</span>` : html`<span class="badge gray">Nonaktif</span>`}${p.ro_id ? html` <span class="leaf">${p.ro_id}</span>` : ''}</td><td>${ctl(p, i, arr)}</td></tr>`))}</tbody></table></div>`;
+      return;
+    }
+    $('[data-plist]', view).innerHTML = html`<p class="small muted">Urutan & tampilan di bawah sama dengan halaman <b>Jelajahi program</b> di aplikasi pegawai (program nonaktif diberi tanda dan tidak tampil bagi pegawai). Gunakan ▲▼ untuk mengatur urutan, ★ untuk menjadikan unggulan, dan sakelar untuk mengaktifkan/menonaktifkan.</p>
+      ${DIMS.filter((k) => !dim || k === dim).map((k) => { const items = rows.filter((p) => p.dimension === k); return html`<div class="mt"><div class="row gap mb">${mascot(k, 40)}<h3 class="mb0" style="color:${DIM[k].color}">${DIM[k].happy}</h3><span class="xs muted">${items.filter((p) => p.is_active).length} program aktif</span></div>
+        ${items.length ? html`<div class="grid g-auto">${items.map(card)}</div>` : html`<p class="small muted">Tidak ada program.</p>`}</div>`; })}`;
+  };
+  draw();
+  const refresh = async () => { const fresh = await api.get('/api/admin/programs'); list.splice(0, list.length, ...fresh); draw(); };
+  on(view, 'click', '[data-dim]', (e, b) => { dim = b.dataset.dim; $$('[data-dim]', view).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); });
+  on(view, 'click', '[data-mode]', (e, b) => { e.preventDefault(); mode = b.dataset.mode; $$('[data-mode]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); });
+  $('[data-q]', view).addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); draw(); });
+  $('[data-off]', view).addEventListener('change', (e) => { showOff = e.target.checked; draw(); });
+  on(view, 'click', '[data-move]', async (e, b) => { try { await api.post(`/api/admin/programs/${b.dataset.move}/move`, { dir: Number(b.dataset.dir) }); await refresh(); } catch (ex) { toast(ex.message, 'error'); } });
+  on(view, 'click', '[data-star]', async (e, b) => { const p = list.find((x) => x.id === Number(b.dataset.star)); try { await api.put(`/api/admin/programs/${p.id}/feature`, { featured: !p.featured }); toast(p.featured ? 'Tidak lagi unggulan.' : 'Program dijadikan unggulan — tampil paling atas.', 'success'); await refresh(); } catch (ex) { toast(ex.message, 'error'); } });
+  on(view, 'change', '[data-active]', async (e, b) => { const p = list.find((x) => x.id === Number(b.dataset.active)); try { await api.put(`/api/admin/programs/${p.id}`, { is_active: b.checked }); toast(b.checked ? 'Program diaktifkan.' : 'Program dinonaktifkan (tidak tampil di pegawai).', 'success'); await refresh(); } catch (ex) { toast(ex.message, 'error'); b.checked = !b.checked; } });
   const form = (p = null) => modal(html`<h2>${p ? 'Ubah' : 'Program baru'}</h2><form>
-    ${p ? '' : html`<div class="grid g2"><label class="field"><span>Kode</span><input name="code" required maxlength="20" placeholder="mis. YOGA-RO"></label><label class="field"><span>Aspek</span><select name="dimension" required>${dimOpts()}</select></label>
-      <label class="field"><span>Jenis</span><select name="kind">${['EVENT', 'CHALLENGE', 'EDUKASI', 'KOMUNITAS', 'BOOKING', 'INFO'].map((k) => html`<option>${k}</option>`)}</select></label></div>`}
+    ${p ? '' : html`<div class="grid g2"><label class="field"><span>Kode</span><input name="code" required maxlength="20" placeholder="mis. YOGA-RO"></label><label class="field"><span>Aspek</span><select name="dimension" required>${dimOpts(dim)}</select></label>
+      <label class="field"><span>Jenis</span><select name="kind">${['EVENT', 'CHALLENGE', 'EDUKASI', 'KOMUNITAS', 'BOOKING', 'INFO'].map((k) => html`<option value="${k}">${PKIND_LABEL[k]}</option>`)}</select></label></div>`}
     <label class="field"><span>Nama program</span><input name="name" required value="${p?.name || ''}"></label>
     <label class="field"><span>Deskripsi</span><textarea name="description" rows="3">${p?.description || ''}</textarea></label>
     <div class="grid g2"><label class="field"><span>Penyelenggara</span><input name="provider" value="${p?.provider || ''}"></label>
@@ -104,7 +186,7 @@ export async function programsAdmin(view) {
     <label class="check"><input type="checkbox" name="recurring" ${p?.recurring ? 'checked' : ''}> Program berulang (boleh direkomendasikan ulang)</label>
     ${p ? html`<label class="check"><input type="checkbox" name="is_active" ${p.is_active ? 'checked' : ''}> Aktif</label>` : ''}
     <button class="btn primary block">Simpan</button></form>`, { label: 'Form program', onMount: (m, close) => {
-    $('form', m).addEventListener('submit', async (ev) => { ev.preventDefault(); try { p ? await api.put(`/api/admin/programs/${p.id}`, formData(ev.target)) : await api.post('/api/admin/programs', formData(ev.target)); close(); toast('Program tersimpan.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });
+    $('form', m).addEventListener('submit', async (ev) => { ev.preventDefault(); try { p ? await api.put(`/api/admin/programs/${p.id}`, formData(ev.target)) : await api.post('/api/admin/programs', formData(ev.target)); close(); toast('Program tersimpan.', 'success'); await refresh(); } catch (ex) { toast(ex.message, 'error'); } });
   } });
   on(view, 'click', '[data-new]', () => form());
   on(view, 'click', '[data-edit]', (e, b) => form(list.find((x) => x.id === Number(b.dataset.edit))));

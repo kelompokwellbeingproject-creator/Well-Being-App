@@ -28,15 +28,15 @@ router.get('/units', ADMIN, (req, res) => {
 // ---------------- Kalender / kegiatan ----------------
 const scopeRo = (req) => (isSuper(req) ? null : req.user.ro_id);
 router.get('/events', ADMIN, (req, res) => {
-  const ro = scopeRo(req);
+  const ro = scopeRo(req); const to = V.toIsoOrNull(req.query.to);
   const map = AUD.unitMap();
   // Admin RO: kegiatan wilayahnya (dapat dikelola) + kegiatan nasional CTR yang menjangkau wilayahnya (lihat saja).
-  const rows = db.all(`SELECT e.*, pr.name program_name, c.name community_name, un.name ro_name, cu.name created_by_name, cu.account_type created_by_type,
+  const rows = db.all(`SELECT e.*, pr.name program_name, pr.code program_code, c.name community_name, c.emoji, un.name ro_name, cu.name created_by_name, cu.account_type created_by_type,
     (SELECT count(*) FROM event_regs r WHERE r.event_id=e.id AND r.status!='BATAL') registered,
     (SELECT count(*) FROM event_regs r WHERE r.event_id=e.id AND r.status='HADIR') attended,
     (SELECT round(avg(feedback_rating),2) FROM event_regs r WHERE r.event_id=e.id) rating
     FROM events e LEFT JOIN programs pr ON pr.id=e.program_id LEFT JOIN communities c ON c.id=e.community_id LEFT JOIN units un ON un.id=e.ro_id LEFT JOIN users cu ON cu.id=e.created_by
-    WHERE e.start_at >= ? ${ro ? 'AND (e.ro_id=? OR e.ro_id IS NULL)' : ''} ORDER BY e.start_at LIMIT 400`, ...[V.toIsoOrNull(req.query.from) || new Date(+params.now() - 45 * 864e5).toISOString(), ...(ro ? [ro] : [])]);
+    WHERE e.start_at >= ? ${to ? 'AND e.start_at < ?' : ''} ${ro ? 'AND (e.ro_id=? OR e.ro_id IS NULL)' : ''} ORDER BY e.start_at LIMIT 600`, ...[V.toIsoOrNull(req.query.from) || new Date(+params.now() - 45 * 864e5).toISOString(), ...(to ? [to] : []), ...(ro ? [ro] : [])]);
   const regionUnits = ro ? [...map.values()].filter((u) => u.ro_id === ro) : null;
   const out = rows.filter((e) => !ro || e.ro_id === ro || regionUnits.some((u) => R.audienceMatch(e, u, (id) => map.get(id))))
     .map((e) => ({ ...e, target: R.parseTarget(e.target), target_label: AUD.targetLabel(e, map), editable: isSuper(req) || e.ro_id === ro, scope: e.ro_id ? 'WILAYAH' : 'NASIONAL',
@@ -113,7 +113,36 @@ router.get('/feedback', ADMIN, (req, res) => {
 });
 
 // ---------------- Program & konten ----------------
-router.get('/programs', ADMIN, (req, res) => res.json(db.all('SELECT * FROM programs ORDER BY dimension, id').filter((p) => isSuper(req) || !p.ro_id || p.ro_id === req.user.ro_id)));
+const W = require('../lib/wellbeing');
+const canManage = (req, p) => isSuper(req) || (p.ro_id && p.ro_id === req.user.ro_id);
+router.get('/programs', ADMIN, (req, res) => {
+  // Jumlah peserta = agregat lewat analytics.js (pegawai yang menarik consent dikecualikan; < n minimal disembunyikan).
+  const ro = isSuper(req) ? null : req.user.ro_id;
+  const count = A.programParticipants(ro ? { roId: ro } : {});
+  const rows = db.all(`SELECT * FROM programs ORDER BY dimension, featured DESC, ${W.PROGRAM_ORDER}`)
+    .filter((p) => !ro || !p.ro_id || p.ro_id === ro)
+    .map((p) => ({ ...p, participants: count(p.id), editable: canManage(req, p) }));
+  res.json(rows);
+});
+// Atur urutan tampil program dalam satu aspek (naik/turun). CTR: semua program; Admin RO: program wilayahnya.
+router.post('/programs/:id/move', ADMIN, (req, res) => {
+  const p = db.get('SELECT * FROM programs WHERE id=?', req.params.id);
+  if (!p || !canManage(req, p)) return res.status(404).json({ error: 'Program nasional hanya dapat diatur CTR.' });
+  const dir = Number(req.body?.dir); if (![-1, 1].includes(dir)) return res.status(400).json({ error: 'Arah tidak valid.' });
+  const all = db.all(`SELECT * FROM programs WHERE dimension=? ORDER BY featured DESC, ${W.PROGRAM_ORDER}`, p.dimension);
+  db.tx(() => all.forEach((x, i) => db.run('UPDATE programs SET sort_order=? WHERE id=?', (i + 1) * 10, x.id)));
+  const list = db.all(`SELECT * FROM programs WHERE dimension=? AND featured=? ORDER BY ${W.PROGRAM_ORDER}`, p.dimension, p.featured).filter((x) => canManage(req, x));
+  const i = list.findIndex((x) => x.id === p.id); const j = i + dir;
+  if (j < 0 || j >= list.length) return res.json({ ok: true, moved: false });
+  db.tx(() => { db.run('UPDATE programs SET sort_order=? WHERE id=?', list[j].sort_order, p.id); db.run('UPDATE programs SET sort_order=? WHERE id=?', list[i].sort_order, list[j].id); });
+  audit(req, 'PROGRAM_REORDER', null, { code: p.code, dir }); res.json({ ok: true, moved: true });
+});
+router.put('/programs/:id/feature', ADMIN, (req, res) => {
+  const p = db.get('SELECT * FROM programs WHERE id=?', req.params.id);
+  if (!p || !canManage(req, p)) return res.status(404).json({ error: 'Program nasional hanya dapat diatur CTR.' });
+  db.run('UPDATE programs SET featured=? WHERE id=?', req.body?.featured ? 1 : 0, p.id);
+  audit(req, 'PROGRAM_FEATURE', null, { code: p.code, featured: !!req.body?.featured }); res.json({ ok: true });
+});
 router.post('/programs', ADMIN, (req, res) => {
   const b = req.body || {};
   if (!b.code || !b.name || !R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Kode, nama, dan dimensi wajib diisi.' });
@@ -130,7 +159,8 @@ router.put('/programs/:id', ADMIN, (req, res) => {
   const p = db.get('SELECT * FROM programs WHERE id=?', req.params.id);
   if (!p || (!isSuper(req) && p.ro_id !== req.user.ro_id)) return res.status(404).json({ error: 'Program nasional hanya dapat diubah CTR.' });
   const b = { ...p, ...req.body };
-  db.run('UPDATE programs SET name=?,description=?,provider=?,recurring=?,effort=?,is_active=? WHERE id=?', b.name, b.description, b.provider, b.recurring ? 1 : 0, Number(b.effort) || 2, b.is_active ? 1 : 0, p.id);
+  if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Nama program wajib diisi.' });
+  db.run('UPDATE programs SET name=?,description=?,provider=?,recurring=?,effort=?,is_active=? WHERE id=?', String(b.name).slice(0, 120), String(b.description || '').slice(0, 1000), String(b.provider || '').slice(0, 120), b.recurring ? 1 : 0, V.intIn(b.effort, 1, 3) || 2, b.is_active ? 1 : 0, p.id);
   audit(req, 'PROGRAM_UPDATE', null, { code: p.code }); res.json({ ok: true });
 });
 router.get('/contents', SUPER, (req, res) => res.json(db.all('SELECT * FROM contents ORDER BY published_at DESC')));

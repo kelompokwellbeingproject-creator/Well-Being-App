@@ -179,6 +179,17 @@ function activity(scope, from, to) {
   return { suppressed: false, minN, population: pop.length, mood, participation };
 }
 
+/** Jumlah peserta unik per program dalam cakupan (agregat; < n minimal → null). */
+function programParticipants(scope) {
+  const minN = params.num('anonymity_min_n');
+  const set = new Set(population(scope).map((u) => u.id));
+  const by = new Map();
+  for (const r of db.all('SELECT DISTINCT program_id, user_id FROM participations WHERE program_id IS NOT NULL')) {
+    if (!set.has(r.user_id)) continue; by.set(r.program_id, (by.get(r.program_id) || 0) + 1);
+  }
+  return (id) => { const n = by.get(id) || 0; return n >= minN ? n : null; };
+}
+
 /** Kondisi kritis per unit untuk notifikasi intervensi (agregat, tanpa identitas). */
 function criticalUnits(period) {
   const minN = params.num('anonymity_min_n'), critical = params.num('critical_pct');
@@ -197,4 +208,4 @@ function criticalUnits(period) {
   return out;
 }
 
-module.exports = { groupRows, moodWeekly, participation, activity, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };
+module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };

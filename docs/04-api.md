@@ -90,3 +90,11 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | GET | /api/admin/events | CTR: semua agenda · Admin RO: agenda wilayahnya (dapat diubah) + agenda nasional yang menjangkau wilayahnya (`editable:false`); setiap baris memuat `target_label` |
 | GET | /api/admin/event-audience | Pilihan target sesuai kewenangan (jenis unit + daftar unit) |
 | POST/PUT | /api/admin/events | Body `target: null \| {types:[KP,RO,RAO,KC,KCP,KK,UNIT], units:[unit_id]}`; respons POST memuat jumlah pegawai yang dijangkau |
+
+### Program (pengaturan katalog)
+| Metode | Path | Role |
+|---|---|---|
+| GET | /api/admin/programs | Daftar program terurut seperti tampilan pegawai + `participants` (agregat, null bila < n minimal) + `editable` |
+| POST | /api/admin/programs/:id/move `{dir:-1\|1}` | Naik/turun urutan dalam aspek yang sama (CTR: semua; Admin RO: program wilayahnya) |
+| PUT | /api/admin/programs/:id/feature `{featured}` | Tandai unggulan (tampil paling atas) |
+| PUT | /api/admin/programs/:id `{is_active}` | Aktif/nonaktif cepat |

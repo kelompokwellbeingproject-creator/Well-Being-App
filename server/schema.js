@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS programs(
   id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, dimension TEXT NOT NULL,
   kind TEXT NOT NULL, description TEXT, provider TEXT, recurring INTEGER NOT NULL DEFAULT 0,
   effort INTEGER NOT NULL DEFAULT 2, career_stage TEXT, ro_id TEXT, action TEXT,
-  is_active INTEGER NOT NULL DEFAULT 1);
+  is_active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER, featured INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE IF NOT EXISTS recommendation_map(
   id INTEGER PRIMARY KEY, dimension TEXT NOT NULL, category TEXT NOT NULL,

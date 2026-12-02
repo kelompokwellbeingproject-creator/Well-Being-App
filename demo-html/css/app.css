@@ -503,6 +503,22 @@ fieldset.aud legend { font-weight: 700; padding: 0 6px; }
 .chip-check { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 99px; font-size: .88rem; cursor: pointer; }
 .chip-check:has(input:checked) { background: var(--bri-50, #EAF2FC); border-color: #0A7BD8; color: #00529C; font-weight: 600; }
 
+/* Program: tampilan pegawai + kontrol pengelolaan */
+.prog-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 16px; padding: 6px; background: #fff; }
+.prog-card .rec { border: 0; padding: 8px; }
+.prog-card.off { opacity: .55; background: #F6F8FB; }
+.prog-ctl { display: flex; align-items: center; gap: 6px; padding: 4px 8px 6px; border-top: 1px dashed var(--border); flex-wrap: wrap; }
+.icon-btn.sm { width: 32px; height: 32px; }
+.icon-btn.sm[disabled] { opacity: .35; cursor: default; }
+.icon-btn.on { background: #FDF2DC; color: #B7770A; border-color: #F0C76A; }
+.switch { position: relative; display: inline-block; width: 40px; height: 22px; margin-left: auto; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: #C9D2E0; border-radius: 99px; transition: .2s; cursor: pointer; }
+.switch span::before { content: ''; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+.switch input:checked + span { background: #1E8E5A; }
+.switch input:checked + span::before { transform: translateX(18px); }
+.switch input:focus-visible + span { outline: 2px solid #0A7BD8; outline-offset: 2px; }
+
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }
 @media (max-width: 960px) { .demo-badge { bottom: 78px; } }

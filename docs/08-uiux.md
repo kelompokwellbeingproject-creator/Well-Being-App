@@ -56,3 +56,6 @@ Prinsip: hanya data agregat (unit kecil tetap "disembunyikan"), teks panjang dip
 ## Menu admin ringkas
 - **Monitoring & Laporan** menjadi satu menu (sidebar & navigasi bawah). Di dalamnya ada tab **Monitoring wilayah** dan **Laporan TW**.
 - **Kalender Wellbeing / Kalender Nasional** tetap tersedia bagi akun fungsional: daftar agenda per bulan, filter *Semua / Nasional / Wilayah*, tombol **Tambah agenda** dengan pilihan **Target audiens** (seluruh pegawai · jenis unit kerja · unit kerja tertentu dengan pencarian). Pegawai melihat keterangan "Untuk: …" pada agenda yang ditargetkan.
+
+- **Kalender** admin punya dua tampilan: **Kalender** (grid bulanan yang sama dengan aplikasi pegawai — klik tanggal untuk melihat agenda, tombol *+ Agenda* untuk menambah di tanggal tersebut, klik agenda untuk detail/ubah/hapus) dan **Daftar** (tabel per bulan).
+- **Program** admin punya dua tampilan: **Seperti pegawai** (kartu per aspek, urutan sama dengan halaman *Jelajahi program*) dan **Tabel**. Kontrol di setiap kartu: ▲▼ urutan tampil, ★ unggulan (tampil paling atas), sakelar aktif/nonaktif (nonaktif = tidak tampil di pegawai), ubah. Jumlah peserta ditampilkan agregat (disembunyikan bila < n minimal). CTR mengatur semua program; Admin RO mengatur program wilayahnya, program nasional berlabel "diatur CTR".

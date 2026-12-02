@@ -129,8 +129,10 @@ function participatedSet(userId, since = null) {
     : db.all('SELECT DISTINCT program_id FROM participations WHERE user_id=? AND program_id IS NOT NULL', userId);
   return new Set(rows.map((r) => r.program_id));
 }
+const PROGRAM_ORDER = 'COALESCE(sort_order, effort * 1000 + id), id';
 function programsFor(user) {
-  return db.all('SELECT * FROM programs WHERE is_active=1 AND (ro_id IS NULL OR ro_id=?) ORDER BY dimension, effort, id', user.ro_id || '');
+  // Urutan diatur admin (unggulan dulu, lalu sort_order); bawaan: bobot paling ringan dulu.
+  return db.all(`SELECT * FROM programs WHERE is_active=1 AND (ro_id IS NULL OR ro_id=?) ORDER BY dimension, featured DESC, ${PROGRAM_ORDER}`, user.ro_id || '');
 }
 function ongoingPrograms(user) {
   const now = params.now();
@@ -148,7 +150,7 @@ function recommendationsFor(user, result = latestResult(user.id)) {
   return { items: recs, fromPeriod: result?.period_code || null, isPastPeriod: !!result && result.period_code !== cur };
 }
 
-module.exports = {
+module.exports = { PROGRAM_ORDER,
   cutoffs, months, consentOf, consentActive, dimsOf, submitted, latestResult, careerStageOf, eligibility, cleanupDrafts,
   instrumentByCode, submitAssessment, respondTier1, participatedSet, programsFor, ongoingPrograms, recommendationsFor, leastBusyProvider, nowIso,
 };

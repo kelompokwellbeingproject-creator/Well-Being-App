@@ -47,7 +47,7 @@ erDiagram
 | scores | assessment_id*, dimension*, score* REAL, category* | Disimpan saat submit (immutable) |
 | referrals | user_id*, assessment_id, tier* (1/2), status*, consent_contact, provider_id, due_at, created_at*, contacted_at, closed_at, reminder_sent_at, notes_enc | Tindak lanjut HSC; catatan terenkripsi |
 | moods | user_id*, date*, mood* (CERAH…BADAI), note_enc | Unik per hari |
-| programs | code* unik, name*, dimension*, kind*, recurring*, effort* (1–3), career_stage, ro_id, action, is_active* | `ro_id` null = nasional |
+| programs | code* unik, name*, dimension*, kind*, recurring*, effort* (1–3), career_stage, ro_id, action, is_active*, sort_order, featured | `ro_id` null = nasional |
 | recommendation_map | dimension*, category*, program_code*, priority* | BR-04 |
 | events / event_regs | event: title*, start_at*, ro_id, program_id, community_id, quota · reg: status* (TERDAFTAR/HADIR/BATAL), checkin_at, feedback_rating, feedback_text | Wellbeing calendar |
 | provider_slots / bookings | slot: provider_id*, start_at*, mode*, is_booked* · booking: user_id*, type* (HSC/CFP/KESEHATAN/RHCBP), provider_id, slot_id, status*, topic, notes_enc | |
