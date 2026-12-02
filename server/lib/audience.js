@@ -46,11 +46,23 @@ function validateTarget(raw, { isSuper, roId }) {
   return types.length || units.length || stages.length ? JSON.stringify(stages.length ? { types, units, stages } : { types, units }) : null;
 }
 
-/** Pegawai aktif yang termasuk audiens kegiatan (untuk notifikasi pengumuman). */
+/** Pegawai aktif yang termasuk audiens (unit kerja + tahap karier bila ditetapkan) — untuk notifikasi pengumuman. */
 function audienceUsers(ev) {
+  const map = unitMap(); const t = R.parseTarget(ev.target);
+  const W = t.stages.length ? require('./wellbeing') : null;
+  return db.all('SELECT u.* FROM users u WHERE u.is_active=1 AND u.unit_id IS NOT NULL')
+    .filter((x) => R.audienceMatch(ev, map.get(x.unit_id), (id) => map.get(id)) && (!W || t.stages.includes(W.careerStageOf(x))))
+    .map((x) => ({ id: x.id, unit_id: x.unit_id }));
+}
+/** Survei/konten bertarget terlihat oleh pengguna: terbit, dalam periode, sesuai unit & tahap karier. */
+function targetVisible(obj, user, today) {
+  if (obj.status !== 'TERBIT') return false;
+  if ((obj.start_date && today < obj.start_date) || (obj.end_date && today > obj.end_date)) return false;
+  if (!user.unit_id) return false;
+  const t = R.parseTarget(obj.target);
+  if (t.stages.length && !t.stages.includes(require('./wellbeing').careerStageOf(user))) return false;
   const map = unitMap();
-  return db.all('SELECT u.id, u.unit_id FROM users u WHERE u.is_active=1 AND u.unit_id IS NOT NULL')
-    .filter((x) => R.audienceMatch(ev, map.get(x.unit_id), (id) => map.get(id)));
+  return R.audienceMatch({ ro_id: null, target: obj.target }, map.get(user.unit_id), (id) => map.get(id));
 }
 
-module.exports = { unitMap, targetLabel, validateTarget, audienceUsers };
+module.exports = { unitMap, targetLabel, validateTarget, audienceUsers, targetVisible };

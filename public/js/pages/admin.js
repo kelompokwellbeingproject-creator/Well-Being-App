@@ -1,5 +1,5 @@
 // Halaman Admin RO (RHCBP), Pihak Ketiga, dan Super Admin (CTR).
-import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, download, has, DIM, DIMS, CAT, fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, relTime, empty, today } from '../core.js';
+import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, has, DIM, DIMS, fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, empty, today } from '../core.js';
 import { icon, mascot } from '../art.js';
 import { rerender } from '../app.js';
 import { BLOCK_DEFS, TEMPLATES, renderBlocks, blocksOf } from '../program-blocks.js';
@@ -141,7 +141,7 @@ export async function programsAdmin(view, params, query) {
   view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Program inisiatif wellbeing</h2><p class="small muted mb0">${isSuper() ? 'Atur katalog program nasional & RO: urutan tampil, program unggulan, dan status aktif. Perubahan langsung terlihat di aplikasi pegawai.' : 'Program nasional tampil sesuai pengaturan CTR. Anda dapat menambah & mengatur program khusus wilayah Anda.'}</p></div><button class="btn primary" data-new>${icon('plus', 18)} Program baru</button></div>
     <div class="row gap wrap mb between"><div class="chips"><button class="chip" data-dim="" aria-pressed="${String(!dim)}">Semua</button>${DIMS.map((k) => html`<button class="chip" data-dim="${k}" aria-pressed="${String(dim === k)}">${DIM[k].happy}</button>`)}</div>
       <div class="row gap"><input data-q placeholder="Cari program…" style="width:200px"><label class="check small"><input type="checkbox" data-off checked> Tampilkan nonaktif</label>
-      <div class="seg-tabs" style="margin:0">${[['cards', 'grid', 'Seperti pegawai'], ['table', 'list', 'Tabel']].map(([k, i, l]) => html`<a href="#" data-mode="${k}" class="${mode === k ? 'on' : ''}">${icon(i, 16)} ${l}</a>`)}</div></div></div>
+      <div class="seg-tabs" style="margin:0">${[['cards', 'grid', 'Katalog'], ['table', 'list', 'Tabel']].map(([k, i, l]) => html`<a href="#" data-mode="${k}" class="${mode === k ? 'on' : ''}">${icon(i, 16)} ${l}</a>`)}</div></div></div>
     <div data-plist></div></div>`;
   const visible = () => list.filter((p) => (!dim || p.dimension === dim) && (showOff || p.is_active) && (!q || `${p.name} ${p.code} ${p.description}`.toLowerCase().includes(q)));
   const ctl = (p, i, arr) => p.editable ? html`<div class="prog-ctl">
@@ -165,7 +165,7 @@ export async function programsAdmin(view, params, query) {
           <td class="num">${p.participants != null ? fmtNum(p.participants, 0) : '–'}</td><td>${p.is_active ? html`<span class="badge ok">Aktif</span>` : html`<span class="badge gray">Nonaktif</span>`}${p.ro_id ? html` <span class="leaf">${p.ro_id}</span>` : ''}</td><td>${ctl(p, i, arr)}</td></tr>`))}</tbody></table></div>`;
       return;
     }
-    $('[data-plist]', view).innerHTML = html`<p class="small muted">Urutan & tampilan di bawah sama dengan halaman <b>Jelajahi program</b> di aplikasi pegawai (program nonaktif diberi tanda dan tidak tampil bagi pegawai). Gunakan ▲▼ untuk mengatur urutan, ★ untuk menjadikan unggulan, dan sakelar untuk mengaktifkan/menonaktifkan.</p>
+    $('[data-plist]', view).innerHTML = html`
       ${DIMS.filter((k) => !dim || k === dim).map((k) => { const items = rows.filter((p) => p.dimension === k); return html`<div class="mt"><div class="row gap mb">${mascot(k, 40)}<h3 class="mb0" style="color:${DIM[k].color}">${DIM[k].happy}</h3><span class="xs muted">${items.filter((p) => p.is_active).length} program aktif</span></div>
         ${items.length ? html`<div class="grid g-auto">${items.map(card)}</div>` : html`<p class="small muted">Tidak ada program.</p>`}</div>`; })}`;
   };
@@ -363,88 +363,7 @@ export async function provider(view) {
   });
 }
 
-// ================= Mode piloting / riset =================
-export async function research(view, params, query) {
-  const instrument = query.instrument || 'WB-SA30', period = query.period || '';
-  const d = await api.get(`/api/admin/research/summary?instrument=${instrument}&period=${period}`);
-  const alphaBadge = (a) => (a == null ? html`<span class="badge gray">n/a</span>` : a >= 0.7 ? html`<span class="badge ok">α ${a}</span>` : a >= 0.6 ? html`<span class="badge mid">α ${a}</span>` : html`<span class="badge low">α ${a}</span>`);
-  view.innerHTML = html`<div class="stack">
-    <div class="alert">${icon('flask')}<div><b>Mode Piloting / Riset.</b> Instrumen masih menunggu expert judgement & piloting. Halaman ini menghitung reliabilitas internal (Cronbach's α) dan analisis butir, serta mengekspor data mentah <b>anonim</b> (ID responden pseudonim) untuk uji validitas lanjutan (CFA, dsb.) di R/Mplus/JASP.</div></div>
-    <div class="card pad-sm"><div class="row gap"><label class="small">Instrumen <select data-i style="width:auto"><option value="WB-SA30" ${instrument === 'WB-SA30' ? 'selected' : ''}>Self Assessment 30 item</option><option value="WB-MINI" ${instrument === 'WB-MINI' ? 'selected' : ''}>Mini Assessment 12 item</option></select></label>
-      <label class="small">Periode <select data-p style="width:auto"><option value="">Semua</option>${d.periods.map((p) => html`<option ${p === period ? 'selected' : ''}>${p}</option>`)}</select></label>
-      <span class="badge orange">${d.instrument.status} · v${d.instrument.version}</span><span class="small muted">n = ${d.n} respons</span><span class="spacer"></span>
-      <button class="btn primary sm" data-export>${icon('download', 16)} Ekspor data mentah anonim (CSV)</button></div></div>
-    <div class="grid g4">${d.dims.map((x) => html`<div class="card stat"><div class="row between"><b style="color:${DIM[x.dimension].color}">${DIM[x.dimension].label}</b>${alphaBadge(x.alpha)}</div><div class="l mt">${x.k} butir · n=${x.n}</div></div>`)}</div>
-    ${d.dims.map((x) => html`<div class="card"><h3>${DIM[x.dimension].happy} — analisis butir</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kode</th><th>Butir</th><th class="num">Mean</th><th class="num">SD</th><th class="num">r item-total</th><th class="num">α jika dihapus</th></tr></thead><tbody>
-      ${x.items.map((i) => html`<tr><td><code>${i.code}</code>${i.reverse ? html` <span class="leaf">R</span>` : ''}${i.redFlag ? html` <span class="badge low xs">red flag</span>` : ''}</td><td class="small">${i.text}</td><td class="num">${i.mean}</td><td class="num">${i.sd}</td>
-        <td class="num" style="${i.citc != null && i.citc < 0.3 ? 'color:var(--low);font-weight:800' : ''}">${i.citc}</td><td class="num" style="${i.alphaIfDeleted != null && x.alpha != null && i.alphaIfDeleted > x.alpha ? 'color:var(--low);font-weight:800' : ''}">${i.alphaIfDeleted}</td></tr>`)}</tbody></table></div></div>`)}
-    <p class="xs muted">Panduan: α ≥ 0,70 dapat diterima; korelasi item-total terkoreksi &lt; 0,30 atau α-jika-dihapus lebih tinggi dari α dimensi (ditandai merah) menjadi kandidat revisi butir saat expert judgement. Item red flag sebaiknya dianalisis terpisah. Data dummy menghasilkan statistik simulasi.</p></div>`;
-  const go = () => { location.hash = `#/ctr/research?instrument=${$('[data-i]', view).value}&period=${$('[data-p]', view).value}`; };
-  on(view, 'change', '[data-i]', () => { $('[data-p]', view).value = ''; go(); });
-  on(view, 'change', '[data-p]', go);
-  on(view, 'click', '[data-export]', () => download(`/api/admin/research/export.csv?instrument=${instrument}&period=${period}`));
-}
-
-// ================= Instrumen =================
-export async function instrumentAdmin(view) {
-  const list = await api.get('/api/admin/instruments');
-  view.innerHTML = html`<div class="stack"><div class="alert warn">${icon('file')}<div><b>Kunci instrumen setelah expert judgement selesai.</b> Ubah status ke FINAL agar butir terkunci; perubahan berikutnya harus melalui versi baru supaya riwayat hasil tetap sebanding. Skor yang sudah tersimpan tidak berubah saat butir diedit.</div></div>
-    ${list.map((i) => html`<div class="card"><div class="card-head"><div><h2 class="mb0">${i.name}</h2><p class="small muted mb0"><code>${i.code}</code> · v${i.version} · ${i.items.filter((x) => x.is_active).length} butir aktif · ${i.responses} respons</p></div>
-      <div class="row"><select data-status="${i.id}" style="width:auto">${['DRAFT', 'PILOT', 'FINAL'].map((s) => html`<option ${i.status === s ? 'selected' : ''}>${s}</option>`)}</select>${i.status !== 'FINAL' ? html`<button class="btn sm" data-add="${i.id}">${icon('plus', 16)} Butir</button>` : ''}</div></div>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>Kode</th><th>Dimensi</th><th>Butir</th><th>Reverse</th><th>Red flag (ambang)</th><th>Aktif</th><th></th></tr></thead><tbody>
-      ${i.items.map((it) => html`<tr style="${it.is_active ? '' : 'opacity:.5'}"><td>${it.order_no}</td><td><code>${it.code}</code></td><td>${DIM[it.dimension].label}</td><td class="small">${it.text}</td><td>${it.reverse ? '✓' : ''}</td>
-        <td>${it.red_flag_threshold ? html`<span class="badge low">≥ ${it.red_flag_threshold}</span>` : ''}</td><td>${it.is_active ? '✓' : '—'}</td><td>${i.status !== 'FINAL' ? html`<button class="btn sm ghost" data-item="${it.id}">${icon('edit', 16)}</button>` : ''}</td></tr>`)}</tbody></table></div></div>`)}
-    <div class="card"><h3>Rumus skoring</h3><ol class="small mb0"><li>Jawaban Likert 1–5. Butir reverse dibalik: nilai' = 6 − nilai.</li><li>Skor dimensi = rata-rata butir pada dimensi tersebut, ditransformasi ke 0–100: (rata-rata − 1) / 4 × 100.</li>
-      <li>Kategori: Baik ≥ cut-off Baik; Perlu Penguatan ≥ cut-off Penguatan; selain itu Perlu Dukungan (cut-off diatur di Parameter).</li><li>Red flag: butir pemicu terjawab ≥ ambang (nilai mentah) → Tahap 3 Tingkat 2. Daftar & ambang ditetapkan HSC.</li></ol></div></div>`;
-  const all = list.flatMap((i) => i.items.map((it) => ({ ...it, inst: i })));
-  const itemForm = (it, instId) => modal(html`<h2>${it ? `Ubah butir ${it.code}` : 'Butir baru'}</h2><form>
-    ${it ? '' : html`<label class="field"><span>Kode</span><input name="code" required maxlength="10"></label>`}
-    <label class="field"><span>Teks butir</span><textarea name="text" rows="3" required>${it?.text || ''}</textarea></label>
-    <div class="grid g2"><label class="field"><span>Dimensi</span><select name="dimension" required>${dimOpts(it?.dimension)}</select></label>
-      <label class="field"><span>Ambang red flag (kosong = bukan pemicu)</span><input type="number" name="red_flag_threshold" min="1" max="5" value="${it?.red_flag_threshold || ''}"></label>
-      ${it ? html`<label class="field"><span>Urutan</span><input type="number" name="order_no" value="${it.order_no}"></label>` : ''}</div>
-    <label class="check"><input type="checkbox" name="reverse" ${it?.reverse ? 'checked' : ''}> Butir reverse (unfavorable)</label>
-    ${it ? html`<label class="check"><input type="checkbox" name="is_active" ${it.is_active ? 'checked' : ''}> Aktif</label>` : ''}<button class="btn primary block">Simpan</button></form>`, { label: 'Form butir', onMount: (m, close) => {
-    $('form', m).addEventListener('submit', async (ev) => { ev.preventDefault(); try { it ? await api.put(`/api/admin/items/${it.id}`, formData(ev.target)) : await api.post(`/api/admin/instruments/${instId}/items`, formData(ev.target)); close(); toast('Butir tersimpan.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });
-  } });
-  on(view, 'click', '[data-item]', (e, b) => itemForm(all.find((x) => x.id === Number(b.dataset.item))));
-  on(view, 'click', '[data-add]', (e, b) => itemForm(null, b.dataset.add));
-  on(view, 'change', '[data-status]', async (e, s) => {
-    if (s.value === 'FINAL' && !(await confirmBox('Kunci instrumen sebagai FINAL? Butir tidak dapat diubah lagi pada versi ini.'))) { rerender(); return; }
-    await api.put(`/api/admin/instruments/${s.dataset.status}`, { status: s.value }); toast('Status instrumen diperbarui.', 'success'); rerender();
-  });
-}
-
-// ================= Parameter, peta rekomendasi, job =================
-export async function rulesAdmin(view) {
-  const [params, mapping, jobs] = await Promise.all([api.get('/api/admin/params'), api.get('/api/admin/mapping'), api.get('/api/admin/jobs')]);
-  const groups = [...new Set(params.map((p) => p.grp))];
-  view.innerHTML = html`<div class="stack">
-    <div class="card"><div class="card-head"><div><h2 class="mb0">Parameter aturan bisnis</h2><p class="small muted mb0">Nilai [parameter] dapat diubah tanpa mengubah logika aplikasi.</p></div><button class="btn primary" data-save>Simpan parameter</button></div>
-      <form data-params>${groups.map((g) => html`<h4 class="mt">${g}</h4><div class="grid g2">${params.filter((p) => p.grp === g).map((p) => html`<label class="field"><span>${p.label} <span class="leaf">${p.rule}</span></span>
-        ${p.key === 'emergency_contact' ? html`<textarea name="${p.key}" rows="2">${p.value}</textarea>` : html`<input name="${p.key}" value="${p.value}" ${p.key === 'demo_date' ? 'type=date' : ''}>`}<span class="hint">${p.unit}</span></label>`)}</div>`)}</form></div>
-    <div class="card"><h2>Peta hasil → program (BR-04)</h2><p class="small muted">Urutan program per kategori. <code>CALC</code> dan <code>EDU-FIN</code> otomatis disesuaikan dengan tahap masa kerja (BR-05). Klik untuk mengubah.</p>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Dimensi</th>${Object.keys(CAT).map((c) => html`<th>${CAT[c].label}</th>`)}</tr></thead><tbody>
-      ${DIMS.map((d) => html`<tr><td><b style="color:${DIM[d].color}">${DIM[d].label}</b></td>${Object.keys(CAT).map((c) => html`<td><button class="link-btn small" style="text-align:left;font-weight:500" data-map="${d}|${c}">${mapping.map.filter((m) => m.dimension === d && m.category === c).map((m) => m.program_code).join(' → ') || '—'}</button></td>`)}</tr>`)}</tbody></table></div></div>
-    <div class="card"><div class="card-head"><div><h2 class="mb0">Penjadwal notifikasi</h2><p class="small muted mb0">Berjalan otomatis setiap 15 menit: ${jobs.jobs.join(', ')}.</p></div><button class="btn" data-run>${icon('refresh', 18)} Jalankan sekarang</button></div>
-      <div class="tbl-wrap"><table class="tbl"><tbody>${jobs.runs.slice(0, 6).map((r) => html`<tr><td class="small">${fmtDateTime(r.ran_at)}</td><td class="xs"><code>${r.result}</code></td></tr>`)}</tbody></table></div></div></div>`;
-  on(view, 'click', '[data-save]', async () => { try { await api.put('/api/admin/params', formData($('[data-params]', view))); toast('Parameter tersimpan.', 'success'); } catch (ex) { toast(ex.message, 'error'); } });
-  on(view, 'click', '[data-run]', async () => { const r = await api.post('/api/admin/jobs/run'); toast('Job selesai: ' + Object.entries(r).map(([k, v]) => `${k}=${v}`).join(', ')); rerender(); });
-  on(view, 'click', '[data-map]', (e, b) => {
-    const [dim, cat] = b.dataset.map.split('|');
-    const cur = mapping.map.filter((m) => m.dimension === dim && m.category === cat).map((m) => m.program_code);
-    const opts = [{ code: 'CALC', name: 'Kalkulator sesuai tahap masa kerja' }, { code: 'EDU-FIN', name: 'Edukasi finansial sesuai tahap' }, ...mapping.programs];
-    modal(html`<h2>${DIM[dim].label} · ${CAT[cat].label}</h2><p class="small muted">Masukkan kode program berurutan (prioritas tertinggi di atas), satu per baris.</p>
-      <textarea rows="5" data-codes>${cur.join('\n')}</textarea><details class="mt"><summary class="small">Daftar kode</summary><div class="xs">${opts.map((p) => html`<div><code>${p.code}</code> — ${p.name}</div>`)}</div></details>
-      <button class="btn primary block mt" data-ok>Simpan</button>`, { label: 'Peta rekomendasi', onMount: (m, close) => {
-      $('[data-ok]', m).onclick = async () => {
-        const codes = $('[data-codes]', m).value.split(/\s+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
-        const bad = codes.filter((c) => !opts.find((o) => o.code === c)); if (bad.length) return toast('Kode tidak dikenal: ' + bad.join(', '), 'error');
-        await api.put('/api/admin/mapping', { dimension: dim, category: cat, codes }); close(); toast('Peta rekomendasi diperbarui.', 'success'); rerender();
-      };
-    } });
-  });
-}
+// Piloting & riset, instrumen, serta parameter & aturan kini berada di pages/lab.js (menu Instrumen & Riset).
 
 // ================= Konten =================
 export async function contentAdmin(view) {

@@ -190,6 +190,30 @@ function programParticipants(scope) {
   return (id) => { const n = by.get(id) || 0; return n >= minN ? n : null; };
 }
 
+/**
+ * Hasil survei agregat. Responden yang menarik persetujuan dikecualikan; < n minimal → disembunyikan.
+ * Jawaban teks hanya ditampilkan bila n ≥ minimal & diizinkan, diacak tanpa identitas.
+ */
+function surveyResults(survey) {
+  const minN = params.num('anonymity_min_n');
+  const withdrawn = new Set(db.all('SELECT c.user_id FROM consents c JOIN (SELECT user_id, max(id) id FROM consents GROUP BY user_id) l ON l.id=c.id WHERE c.withdrawn_at IS NOT NULL').map((r) => r.user_id));
+  const rows = db.all('SELECT user_id, answers FROM survey_responses WHERE survey_id=?', survey.id).filter((r) => !withdrawn.has(r.user_id)).map((r) => JSON.parse(r.answers));
+  const n = rows.length;
+  if (n < minN) return { n: null, minN, suppressed: true, questions: [] };
+  const questions = survey.questions.map((q) => {
+    const vals = rows.map((a) => a[q.id]).filter((v) => v !== undefined && v !== null && v !== '');
+    if (q.type === 'LIKERT5') {
+      const nums = vals.map(Number).filter((v) => v >= 1 && v <= 5);
+      const dist = [1, 2, 3, 4, 5].map((k) => (nums.length ? Math.round((nums.filter((v) => v === k).length / nums.length) * 1000) / 10 : 0));
+      return { ...q, answered: nums.length, mean: nums.length ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 100) / 100 : null, dist };
+    }
+    if (q.type === 'PILIHAN') return { ...q, answered: vals.length, counts: q.options.map((o) => ({ option: o, pct: vals.length ? Math.round((vals.filter((v) => v === o).length / vals.length) * 1000) / 10 : 0 })) };
+    const texts = survey.allow_text && vals.length >= minN ? vals.map((v) => String(v).slice(0, 500)).sort(() => Math.random() - 0.5) : [];
+    return { ...q, answered: vals.length, texts, textsHidden: !survey.allow_text || vals.length < minN };
+  });
+  return { n, minN, suppressed: false, questions };
+}
+
 /** Kondisi kritis per unit untuk notifikasi intervensi (agregat, tanpa identitas). */
 function criticalUnits(period) {
   const minN = params.num('anonymity_min_n'), critical = params.num('critical_pct');
@@ -208,4 +232,4 @@ function criticalUnits(period) {
   return out;
 }
 
-module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };
+module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, surveyResults, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };

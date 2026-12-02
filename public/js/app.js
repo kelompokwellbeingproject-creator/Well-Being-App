@@ -12,6 +12,7 @@ const ROUTES = [
   { path: '/result/:id', page: P('assess', 'result'), title: 'Hasil Wellbeing-mu', back: '#/history' },
   { path: '/result/:id/:dim', page: P('assess', 'dimDetail'), title: 'Rincian Hasil per Pilar', back: '#/result/latest' },
   { path: '/history', page: P('assess', 'history'), title: 'Hasil & Riwayat' },
+  { path: '/my-report', page: P('assess', 'myReport'), title: 'Laporan Wellbeing Pribadi', back: '#/history' },
   { path: '/support/:id', page: P('assess', 'support'), title: 'Kami di Sini untukmu' },
   { path: '/home', page: P('employee', 'home'), title: 'Beranda' },
   { path: '/explore', page: P('employee', 'explore'), title: 'Jelajahi Semua Program', back: '#/home' },
@@ -43,9 +44,11 @@ const ROUTES = [
   { path: '/broadcast', page: P('admin', 'broadcast'), title: 'Siaran Informasi', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/provider', page: P('admin', 'provider'), title: 'Klien & Jadwal Layanan', roles: ['PIHAK_KETIGA', 'ADMIN_RO'] },
   { path: '/ctr/dashboard', page: P('dash', 'ctrDash'), title: 'Dashboard HC — Monitoring Wellbeing', roles: ['SUPER_ADMIN'] },
-  { path: '/ctr/research', page: P('admin', 'research'), title: 'Mode Piloting & Riset', roles: ['SUPER_ADMIN'] },
-  { path: '/ctr/instrument', page: P('admin', 'instrumentAdmin'), title: 'Instrumen Assessment', roles: ['SUPER_ADMIN'] },
-  { path: '/ctr/rules', page: P('admin', 'rulesAdmin'), title: 'Parameter & Aturan Bisnis', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/lab', page: P('lab', 'lab'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/research', page: P('lab', 'labResearch'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/instrument', page: P('lab', 'labInstrument'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/rules', page: P('lab', 'labRules'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
+  { path: '/survey/:id', page: P('survey', 'surveyPage'), title: 'Survei', back: '#/home' },
   { path: '/ctr/content', page: P('admin', 'contentAdmin'), title: 'Kelola Konten Edukasi', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/users', page: P('admin', 'usersAdmin'), title: 'Pengguna & Hak Akses', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/privacy', page: P('admin', 'privacyAdmin'), title: 'Privasi, Audit & Izin Akses', roles: ['SUPER_ADMIN'] },
@@ -68,8 +71,8 @@ function navGroups() {
   if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/ro/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/ro/events', 'calendar', 'Kalender Wellbeing'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
   if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
-    ['#/ctr/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/research', 'flask', 'Piloting & Riset'], ['#/ctr/instrument', 'file', 'Instrumen'],
-    ['#/ctr/rules', 'sliders', 'Parameter & Aturan'], ['#/ro/events', 'calendar', 'Kalender Nasional'], ['#/ro/programs', 'grid', 'Program'],
+    ['#/ctr/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/lab', 'flask', 'Instrumen & Riset', ['#/ctr/research', '#/ctr/instrument', '#/ctr/rules']],
+    ['#/ro/events', 'calendar', 'Kalender Nasional'], ['#/ro/programs', 'grid', 'Program'],
     ['#/ctr/content', 'book', 'Konten'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;
 }

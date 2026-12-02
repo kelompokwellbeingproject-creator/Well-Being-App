@@ -1,5 +1,5 @@
 // Assessment (Likert 1-5, autosave draf), halaman hasil (BR-01/02/16), riwayat, dan layar dukungan (BR-07/08).
-import { api, html, safeHref, state, $, $$, on, toast, confirmBox, chart, DIM, DIMS, CAT, catBadge, fmtDate, fmtDateTime, empty } from '../core.js';
+import { api, html, safeHref, state, $, $$, on, toast, confirmBox, chart, DIM, DIMS, CAT, catBadge, fmtDate, fmtDateTime, empty, BRAND, wordmark } from '../core.js';
 import { icon, mascot } from '../art.js';
 import { refreshMe, rerender } from '../app.js';
 
@@ -133,7 +133,7 @@ export async function result(view, params) {
         <p class="xs muted mb0">Skor 0–100 · Baik ≥ ${r.cutoffs.baik} · Perlu Penguatan ${r.cutoffs.penguatan}–${r.cutoffs.baik - 0.1} · Perlu Dukungan &lt; ${r.cutoffs.penguatan}</p></div>
     </div>
     <div class="card"><div class="row gap nowrap">${icon('lock', 28)}<p class="small mb0"><b>Hasil ini hanya bisa dilihat olehmu.</b> Atasan, pimpinan unit, dan CTR hanya melihat data agregat (minimal 5 orang) tanpa identitas. Data wellbeing tidak digunakan untuk penilaian kinerja.</p></div></div>
-    <div class="row gap"><a class="btn primary" href="#/home">Lihat program untukmu</a><a class="btn ghost" href="#/history">Riwayat hasil</a><a class="btn ghost" href="#/explore">Jelajahi semua program</a></div>
+    <div class="row gap"><a class="btn primary" href="#/home">Lihat program untukmu</a><a class="btn" href="#/my-report">${icon('download', 16)} Unduh laporan pribadi</a><a class="btn ghost" href="#/history">Riwayat hasil</a><a class="btn ghost" href="#/explore">Jelajahi semua program</a></div>
   </div>`;
   chart($('#radar', view), { type: 'radar', data: { labels: ordered.map((d) => DIM[d].label), datasets: [{ label: 'Skor', data: ordered.map((d) => r.dims[d].score), backgroundColor: 'rgba(48,127,226,.2)', borderColor: '#0857C3', pointBackgroundColor: ordered.map((d) => DIM[d].color), pointRadius: 5 }] },
     options: { plugins: { legend: { display: false } }, scales: { r: { min: 0, max: 100, ticks: { stepSize: 25, backdropColor: 'transparent' }, pointLabels: { font: { weight: 700, size: 13 } } } } } });
@@ -146,6 +146,7 @@ export async function history(view) {
   const asc = [...list].reverse();
   const mood = await api.get('/api/mood?days=60');
   view.innerHTML = html`<div class="stack">
+    <div class="card myrep-cta"><div class="row gap nowrap">${icon('file', 28)}<div class="grow"><b>Laporan Wellbeing Pribadi</b><p class="small muted mb0">Ringkasan 4 aspek, makna hasilmu, saran, program & kegiatan BRI yang cocok, serta rencana 30 hari — siap diunduh (PDF).</p></div><a class="btn primary" href="#/my-report">${icon('download', 16)} Lihat & unduh</a></div></div>
     <div class="card"><div class="card-head"><h3>Perkembangan per dimensi</h3>
       <a class="btn sm ${me.eligibility.allowed ? 'primary' : 'ghost'}" href="#/assessment">${me.eligibility.allowed ? 'Isi assessment' : 'Jadwal berikutnya: ' + me.period.next.label}</a></div>
       <div class="chart-box"><canvas id="trend"></canvas></div></div>
@@ -221,4 +222,57 @@ export async function dimDetail(view, params) {
     <section class="card"><div class="card-head"><h3 class="mb0">Program yang bisa membantu</h3><a class="small bold" href="#/pillar/${k}?tab=program">Semua program ${DIM[k].label}</a></div>
       <div class="list">${d.recommendations.map((p) => html`<a class="rec" href="${safeHref(p.action, '#/program/' + p.code)}"><div class="rec-ico" style="background:${DIM[k].soft};color:${DIM[k].color}">${icon('sparkle', 22)}</div><div class="grow"><h4>${p.name}</h4><p class="small muted mb0">${p.description}</p></div>${icon('right', 18)}</a>`)}</div></section>
     <p class="xs muted">${icon('lock', 14)} Rincian ini hanya dapat dilihat olehmu.</p></div>`;
+}
+
+
+// ================= Laporan Wellbeing Pribadi (siap unduh PDF) =================
+const CATL = { BAIK: 'Baik', PENGUATAN: 'Perlu Penguatan', DUKUNGAN: 'Perlu Dukungan' };
+const CATC = { BAIK: ['#1E8E5A', '#E3F5EC'], PENGUATAN: ['#B7770A', '#FDF2DC'], DUKUNGAN: ['#C93C3C', '#FCE8E8'] };
+export async function myReport(view) {
+  let d;
+  try { d = await api.get('/api/my-report'); } catch (e) { view.innerHTML = html`<div class="card">${empty(e.message, '📄')}<div class="center"><a class="btn primary" href="#/assessment">Isi assessment</a></div></div>`; return; }
+  const trend = (a) => { if (!a.prev) return ''; const diff = Math.round(a.score - a.prev.score); return diff >= 3 ? html`<span class="mr-trend up">▲ ${diff} poin</span>` : diff <= -3 ? html`<span class="mr-trend down">▼ ${Math.abs(diff)} poin</span>` : html`<span class="mr-trend">● stabil</span>`; };
+  const assessed = d.aspects.filter((a) => a.assessed);
+  const strongest = [...assessed].sort((a, b) => b.score - a.score)[0];
+  const focusFirst = assessed.find((a) => a.dimension === d.priority[0]);
+  view.innerHTML = html`<div class="no-print row gap mb"><button class="btn primary" data-print>${icon('download', 16)} Unduh PDF</button><a class="btn ghost" href="#/history">Kembali</a>
+      <span class="small muted">Pilih "Simpan sebagai PDF" pada dialog cetak. Laporan ini hanya untukmu.</span></div>
+    <article class="report myrep">
+      <header class="rpt-head"><div class="row gap nowrap"><img src="${BRAND.icon}" alt="" width="46" height="46"><div>${wordmark()}<div class="xs muted">${BRAND.tagline}</div></div></div>
+        <div style="text-align:right"><div class="xs muted">RAHASIA · HANYA UNTUK ${d.user.name.toUpperCase()}</div><div class="xs muted">Dibuat ${fmtDateTime(d.generatedAt)}</div></div></header>
+      <h1>Laporan Wellbeing Pribadi</h1>
+      <p class="muted">${d.user.name} · ${d.user.position || ''}${d.user.unit ? ` · ${d.user.unit}` : ''} · ${d.user.stage}<br>Hasil ${d.instrument} periode ${d.periodLabel}${d.prevPeriodLabel ? ` (dibandingkan ${d.prevPeriodLabel})` : ''}</p>
+
+      <h2>1. Gambaran umum kondisimu</h2>
+      <div class="mr-grid">${d.aspects.map((a) => a.assessed ? html`<div class="mr-card" style="--c:${DIM[a.dimension].color};--s:${DIM[a.dimension].soft}">
+          <div class="row between"><b>${a.label}</b>${trend(a)}</div><div class="mr-score">${Math.round(a.score)}<small>/100</small></div>
+          <div class="mr-bar"><span style="width:${Math.max(3, a.score)}%"></span></div><span class="mr-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]}</span></div>`
+        : html`<div class="mr-card"><b>${a.label}</b><p class="small muted">Belum dinilai pada periode ini.</p></div>`)}</div>
+      <p>${strongest ? html`Kekuatan utamamu saat ini ada di <b>${strongest.label}</b>. ` : ''}${focusFirst ? html`Aspek yang paling layak kamu beri perhatian lebih dulu adalah <b>${focusFirst.label}</b> (${CATL[focusFirst.category].toLowerCase()}). ` : ''}Hasil ini adalah potret saat ini — bukan label permanen dan bukan diagnosis. Dengan langkah kecil yang konsisten, setiap aspek bisa bergerak ke arah yang lebih baik.</p>
+
+      <h2>2. Rincian per aspek & saran untukmu</h2>
+      ${d.priority.map((k) => d.aspects.find((a) => a.dimension === k)).map((a, i) => html`<section class="mr-aspect" style="--c:${DIM[a.dimension].color};--s:${DIM[a.dimension].soft}">
+        <div class="mr-ah"><span class="mr-rank">${i + 1}</span><div class="grow"><h3 class="mb0">${a.label}</h3><div class="xs muted">${a.tag}</div></div><span class="mr-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]} · ${Math.round(a.score)}</span></div>
+        <p><b>Apa artinya:</b> ${a.makna}</p>
+        <div class="mr-two">
+          <div><h4>Kekuatanmu</h4>${a.strengths.length ? html`<ul>${a.strengths.map((x) => html`<li>${x}</li>`)}</ul>` : html`<p class="small muted">Belum ada indikator yang menonjol — tidak apa-apa, mulai dari satu kebiasaan kecil.</p>`}</div>
+          <div><h4>Yang perlu perhatian</h4>${a.focus.length ? html`<ul>${a.focus.map((f) => html`<li><b>${f.indicator}</b>${f.tip ? html` — ${f.tip}` : ''}</li>`)}</ul>` : html`<p class="small muted">Tidak ada indikator yang perlu perhatian khusus. Pertahankan!</p>`}</div></div>
+        <div class="mr-two">
+          <div><h4>🧠 Saran psikologis</h4><ul>${a.psikologis.map((x) => html`<li>${x}</li>`)}</ul></div>
+          <div><h4>🌱 Kebiasaan yang bisa dicoba</h4><ul>${a.kebiasaan.map((x) => html`<li>${x}</li>`)}</ul></div></div>
+        ${a.programs.length ? html`<h4>🎯 Program BRI yang cocok untukmu</h4><div class="mr-progs">${a.programs.map((p) => html`<a class="mr-prog" href="${safeHref(p.action, '#/program/' + p.code)}"><b>${p.name}</b><span class="xs">${p.description || ''}</span></a>`)}</div>` : ''}
+        ${a.events.length ? html`<h4>📅 Kegiatan terdekat</h4><ul class="small">${a.events.map((e) => html`<li><b>${e.title}</b> — ${fmtDateTime(e.start_at)}${e.location ? ` · ${e.location}` : ''}</li>`)}</ul>` : ''}
+      </section>`)}
+
+      <h2>3. Rencana 30 hari ke depan</h2>
+      <div class="mr-plan">${d.plan.map((p) => html`<div class="mr-step"><span class="xs bold">${p.week}</span><b>${p.title}</b><span class="small">${p.todo}</span><span class="mr-check">☐ Selesai</span></div>`)}</div>
+
+      <h2>4. Kapan & ke mana mencari bantuan</h2>
+      ${d.needSupport ? html`<p class="mr-callout">Beberapa aspek berada pada kategori <b>Perlu Dukungan</b>. Mencari bantuan adalah langkah yang tepat — layanan di bawah ini <b>gratis, rahasia</b>, dan <b>tidak memengaruhi penilaian kinerja</b>.</p>` : html`<p>Kondisimu secara umum terjaga. Layanan berikut tetap bisa kamu gunakan kapan saja bila membutuhkan teman bicara atau pendampingan.</p>`}
+      <ul>${d.support.services.map((x) => html`<li><a href="${x.href}">${x.label}</a></li>`)}</ul>
+      <p class="mr-emergency"><b>Kontak darurat 24 jam:</b> ${d.support.emergency}</p>
+
+      <footer class="rpt-foot">Laporan ini disusun otomatis dari jawaban assessment-mu dan bersifat rahasia. Hasil bukan diagnosis medis/psikologis dan tidak digunakan untuk penilaian kinerja. Atasan, pimpinan unit, dan CTR hanya melihat data agregat (minimal 5 orang) tanpa identitas. Dokumen dihasilkan oleh ${BRAND.name}.</footer>
+    </article>`;
+  on(view, 'click', '[data-print]', () => window.print());
 }

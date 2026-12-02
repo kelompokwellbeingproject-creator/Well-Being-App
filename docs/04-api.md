@@ -100,3 +100,21 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | PUT | /api/admin/programs/:id `{is_active}` | Aktif/nonaktif cepat |
 | POST/PUT | /api/admin/programs | Program Builder: `kind`, `status` (DRAF/TERBIT), `start_date`, `end_date`, `target` `{types, units, stages}`, `config` `{template, blocks:[{type,...}]}` — blok divalidasi di `server/lib/program-config.js` |
 | GET | /api/programs/:code | Pegawai: hanya program terbit, dalam periode & sesuai target; memuat `config`, `events`, `contents`, `communities` |
+
+### Instrumen & Riset (`/api/admin/lab`, CTR)
+| Metode | Path | Keterangan |
+|---|---|---|
+| POST | /instruments/:id/items/import `{rows, mode: append\|upsert, dryRun}` | Impor butir dari Excel/CSV (divalidasi per baris; dry-run untuk pratinjau) |
+| POST | /instruments/:id/version `{version, name}` | Salin instrumen menjadi versi baru (DRAFT) |
+| GET | /codebook.csv?instrument= | Kamus data riset |
+| GET/POST/PUT/DELETE | /surveys, /surveys/:id | Kelola survei (pertanyaan terkunci setelah ada jawaban) |
+| GET | /surveys/:id/results | Hasil agregat (supresi < n minimal) |
+| GET | /api/admin/params, /api/admin/params/meta | Parameter + penjelasan, nilai bawaan, rentang |
+| GET | /api/admin/research/summary?instrument=&period=&target= | + kesiapan instrumen, cakupan sampel, floor/ceiling, kandidat revisi |
+
+### Pegawai
+| Metode | Path | Keterangan |
+|---|---|---|
+| GET | /api/my-report | Laporan wellbeing pribadi: 4 aspek, makna, saran psikologis & kebiasaan, program & kegiatan, rencana 30 hari, kontak dukungan (audit `SELF_REPORT_VIEW`) |
+| GET | /api/surveys, /api/surveys/:id | Survei terbit sesuai target |
+| POST | /api/surveys/:id/respond | Satu kali jawab |

@@ -183,6 +183,13 @@ CREATE TABLE IF NOT EXISTS action_plans(
 CREATE TABLE IF NOT EXISTS case_notes(
   id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES ro_cases(id) ON DELETE CASCADE, author_id INTEGER REFERENCES users(id),
   role TEXT NOT NULL, kind TEXT NOT NULL, unit_id TEXT, body TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS surveys(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT, questions TEXT NOT NULL, target TEXT,
+  start_date TEXT, end_date TEXT, status TEXT NOT NULL DEFAULT 'DRAF', allow_text INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS survey_responses(
+  survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  answers TEXT NOT NULL, submitted_at TEXT NOT NULL, PRIMARY KEY(survey_id, user_id));
 `;
 
 module.exports = SCHEMA;

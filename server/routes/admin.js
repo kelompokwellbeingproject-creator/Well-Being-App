@@ -12,6 +12,7 @@ const V = require('../lib/validate');
 const { audit, has, requireRole, ROLE_LABEL } = require('../lib/auth');
 const { notify } = require('../lib/notify');
 const AUD = require('../lib/audience');
+const RS = require('../lib/research');
 
 const router = express.Router();
 const iso = () => params.now().toISOString();
@@ -245,7 +246,7 @@ router.put('/items/:id', SUPER, (req, res) => {
   const rf = b.red_flag_threshold === '' || b.red_flag_threshold == null ? null : V.intIn(b.red_flag_threshold, 1, 5);
   if (rf === null && !(b.red_flag_threshold === '' || b.red_flag_threshold == null)) return res.status(400).json({ error: 'Ambang red flag harus bilangan bulat 1–5.' });
   if (!String(b.text || '').trim()) return res.status(400).json({ error: 'Teks butir wajib diisi.' });
-  db.run('UPDATE items SET text=?, dimension=?, reverse=?, red_flag_threshold=?, is_active=?, order_no=? WHERE id=?', String(b.text).slice(0, 400), b.dimension, b.reverse ? 1 : 0, rf, b.is_active ? 1 : 0, Number(b.order_no) || it.order_no, it.id);
+  db.run('UPDATE items SET text=?, dimension=?, reverse=?, red_flag_threshold=?, is_active=?, order_no=?, indicator=?, tip=? WHERE id=?', String(b.text).slice(0, 400), b.dimension, b.reverse ? 1 : 0, rf, b.is_active ? 1 : 0, Number(b.order_no) || it.order_no, String(b.indicator || '').slice(0, 120) || null, String(b.tip || '').slice(0, 300) || null, it.id);
   audit(req, 'ITEM_UPDATE', null, { id: it.id, code: it.code }); res.json({ ok: true });
 });
 router.post('/instruments/:id/items', SUPER, (req, res) => {
@@ -256,13 +257,20 @@ router.post('/instruments/:id/items', SUPER, (req, res) => {
   const order = db.get('SELECT coalesce(max(order_no),0)+1 n FROM items WHERE instrument_id=?', ins.id).n;
   const rfNew = b.red_flag_threshold ? V.intIn(b.red_flag_threshold, 1, 5) : null;
   if (b.red_flag_threshold && rfNew === null) return res.status(400).json({ error: 'Ambang red flag harus bilangan bulat 1–5.' });
-  try { db.run('INSERT INTO items(instrument_id,code,dimension,text,reverse,red_flag_threshold,order_no) VALUES(?,?,?,?,?,?,?)', ins.id, String(b.code).slice(0, 10), b.dimension, String(b.text).slice(0, 400), b.reverse ? 1 : 0, rfNew, order); }
+  try { db.run('INSERT INTO items(instrument_id,code,dimension,text,reverse,red_flag_threshold,order_no,indicator,tip) VALUES(?,?,?,?,?,?,?,?,?)', ins.id, String(b.code).slice(0, 10), b.dimension, String(b.text).slice(0, 400), b.reverse ? 1 : 0, rfNew, order, String(b.indicator || '').slice(0, 120) || null, String(b.tip || '').slice(0, 300) || null); }
   catch { return res.status(400).json({ error: 'Kode butir sudah ada.' }); }
   audit(req, 'ITEM_CREATE', null, { instrument: ins.code, code: b.code }); res.json({ ok: true });
 });
 
 // ---------------- Parameter & peta rekomendasi ----------------
-router.get('/params', SUPER, (req, res) => res.json(db.all('SELECT * FROM settings ORDER BY grp, key')));
+router.get('/params', SUPER, (req, res) => {
+  const def = Object.fromEntries(params.DEFAULTS.map((d) => [d[0], d[1]]));
+  const order = params.DEFAULTS.map((d) => d[0]);
+  const rows = db.all('SELECT * FROM settings').sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+    .map((r) => ({ ...r, def: def[r.key] ?? null, min: PARAM_RANGE[r.key]?.[0] ?? null, max: PARAM_RANGE[r.key]?.[1] ?? null, ...(params.META[r.key] || {}) }));
+  res.json(rows);
+});
+router.get('/params/meta', SUPER, (req, res) => res.json({ groups: params.GROUP_META, instruments: db.all("SELECT code, name, status FROM instruments WHERE is_active=1 AND status IN ('PILOT','FINAL')") }));
 // Rentang aman setiap parameter. Validasi SELURUH perubahan dilakukan dulu, baru disimpan (atomik).
 const PARAM_RANGE = {
   cutoff_baik: [1, 100], cutoff_penguatan: [0, 99], trend_delta: [1, 50], max_recommendations: [1, 10],
@@ -385,42 +393,22 @@ router.post('/deletion-requests/:id/process', SUPER, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------------- Instrumen & Riset (impor Excel, versi, survei, codebook) ----------------
+router.use('/lab', SUPER, require('./lab'));
+
 // ---------------- Job / penjadwal ----------------
 router.get('/jobs', SUPER, (req, res) => res.json({ runs: db.all('SELECT * FROM job_runs ORDER BY id DESC LIMIT 20'), jobs: Object.keys(jobs.JOBS) }));
 router.post('/jobs/run', SUPER, (req, res) => { const r = jobs.runAll(); audit(req, 'JOBS_RUN', null, r); res.json(r); });
 
 // ---------------- Mode piloting / riset ----------------
-function researchRows(code, period) {
-  const ins = db.get('SELECT * FROM instruments WHERE code=?', code);
-  if (!ins) return null;
-  const items = db.all('SELECT * FROM items WHERE instrument_id=? ORDER BY order_no', ins.id);
-  // Pegawai yang menarik persetujuan dikecualikan.
-  const ass = db.all(`SELECT a.id, a.user_id, a.period_code, a.submitted_at, u.gender, u.birth_date, u.join_date, u.ro_id FROM assessments a JOIN users u ON u.id=a.user_id
-    WHERE a.instrument_id=? AND a.status='SUBMITTED' ${period ? 'AND a.period_code=?' : ''}
-    AND NOT EXISTS (SELECT 1 FROM consents c WHERE c.user_id=u.id AND c.id=(SELECT max(id) FROM consents WHERE user_id=u.id) AND c.withdrawn_at IS NOT NULL)`, ...[ins.id, ...(period ? [period] : [])]);
-  const ans = new Map();
-  for (const r of db.all(`SELECT an.* FROM answers an JOIN assessments a ON a.id=an.assessment_id WHERE a.instrument_id=? AND a.status='SUBMITTED'`, ins.id)) {
-    if (!ans.has(r.assessment_id)) ans.set(r.assessment_id, {});
-    ans.get(r.assessment_id)[r.item_id] = r.value;
-  }
-  return { ins, items, rows: ass.map((a) => ({ ...a, answers: ans.get(a.id) || {} })) };
-}
 router.get('/research/summary', SUPER, (req, res) => {
-  const d = researchRows(req.query.instrument || 'WB-SA30', req.query.period || null);
-  if (!d) return res.status(404).json({ error: 'Instrumen tidak ditemukan.' });
-  const periods = db.all("SELECT DISTINCT period_code p FROM assessments WHERE instrument_id=? AND status='SUBMITTED'", d.ins.id).map((r) => r.p).sort();
-  const dims = R.DIMENSIONS.map((dim) => {
-    const its = d.items.filter((i) => i.dimension === dim && i.is_active);
-    const matrix = d.rows.map((r) => its.map((i) => (r.answers[i.id] == null ? null : i.reverse ? 6 - r.answers[i.id] : r.answers[i.id]))).filter((row) => row.every((v) => v != null));
-    const stats = matrix.length ? S.itemAnalysis(matrix) : [];
-    return { dimension: dim, n: matrix.length, k: its.length, alpha: S.r3(S.cronbachAlpha(matrix)),
-      items: its.map((i, j) => ({ code: i.code, text: i.text, reverse: !!i.reverse, redFlag: i.red_flag_threshold != null, mean: S.r3(stats[j]?.mean), sd: S.r3(stats[j]?.sd), citc: S.r3(stats[j]?.citc), alphaIfDeleted: S.r3(stats[j]?.alphaIfDeleted) })) };
-  });
-  audit(req, 'RESEARCH_SUMMARY', null, { instrument: d.ins.code, period: req.query.period || 'ALL' });
-  res.json({ instrument: { code: d.ins.code, name: d.ins.name, version: d.ins.version, status: d.ins.status }, periods, n: d.rows.length, dims });
+  const out = RS.summary(req.query.instrument || 'WB-SA30', req.query.period || null, { target: Number(req.query.target) || null });
+  if (!out) return res.status(404).json({ error: 'Instrumen tidak ditemukan.' });
+  audit(req, 'RESEARCH_SUMMARY', null, { instrument: out.instrument.code, period: req.query.period || 'ALL' });
+  res.json(out);
 });
 router.get('/research/export.csv', SUPER, (req, res) => {
-  const d = researchRows(req.query.instrument || 'WB-SA30', req.query.period || null);
+  const d = RS.researchRows(req.query.instrument || 'WB-SA30', req.query.period || null);
   if (!d) return res.status(404).json({ error: 'Instrumen tidak ditemukan.' });
   if (d.rows.length < params.num('anonymity_min_n')) return res.status(400).json({ error: `Ekspor ditolak: responden kurang dari ${params.num('anonymity_min_n')} orang (risiko re-identifikasi).` });
   const now = params.now();

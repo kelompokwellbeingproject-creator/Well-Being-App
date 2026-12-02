@@ -39,10 +39,10 @@ Catatan paket gratis: layanan "tidur" setelah ±15 menit tanpa pengunjung (akses
 ## Akun demo (password semua: `Wellbeing@2026`)
 | PN / ID | Role | Untuk mencoba |
 |---|---|---|
-| 80000001 | **Admin CTR** — akun fungsional Super Admin | Laporan TW nasional & setiap RO/RAO (Generate + unduh PowerPoint), siklus monitoring, Dashboard HC, riset, instrumen, parameter, role, izin akses, audit |
+| 80000001 | **Admin CTR** — akun fungsional Super Admin | Laporan TW nasional & setiap RO/RAO (Generate, pratinjau & unduh PowerPoint), siklus monitoring, Dashboard HC, Instrumen & Riset (unggah Excel, survei, parameter), role, izin akses, audit |
 | 81000006 | **Admin RO Jakarta 1** — akun fungsional | Laporan TW wilayah, monitoring wellbeing, dashboard RO hingga UKO, rekomendasi intervensi, action plan |
 | 82000006 | **Admin RAO Jakarta 1** — akun fungsional | Monitoring & Laporan TW RAO |
-| 12345678 | Pekerja (Rina, Mid Career) | Beranda, hasil & riwayat, rekomendasi, challenge, booking, kalkulator, komunitas |
+| 12345678 | Pekerja (Rina, Mid Career) | Beranda, hasil & riwayat, **laporan wellbeing pribadi (PDF)**, survei, rekomendasi, challenge, booking, kalkulator, komunitas |
 | 23456789 | Pekerja baru BFLP (Bima) | Welcoming + mood tracker → consent → mini assessment (entrance) |
 | 90000001 | Pegawai — Dewi, Group Head CTR (akun pribadi) | Wellbeing pribadi + Wellbeing Unit group (tanpa peran admin) |
 | 90000002 | Pegawai — Rizal, RHCBP Jakarta 1 (akun pribadi) | Wellbeing pribadi (tanpa peran admin) |
@@ -69,3 +69,4 @@ Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) u
 - [docs/09-audit-keamanan.md](docs/09-audit-keamanan.md) — laporan audit TI & keamanan + perbaikan
 - [docs/10-akun-demo.md](docs/10-akun-demo.md) — daftar akun demo per role
 - [docs/11-program-builder.md](docs/11-program-builder.md) — Program Builder: menambah program dari template & blok tanpa koding
+- [docs/12-instrumen-riset.md](docs/12-instrumen-riset.md) — Instrumen & Riset: format Excel kuesioner, survei, piloting, parameter

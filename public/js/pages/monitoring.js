@@ -5,6 +5,7 @@ import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, has, D
 import { icon, mascot } from '../art.js';
 import { rerender } from '../app.js';
 import { buildReportPptx } from '../report-pptx.js';
+import { slideHtml } from '../pptx-preview.js';
 
 const ASPECT = { ...Object.fromEntries(DIMS.map((d) => [d, { label: DIM[d].label, color: DIM[d].color, soft: DIM[d].soft }])), PARTISIPASI: { label: 'Partisipasi', color: '#55648A', soft: '#EEF1F6' } };
 const PLAN_ST = { RENCANA: ['Belum mulai', 'gray'], BERJALAN: ['Berjalan', ''], SELESAI: ['Selesai', 'ok'], TERKENDALA: ['Ada kendala', 'low'] };
@@ -473,7 +474,7 @@ export async function report(view, params, query) {
       $('[data-ready]', view).hidden = false;
       $('[data-ready]', view).innerHTML = html`<div class="row gap wrap"><div style="flex:1;min-width:240px"><div class="badge ok">Laporan siap</div><h3 class="mb0 mt">${d.tw.label} — ${scopeName}</h3>
           <p class="small muted mb0">Digenerate ${hhmm(d.generatedAt)} · ${deck.slides} slide PowerPoint · data agregat terbaru${d.tw.partial ? ` (TW berjalan s.d. ${fmtDate(d.tw.partial)})` : ''}</p></div>
-        <button class="btn primary" data-pptx>${icon('download', 16)} Unduh PowerPoint</button><button class="btn ghost" data-print>${icon('file', 16)} Cetak / PDF</button></div>`;
+        <button class="btn primary" data-pv>${icon('eye', 16)} Pratinjau PowerPoint</button><button class="btn" data-pptx>${icon('download', 16)} Unduh PowerPoint</button><button class="btn ghost" data-print>${icon('file', 16)} Cetak / PDF</button></div>`;
       setLive('ok', `Data terkini · laporan digenerate ${hhmm(d.generatedAt)}. Sistem memantau perubahan data setiap 15 detik.`);
       setTimeout(() => { if ($p.isConnected) $p.hidden = true; }, silent ? 1200 : 2200);
       if (silent) toast('Ada data baru — laporan diperbarui otomatis.', 'success');
@@ -492,6 +493,24 @@ export async function report(view, params, query) {
       saveFile(new Blob([deck.bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), deck.filename);
       toast(`PowerPoint ${deck.slides} slide diunduh.`, 'success');
     } catch (ex) { toast(ex.message, 'error'); }
+  });
+  // Pratinjau slide sebelum diunduh (tanpa membuat file di perangkat).
+  on(view, 'click', '[data-pv]', () => {
+    const slides = deck.slideModels; let i = 0;
+    modal(html`<div class="pv-head"><div><b>${deck.filename}</b><div class="xs muted">${slides.length} slide · pratinjau — file PowerPoint memakai template resmi & dapat diedit</div></div>
+        <button class="btn primary sm" data-pvdl>${icon('download', 16)} Unduh PowerPoint</button></div>
+      <div class="pv-stage"><button class="icon-btn pv-nav" data-pvn="-1" aria-label="Slide sebelumnya">${icon('back')}</button><div class="pv-main" data-pvmain></div><button class="icon-btn pv-nav" data-pvn="1" aria-label="Slide berikutnya">${icon('right')}</button></div>
+      <div class="pv-count small muted" data-pvc></div>
+      <div class="pv-thumbs" role="tablist" aria-label="Daftar slide">${slides.map((sl, k) => html`<button class="pv-thumb" data-pvi="${k}" role="tab" aria-label="Slide ${k + 1}"><div class="pv-thumb-in">${slideHtml(sl, k + 1)}</div><span>${k + 1}</span></button>`)}</div>`,
+    { size: 'xl', label: 'Pratinjau PowerPoint', onMount: (m, close) => {
+      const show = (k) => { i = Math.max(0, Math.min(slides.length - 1, k)); $('[data-pvmain]', m).innerHTML = slideHtml(slides[i], i + 1); $('[data-pvc]', m).textContent = `Slide ${i + 1} dari ${slides.length}`;
+        $$('[data-pvi]', m).forEach((b, k2) => { b.classList.toggle('on', k2 === i); b.setAttribute('aria-selected', String(k2 === i)); }); $(`[data-pvi="${i}"]`, m)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+      show(0);
+      on(m, 'click', '[data-pvn]', (e, b) => show(i + Number(b.dataset.pvn)));
+      on(m, 'click', '[data-pvi]', (e, b) => show(Number(b.dataset.pvi)));
+      m.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') show(i + 1); if (e.key === 'ArrowLeft') show(i - 1); });
+      on(m, 'click', '[data-pvdl]', () => { close(); $('[data-pptx]', view)?.click(); });
+    } });
   });
   // Pantau perubahan data (ringan: hanya tanda tangan data) → laporan tampak real-time.
   const timer = setInterval(async () => {

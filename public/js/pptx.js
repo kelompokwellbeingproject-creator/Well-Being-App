@@ -69,11 +69,12 @@ export function clip(text, widthIn, sizePt, maxLines, bold) {
 export class Slide {
   constructor(layout) {
     if (!LAYOUTS[layout]) throw new Error('Layout tidak dikenal: ' + layout);
-    this.layout = layout; this.shapes = []; this.nextId = 2; this.notes = null;
+    this.layout = layout; this.shapes = []; this.model = []; this.nextId = 2; this.notes = null; // model: untuk pratinjau HTML
   }
   id() { return this.nextId++; }
   /** Isi placeholder layout. type: title | subTitle | body(idx) */
   ph(type, content, o = {}) {
+    this.model.push({ kind: 'ph', type, idx: o.idx, content });
     const id = this.id();
     const ph = type === 'title' ? '<p:ph type="title"/>' : type === 'subTitle' ? '<p:ph type="subTitle" idx="1"/>' : `<p:ph type="body" sz="quarter" idx="${Number(o.idx)}"/>`;
     this.shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${esc(o.name || type)} ${id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr>${ph}</p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${paras(content, o)}</p:txBody></p:sp>`);
@@ -84,6 +85,7 @@ export class Slide {
    *   pad (inci) atau [l,t,r,b], anchor:'t'|'ctr'|'b', size, color, bold, align, name }
    */
   box(content, o) {
+    this.model.push({ kind: 'box', content, o: { ...o } });
     const id = this.id();
     const shape = o.shape || (o.radius ? 'roundRect' : 'rect');
     const av = shape === 'roundRect' ? `<a:gd name="adj" fmla="val ${Math.round((o.radius ?? 0.1) * 100000)}"/>` : '';
@@ -102,6 +104,7 @@ export class Slide {
    * o: { x, y, rowH, headFill, headColor, size, zebra }
    */
   table(cols, rows, o) {
+    this.model.push({ kind: 'table', cols, rows, o: { ...o } });
     const id = this.id();
     const size = o.size || 11; const rowH = o.rowH || 0.32;
     const W = cols.reduce((a, c) => a + c.w, 0);

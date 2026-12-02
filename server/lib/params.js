@@ -58,4 +58,44 @@ function now() {
   return new Date();
 }
 
-module.exports = { DEFAULTS, seedDefaults, all, num, str, set, invalidate, now };
+// Penjelasan bahasa sehari-hari untuk halaman Parameter & Aturan (apa pengaruhnya bila diubah).
+const META = {
+  cutoff_baik: { icon: 'chart', help: 'Skor 0–100 di atas batas ini masuk kategori Baik. Menaikkan batas membuat lebih sedikit pegawai dinilai Baik.', type: 'slider' },
+  cutoff_penguatan: { icon: 'chart', help: 'Skor di antara batas ini dan batas Baik = Perlu Penguatan; di bawahnya = Perlu Dukungan (rekomendasi lebih intensif).', type: 'slider' },
+  trend_delta: { icon: 'activity', help: 'Selisih skor antar-periode yang dianggap "naik" atau "turun" pada hasil pegawai dan isu otomatis wilayah.', type: 'number' },
+  max_recommendations: { icon: 'sparkle', help: 'Jumlah program yang disarankan di beranda pegawai. Terlalu banyak membuat pilihan membingungkan (3–5 ideal).', type: 'number' },
+  hsc_contact_workdays: { icon: 'phone', help: 'Batas waktu konselor HSC menghubungi pegawai risiko tinggi yang bersedia dihubungi (Tingkat 1).', type: 'number' },
+  tier1_reminder_days: { icon: 'bell', help: 'Bila pegawai menolak dihubungi, sistem mengingatkan sekali setelah sekian hari bahwa layanan tetap tersedia.', type: 'number' },
+  hsc_urgent_hours: { icon: 'phone', help: 'Batas waktu HSC menghubungi pegawai dengan red flag (Tingkat 2) yang mengizinkan kontak langsung.', type: 'number' },
+  emergency_contact: { icon: 'shield', help: 'Ditampilkan kepada pegawai saat hasil menunjukkan risiko tinggi dan di laporan pribadi. Pastikan nomor aktif 24 jam.', type: 'textarea' },
+  nudge_days: { icon: 'bell', help: 'Pegawai yang belum mengikuti program rekomendasi selama sekian hari mendapat satu pengingat ramah.', type: 'number' },
+  nudge_max_per_month: { icon: 'bell', help: 'Batas pengingat per bulan agar pegawai tidak merasa terganggu.', type: 'number' },
+  draft_retention_days: { icon: 'clock', help: 'Jawaban assessment yang belum dikirim akan dihapus otomatis setelah sekian hari.', type: 'number' },
+  voluntary_retake_days: { icon: 'refresh', help: 'Jeda minimal sebelum pegawai boleh mengisi ulang assessment secara sukarela di luar periode.', type: 'number' },
+  period_months: { icon: 'calendar', help: 'Bulan dibukanya pengisian periodik (angka bulan dipisah koma). Contoh: 5,10 = Mei & Oktober.', type: 'months' },
+  periodic_instrument: { icon: 'file', help: 'Instrumen yang dipakai pada pengisian periodik. Hanya instrumen aktif berstatus PILOT/FINAL.', type: 'instrument' },
+  anonymity_min_n: { icon: 'lock', help: 'Data agregat hanya tampil bila jumlah responden mencapai angka ini. Minimal 5 dan tidak dapat diturunkan (perlindungan privasi).', type: 'number' },
+  critical_pct: { icon: 'activity', help: 'Bila persentase pegawai "Perlu Dukungan" pada satu aspek mencapai ambang ini, unit ditandai kritis dan pimpinan/RO diberi notifikasi.', type: 'slider' },
+  early_career_max_years: { icon: 'user', help: 'Masa kerja sampai batas ini = Early Career (memengaruhi kalkulator & edukasi finansial yang disarankan).', type: 'number' },
+  retirement_age: { icon: 'user', help: 'Usia pensiun normal untuk menentukan tahap Pre-retirement.', type: 'number' },
+  pre_retirement_years: { icon: 'user', help: 'Berapa tahun sebelum pensiun pegawai masuk tahap Pre-retirement.', type: 'number' },
+  new_hire_days: { icon: 'sparkle', help: 'Selama periode ini pegawai baru mendapat alur welcoming (perkenalan aplikasi).', type: 'number' },
+  session_idle_minutes: { icon: 'lock', help: 'Sesi keluar otomatis bila tidak ada aktivitas — menjaga keamanan di perangkat bersama.', type: 'number' },
+  data_retention_years: { icon: 'shield', help: 'Lama data assessment disimpan sebelum dianonimkan permanen (sesuai kebijakan retensi data).', type: 'number' },
+  demo_date: { icon: 'calendar', help: 'Khusus uji coba/UAT: mensimulasikan tanggal sistem. Kosongkan untuk tanggal sebenarnya.', type: 'date' },
+};
+const GROUP_META = {
+  Skoring: { icon: 'chart', desc: 'Cara skor 0–100 diterjemahkan menjadi kategori hasil.' },
+  Rekomendasi: { icon: 'sparkle', desc: 'Seberapa banyak program yang disarankan kepada pegawai.' },
+  'Risiko tinggi': { icon: 'shield', desc: 'Tindak lanjut pegawai dengan hasil risiko tinggi (HSC).' },
+  Partisipasi: { icon: 'bell', desc: 'Pengingat ramah agar pegawai mengikuti program.' },
+  Assessment: { icon: 'clipboard', desc: 'Jadwal & aturan pengisian assessment.' },
+  Privasi: { icon: 'lock', desc: 'Perlindungan data & anonimitas.' },
+  Monitoring: { icon: 'activity', desc: 'Ambang yang memicu alert intervensi unit.' },
+  Financial: { icon: 'wallet', desc: 'Penentuan tahap karier untuk rekomendasi finansial.' },
+  Onboarding: { icon: 'sparkle', desc: 'Pengalaman pegawai baru.' },
+  Keamanan: { icon: 'lock', desc: 'Keamanan sesi pengguna.' },
+  Demo: { icon: 'calendar', desc: 'Pengaturan khusus uji coba.' },
+};
+
+module.exports = { DEFAULTS, META, GROUP_META, seedDefaults, all, num, str, set, invalidate, now };

@@ -59,3 +59,9 @@ Prinsip: hanya data agregat (unit kecil tetap "disembunyikan"), teks panjang dip
 
 - **Kalender** admin punya dua tampilan: **Kalender** (grid bulanan yang sama dengan aplikasi pegawai — klik tanggal untuk melihat agenda, tombol *+ Agenda* untuk menambah di tanggal tersebut, klik agenda untuk detail/ubah/hapus) dan **Daftar** (tabel per bulan).
 - **Program** admin punya dua tampilan: **Seperti pegawai** (kartu per aspek, urutan sama dengan halaman *Jelajahi program*) dan **Tabel**. Kontrol di setiap kartu: ▲▼ urutan tampil, ★ unggulan (tampil paling atas), sakelar aktif/nonaktif (nonaktif = tidak tampil di pegawai), ubah. Jumlah peserta ditampilkan agregat (disembunyikan bila < n minimal). CTR mengatur semua program; Admin RO mengatur program wilayahnya, program nasional berlabel "diatur CTR".
+
+- **Laporan TW**: tombol **Pratinjau PowerPoint** menampilkan seluruh slide (latar template resmi, navigasi panah & thumbnail) sebelum mengunduh.
+- **Program**: tampilan **Katalog** (kartu per aspek) dan **Tabel**.
+- **Instrumen & Riset** (CTR): satu menu dengan tab Ringkasan · Instrumen & Butir · Survei · Piloting & Riset · Parameter & Aturan (lihat docs/12).
+- **Laporan Wellbeing Pribadi** (pegawai, `#/my-report`, dari halaman Hasil & Riwayat / hasil assessment): gambaran 4 aspek + tren, rincian per aspek berurutan dari prioritas (makna, kekuatan, yang perlu perhatian + tips, saran psikologis, kebiasaan, program BRI, kegiatan terdekat), rencana 30 hari, kapan & ke mana mencari bantuan; tombol **Unduh PDF**.
+- **Survei pegawai**: kartu di beranda → `#/survey/:id` (skala 1–5 berupa tombol besar, pilihan, isian).

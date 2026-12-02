@@ -309,3 +309,59 @@ test('[PROGRAM BUILDER] Blok tervalidasi, draf tersembunyi, target unit/tahap ka
   await ctr.put(`/api/admin/programs/${p.id}`, { is_active: true });
   assert.equal((await bima.get('/api/programs/UJI-KC')).body.config.blocks.length, 3);
 });
+
+test('[INSTRUMEN] Impor butir: validasi per baris, dry-run, FINAL terkunci, versi baru, hanya CTR', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006');
+  const ins = (await ctr.get('/api/admin/instruments')).body.find((i) => i.code === 'WB-SA30');
+  const rows = [{ code: 'T1', dimension: 'Fisik', text: 'Saya tidur 7 jam.', reverse: 'positif', indicator: 'Tidur' }, { code: 'T2', dimension: 'keuangan', text: 'Cicilan saya berat.', reverse: 'REVERSE', red_flag_threshold: '9' }, { code: 'T3', dimension: 'X', text: '' }];
+  const dry = await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows, dryRun: true });
+  assert.equal(dry.status, 200); assert.equal(dry.body.errors.length, 2); assert.equal(dry.body.preview[0].dimension, 'PHYSIC');
+  assert.equal((await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows })).status, 400, 'tidak menyimpan bila ada baris salah');
+  assert.equal((await ro.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: rows.slice(0, 1) })).status, 403);
+  const ok = await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: rows.slice(0, 1) });
+  assert.equal(ok.body.created, 1);
+  assert.equal((await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: rows.slice(0, 1) })).status, 400, 'kode ganda di mode tambah');
+  assert.equal((await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: [{ ...rows[0], text: 'Saya tidur cukup.' }], mode: 'upsert' })).body.updated, 1);
+  const v = await ctr.post(`/api/admin/lab/instruments/${ins.id}/version`, { version: '1.1' });
+  assert.equal(v.status, 200);
+  const list = (await ctr.get('/api/admin/instruments')).body; const nv = list.find((i) => i.code === v.body.code);
+  assert.equal(nv.status, 'DRAFT'); assert.equal(nv.items.length, ins.items.length + 1);
+  await ctr.put(`/api/admin/instruments/${nv.id}`, { status: 'FINAL' });
+  assert.equal((await ctr.post(`/api/admin/lab/instruments/${nv.id}/items/import`, { rows: [{ code: 'Z1', dimension: 'SOUL', text: 'x' }] })).status, 409);
+  const p = (await ctr.get('/api/admin/params')).body.find((x) => x.key === 'cutoff_baik');
+  assert.ok(p.help && p.def === '70' && p.min === 1, 'parameter dilengkapi penjelasan & nilai bawaan');
+});
+
+test('[SURVEI] Target, satu kali jawab, hasil agregat tersupresi < n minimal, jawaban divalidasi', async () => {
+  const ctr = await login('80000001'); const rina = await login('12345678'); const bima = await login('23456789');
+  const q = [{ text: 'Saya cukup istirahat', type: 'LIKERT5' }, { text: 'Butuh apa?', type: 'PILIHAN', options: ['A', 'B'] }, { text: 'Saran', type: 'TEKS', required: false }];
+  assert.equal((await ctr.post('/api/admin/lab/surveys', { title: 'X', questions: [{ text: 'a', type: 'PILIHAN', options: ['satu'] }] })).status, 400);
+  const s = await ctr.post('/api/admin/lab/surveys', { title: 'Uji survei KC', status: 'TERBIT', questions: q, target: { types: ['KC'] } });
+  assert.equal(s.status, 200);
+  assert.ok(!(await rina.get('/api/surveys')).body.some((x) => x.id === s.body.id), 'pegawai KP bukan target');
+  assert.equal((await rina.post(`/api/surveys/${s.body.id}/respond`, { answers: {} })).status, 404);
+  assert.ok((await bima.get('/api/surveys')).body.some((x) => x.id === s.body.id));
+  assert.equal((await bima.post(`/api/surveys/${s.body.id}/respond`, { answers: { q1: 9, q2: 'A' } })).status, 400);
+  assert.equal((await bima.post(`/api/surveys/${s.body.id}/respond`, { answers: { q1: 4, q2: 'Z' } })).status, 400);
+  assert.equal((await bima.post(`/api/surveys/${s.body.id}/respond`, { answers: { q1: 4, q2: 'A', q3: 'Rapat lebih singkat' } })).status, 200);
+  assert.equal((await bima.post(`/api/surveys/${s.body.id}/respond`, { answers: { q1: 4, q2: 'A' } })).status, 409);
+  const r = (await ctr.get(`/api/admin/lab/surveys/${s.body.id}/results`)).body;
+  assert.equal(r.suppressed, true); assert.equal(r.n, null);
+  assert.equal((await ctr.put(`/api/admin/lab/surveys/${s.body.id}`, { questions: [{ text: 'ganti', type: 'LIKERT5' }] })).status, 409, 'pertanyaan terkunci setelah ada jawaban');
+  assert.equal((await ctr.del(`/api/admin/lab/surveys/${s.body.id}`)).status, 409);
+  const seeded = (await ctr.get('/api/admin/lab/surveys')).body.find((x) => x.title.startsWith('Pulse Survey'));
+  const sr = (await ctr.get(`/api/admin/lab/surveys/${seeded.id}/results`)).body;
+  assert.equal(sr.suppressed, false); assert.ok(sr.n >= 5);
+  assert.ok(!JSON.stringify(sr).match(/user_id|"pn"/), 'hasil survei tanpa identitas');
+});
+
+test('[LAPORAN PRIBADI] Hanya data milik sendiri, lengkap dengan saran & rencana; akun fungsional ditolak', async () => {
+  const rina = await login('12345678'); const ro = await login('81000006');
+  const r = await rina.get('/api/my-report');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.user.name, 'Rina Anggraini');
+  assert.equal(r.body.aspects.length, 4);
+  assert.ok(r.body.aspects.every((a) => !a.assessed || (a.makna && a.psikologis.length && a.kebiasaan.length)));
+  assert.equal(r.body.plan.length, 4); assert.ok(r.body.support.emergency);
+  assert.equal((await ro.get('/api/my-report')).status, 403);
+});

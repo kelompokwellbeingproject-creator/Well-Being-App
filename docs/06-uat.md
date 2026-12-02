@@ -28,6 +28,11 @@
 | 15f | 80000001 Admin CTR | Pengguna & role → beri peran Admin RO ke akun pribadi 90000002 | Ditolak: peran admin hanya untuk akun fungsional; akun fungsional tidak bisa membuka fitur wellbeing pribadi |
 | 15g | 80000001 Admin CTR | Kalender Nasional → Tambah agenda → Target: Jenis unit kerja = BRI Unit | Agenda tersimpan dengan jumlah pegawai terjangkau; hanya pegawai BRI Unit yang melihatnya |
 | 15h | 81000006 Admin RO | Kalender Wellbeing → Tambah agenda → Unit kerja tertentu = KC Jakarta Kelapa Gading | Pegawai KC tsb. (termasuk KCP/Kantor Kas/BRI Unit di bawahnya) melihat agenda; unit lain tidak. Agenda nasional tampil dengan label "dikelola CTR" |
+| 15i | 81000006 Admin RO | Laporan TW → Pratinjau PowerPoint | Slide tampil di browser (cover, daftar isi, isi, penutup) tanpa mengunduh; tombol Unduh tersedia di pratinjau |
+| 15j | 80000001 Admin CTR | Instrumen & Riset → Instrumen & Butir → Unduh format Excel, isi 2 baris, Unggah | Pratinjau BARU/PERBARUI + kesalahan per baris; impor berhasil |
+| 15k | 80000001 Admin CTR | Survei → Survei baru (skala + pilihan) → Terbitkan; 12345678 menjawab dari beranda | Notifikasi terkirim; jawaban hanya sekali; hasil tampil bila responden ≥ 5 |
+| 15l | 80000001 Admin CTR | Parameter & Aturan → ubah cut-off Baik | Bar kategori berubah langsung; tinjau perubahan sebelum simpan; tombol kembalikan ke bawaan |
+| 15m | 12345678 Pekerja | Hasil & Riwayat → Laporan Wellbeing Pribadi → Unduh PDF | Laporan 4 aspek + saran + program + rencana 30 hari + kontak bantuan |
 | 15c | 90000009 Pimpinan KC | Tindak lanjut unit → perbarui progres & laporan, kirim evidence | Hanya action plan unitnya; tidak dapat mengubah judul/target |
 | 15 | Semua | Mode mobile 390 px, teks besar, kontras tinggi | Navigasi bawah, tanpa scroll horizontal, terbaca |
 

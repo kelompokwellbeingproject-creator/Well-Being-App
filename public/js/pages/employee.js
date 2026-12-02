@@ -17,7 +17,8 @@ const greet = () => { const h = new Date().getHours(); return h < 11 ? 'Selamat 
 // ================= Beranda (ringkas: kondisi, rekomendasi, agenda) =================
 const SUPPORT_SHORT = { BAIK: 'Pertahankan!', PENGUATAN: 'Bisa makin kuat', DUKUNGAN: 'Butuh perhatian' };
 export async function home(view) {
-  const [d, me] = [await api.get('/api/home'), state.me];
+  const [d, me, surveys] = [await api.get('/api/home'), state.me, await api.get('/api/surveys').catch(() => [])];
+  const openSurveys = surveys.filter((x) => !x.answered);
   const first = me.user.name.split(' ')[0];
   const recs = d.recommendations;
   const L = d.latest;
@@ -28,6 +29,7 @@ export async function home(view) {
       <div style="flex:1;min-width:220px"><p class="small mb0" style="opacity:.85">${new Date(me.today).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <h1 class="mb0">${greet()}, ${first} 👋</h1><p class="mb0" style="opacity:.92">Semoga harimu menyenangkan. Ini kondisi wellbeing dan program pilihan untukmu.</p></div>
       <button class="mood-chip" data-mood aria-label="Mood check-in hari ini">${weather(me.moodToday || 'BERAWAN', 44)}<span>${me.moodToday ? html`<b>${MOODS[me.moodToday].label}</b><br>${MOODS[me.moodToday].feel}` : html`<b>Mood hari ini?</b><br>Ketuk untuk check-in`}</span></button></div></div>
+    ${openSurveys.slice(0, 1).map((x) => html`<a class="alert" href="#/survey/${x.id}" style="text-decoration:none">${icon('chat')}<div><b>Survei singkat untukmu: ${x.title}</b><div class="small">${x.count} pertanyaan · anonim · ±${Math.max(1, Math.round(x.count / 3))} menit. Bantu kami memahami kebutuhanmu.</div></div></a>`)}
     ${d.eligibility.allowed && d.eligibility.mode === 'PERIODIC' ? html`<a class="alert warn" href="#/assessment" style="text-decoration:none">${icon('clipboard')}<div><b>Saatnya cek wellbeing periode ${me.period.label}.</b> Hanya ±3 menit untuk melihat perkembanganmu. <u>Isi sekarang</u></div></a>` : ''}
 
     <section class="card"><div class="card-head"><div><h2 class="mb0">Kondisi wellbeing-mu</h2>

@@ -399,5 +399,5 @@ export async function buildReportPptx(template, kind, data, ctx0) {
   const bytes = await buildDeck(template, slides, { title, subject: ctx.subtitle });
   const slug = (kind === 'NASIONAL' ? 'Nasional' : short(data.ro.name)).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const ymd = new Date(ctx.now).toISOString().slice(0, 10);
-  return { bytes, filename: `Laporan-Wellbeing-${data.tw.label.replace(/\s+/g, '-')}-${slug}-${ymd}.pptx`, slides: slides.length };
+  return { bytes, filename: `Laporan-Wellbeing-${data.tw.label.replace(/\s+/g, '-')}-${slug}-${ymd}.pptx`, slides: slides.length, slideModels: slides };
 }

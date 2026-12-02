@@ -426,6 +426,24 @@ function seed() {
     tEv('Sesi Teman Cerita On-site KC Jakarta Kelapa Gading', 'Konselor HSC hadir di KC; booking sesi rahasia melalui aplikasi.', 'SOUL', 'RO-JKT1', 4, 9, 'KC Jakarta Kelapa Gading', { types: [], units: ['RO-JKT1-KC1'] }, demo.ro.id);
     tEv('Senam Pagi Kantor Kas & BRI Unit Jakarta 1', 'Peregangan bersama sebelum layanan dibuka.', 'PHYSIC', 'RO-JKT1', 7, 7, 'Masing-masing unit (dipandu online)', { types: ['KK', 'UNIT'], units: [] }, demo.ro.id, 'HYBRID');
 
+    // ---------- Contoh survei pegawai (jawaban deterministik, tanpa bilangan acak) ----------
+    const svQ = [
+      { id: 'q1', text: 'Beban kerja saya dalam sebulan terakhir masih dapat saya kelola.', type: 'LIKERT5', options: [], dimension: 'SOUL', required: true },
+      { id: 'q2', text: 'Saya punya cukup waktu istirahat di luar jam kerja.', type: 'LIKERT5', options: [], dimension: 'SOUL', required: true },
+      { id: 'q3', text: 'Saya merasa didukung oleh atasan dan rekan kerja.', type: 'LIKERT5', options: [], dimension: 'SOCIAL', required: true },
+      { id: 'q4', text: 'Program wellbeing apa yang paling kamu butuhkan bulan depan?', type: 'PILIHAN', options: ['Konseling / Teman Cerita', 'Olahraga bersama', 'Edukasi keuangan', 'Kegiatan sosial'], required: true },
+      { id: 'q5', text: 'Satu hal yang akan membuat minggu kerjamu lebih ringan:', type: 'TEKS', options: [], required: false },
+    ];
+    const svId = Number(db.run('INSERT INTO surveys(title,description,questions,target,start_date,end_date,status,allow_text,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+      'Pulse Survey Beban Kerja Akhir Tahun', 'Survei 1 menit untuk memahami beban kerja menjelang akhir tahun. Jawaban anonim dan hanya dilaporkan secara agregat.',
+      JSON.stringify(svQ), null, ymd(new Date(now - 10 * 864e5)), ymd(new Date(+now + 20 * 864e5)), 'TERBIT', 1, demo.ctr.id, iso(now), iso(now)).lastInsertRowid);
+    const svText = ['Rapat yang lebih singkat dan terjadwal', 'Target yang dibagi lebih merata', 'Tidak ada pesan kerja setelah jam 19.00', 'Waktu istirahat siang yang benar-benar istirahat', 'Dukungan sistem yang tidak sering gangguan'];
+    users.filter((u, i) => i % 9 === 0 && u.id !== demo.emp.id).forEach((u, k) => {
+      const h = (o) => (((u.id + 11) * 2654435761 + o * 40503) >>> 0) % 100; // sebaran deterministik
+      const v = (o) => { const x = h(o); return x < 6 ? 1 : x < 20 ? 2 : x < 42 ? 3 : x < 78 ? 4 : 5; };
+      db.run('INSERT INTO survey_responses(survey_id,user_id,answers,submitted_at) VALUES(?,?,?,?)', svId, u.id, JSON.stringify({ q1: v(1), q2: Math.max(1, v(2) - 1), q3: Math.min(5, v(3) + 1), q4: svQ[3].options[h(9) < 38 ? 0 : h(9) < 60 ? 2 : h(9) < 85 ? 1 : 3], ...(k % 3 === 0 ? { q5: svText[k % svText.length] } : {}) }), iso(new Date(now - (k % 9) * 864e5)));
+    });
+
     // ---------- Siklus monitoring wellbeing (contoh alur CTR → RO → UKO) ----------
     const cyc = Number(db.run('INSERT INTO monitoring_cycles(period_code,title,start_date,end_date,tw_plan,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)',
       '2026-OKT', 'Siklus Monitoring Wellbeing Semester II 2026', '2026-10-01', '2027-03-31', JSON.stringify([

@@ -253,6 +253,101 @@ router.get('/results/:id/dimension/:dim', (req, res) => {
     indicators, recommendations: recs });
 });
 
+// ---------------- Laporan Wellbeing Pribadi (hanya untuk pegawai ybs.) ----------------
+// Ringkasan 4 aspek + makna + saran psikologis/kebiasaan + program & kegiatan BRI + rencana 30 hari + kontak dukungan.
+const ADVICE = require('../data/advice');
+function indicatorsOf(assessmentId, dim) {
+  return db.all(`SELECT i.code, i.text, i.indicator, i.tip, i.reverse, an.value FROM answers an JOIN items i ON i.id=an.item_id
+    WHERE an.assessment_id=? AND i.dimension=? ORDER BY i.order_no`, assessmentId, dim).map((r) => {
+    const v = r.reverse ? 6 - r.value : r.value; const score = ((v - 1) / 4) * 100;
+    return { indicator: r.indicator || r.text, tip: r.tip, score, status: score >= 75 ? 'KUAT' : score >= 50 ? 'CUKUP' : 'PERHATIAN' };
+  });
+}
+router.get('/my-report', (req, res) => {
+  const u = req.user;
+  const list = W.submitted(u.id);
+  if (!list.length) return bad(res, 'Kamu belum memiliki hasil assessment. Isi assessment terlebih dahulu untuk mendapatkan laporan.', 404);
+  const latest = list[0]; const dimsNow = W.dimsOf(latest.id);
+  const prevA = list.find((a) => a.period_code !== latest.period_code); const dimsPrev = prevA ? W.dimsOf(prevA.id) : {};
+  const stage = W.careerStageOf(u); const programs = W.programsFor(u); const map = db.all('SELECT * FROM recommendation_map');
+  const part = W.participatedSet(u.id); const ongoing = W.ongoingPrograms(u);
+  const amap = AUD.unitMap(); const me = amap.get(u.unit_id);
+  const upcoming = db.all(`SELECT e.id, e.title, e.dimension, e.start_at, e.location, e.mode, e.program_id, e.ro_id, e.target FROM events e
+    WHERE e.start_at >= ? AND e.start_at < ? AND (e.ro_id IS NULL OR e.ro_id=?) ORDER BY e.start_at LIMIT 200`, iso(), new Date(+now() + 30 * 864e5).toISOString(), u.ro_id || '')
+    .filter((e) => R.audienceMatch(e, me, (id) => amap.get(id)));
+  const aspects = R.DIMENSIONS.map((dim) => {
+    const d = dimsNow[dim]; if (!d) return { dimension: dim, assessed: false, label: ADVICE[dim].label };
+    // indikator dari assessment terbaru yang menilai aspek ini (SA30 lebih rinci bila ada pada periode yang sama)
+    const src = list.find((a) => a.period_code === latest.period_code && a.instrument_code === 'WB-SA30') || latest;
+    const ind = indicatorsOf(src.id, dim).sort((a, b) => a.score - b.score);
+    const adv = ADVICE[dim][d.category];
+    const recs = R.recommend({ dims: { [dim]: d }, stage, programs, map, participated: part, max: 3, ongoing: ongoing.filter((p) => p.dimension === dim) });
+    const recIds = new Set(recs.map((p) => p.id));
+    const events = upcoming.filter((e) => e.dimension === dim && (recIds.has(e.program_id) || d.category !== 'BAIK')).slice(0, 3).map(({ target, ...e }) => e);
+    const prev = dimsPrev[dim];
+    return { dimension: dim, assessed: true, label: ADVICE[dim].label, tag: ADVICE[dim].tag, score: d.score, category: d.category,
+      prev: prev ? { score: prev.score, category: prev.category } : null, makna: adv.makna, psikologis: adv.psikologis, kebiasaan: adv.kebiasaan,
+      strengths: ind.filter((i) => i.status === 'KUAT').slice(-2).reverse().map((i) => i.indicator),
+      focus: ind.filter((i) => i.status === 'PERHATIAN').slice(0, 3).map((i) => ({ indicator: i.indicator, tip: i.tip })),
+      programs: recs.map((p) => ({ code: p.code, name: p.name, kind: p.kind, description: p.description, reason: p.reason, action: V.safeLink(p.action, `#/program/${p.code}`) })), events };
+  });
+  // Prioritas: aspek dengan skor terendah lebih dulu
+  const ranked = aspects.filter((a) => a.assessed).sort((a, b) => a.score - b.score);
+  const plan = [];
+  const top = ranked[0]; const second = ranked[1];
+  if (top) {
+    plan.push({ week: 'Minggu 1', title: `Kenali kondisi ${top.label}`, todo: top.kebiasaan[0] });
+    const p0 = top.programs[0]; const verb = { KALKULATOR: 'Gunakan', BOOKING: 'Jadwalkan', EDUKASI: 'Pelajari' }[p0?.kind] || 'Ikuti';
+    plan.push({ week: 'Minggu 2', title: p0 ? `${verb} ${p0.name}` : `Latih kebiasaan baru di ${top.label}`, todo: p0?.description || top.kebiasaan[1] || top.psikologis[0] });
+    plan.push({ week: 'Minggu 3', title: second ? `Perkuat ${second.label}` : 'Jaga konsistensi', todo: second ? second.kebiasaan[0] : top.psikologis[0] });
+    plan.push({ week: 'Minggu 4', title: 'Refleksi & lanjutkan', todo: 'Catat perubahan yang kamu rasakan, pertahankan yang berhasil, dan isi pulse check suasana hati secara rutin.' });
+  }
+  const needSupport = aspects.some((a) => a.category === 'DUKUNGAN');
+  audit(req, 'SELF_REPORT_VIEW', u.id, { assessment: latest.id });
+  res.json({
+    user: { name: u.name, unit: u.unit_name, position: u.position, stage: R.STAGE_LABEL[stage] },
+    period: latest.period_code, periodLabel: R.periodLabel(latest.period_code), instrument: latest.instrument_name, submittedAt: latest.submitted_at,
+    prevPeriodLabel: prevA ? R.periodLabel(prevA.period_code) : null, aspects, priority: ranked.map((a) => a.dimension), plan, needSupport,
+    support: { emergency: params.str('emergency_contact'), services: [
+      { label: 'Teman Cerita — psikolog HSC (rahasia)', href: '#/booking/HSC' }, { label: 'Konsultasi keuangan dengan CFP', href: '#/booking/CFP' },
+      { label: 'Konsultasi kesehatan BRIMEDIKA', href: '#/booking/KESEHATAN' }, { label: 'Ngobrol dengan RHCBP', href: '#/booking/RHCBP' }] },
+    generatedAt: iso(),
+  });
+});
+
+// ---------------- Survei untuk pegawai (anonim di laporan; satu kali jawab) ----------------
+router.get('/surveys', (req, res) => {
+  const today = ymd(now());
+  const done = new Set(db.all('SELECT survey_id FROM survey_responses WHERE user_id=?', req.user.id).map((r) => r.survey_id));
+  res.json(db.all("SELECT id, title, description, questions, target, start_date, end_date, status FROM surveys WHERE status='TERBIT' ORDER BY id DESC")
+    .filter((s) => AUD.targetVisible(s, req.user, today))
+    .map((s) => ({ id: s.id, title: s.title, description: s.description, end_date: s.end_date, count: JSON.parse(s.questions).length, answered: done.has(s.id) })));
+});
+function surveyFor(req, res) {
+  const s = db.get('SELECT * FROM surveys WHERE id=?', req.params.id);
+  if (!s || !AUD.targetVisible(s, req.user, ymd(now()))) { bad(res, 'Survei tidak ditemukan atau sudah ditutup.', 404); return null; }
+  return s;
+}
+router.get('/surveys/:id', (req, res) => {
+  const s = surveyFor(req, res); if (!s) return;
+  const answered = !!db.get('SELECT 1 FROM survey_responses WHERE survey_id=? AND user_id=?', s.id, req.user.id);
+  res.json({ id: s.id, title: s.title, description: s.description, end_date: s.end_date, allow_text: !!s.allow_text, questions: JSON.parse(s.questions), answered });
+});
+router.post('/surveys/:id/respond', (req, res) => {
+  const s = surveyFor(req, res); if (!s) return;
+  if (db.get('SELECT 1 FROM survey_responses WHERE survey_id=? AND user_id=?', s.id, req.user.id)) return bad(res, 'Kamu sudah mengisi survei ini. Terima kasih!', 409);
+  const qs = JSON.parse(s.questions); const a = req.body?.answers || {}; const out = {};
+  for (const q of qs) {
+    const v = a[q.id];
+    if (v === undefined || v === null || v === '') { if (q.required) return bad(res, `Mohon jawab: "${q.text.slice(0, 60)}"`); continue; }
+    if (q.type === 'LIKERT5') { const n = V.intIn(v, 1, 5); if (n === null) return bad(res, 'Jawaban skala tidak valid.'); out[q.id] = n; }
+    else if (q.type === 'PILIHAN') { if (!q.options.includes(v)) return bad(res, 'Pilihan jawaban tidak valid.'); out[q.id] = v; }
+    else if (s.allow_text) out[q.id] = String(v).slice(0, 500);
+  }
+  db.run('INSERT INTO survey_responses(survey_id,user_id,answers,submitted_at) VALUES(?,?,?,?)', s.id, req.user.id, JSON.stringify(out), iso());
+  res.json({ ok: true });
+});
+
 // ---------------- Tindak lanjut risiko tinggi (BR-07, BR-08) ----------------
 router.get('/support/:id', (req, res) => {
   const r = db.get('SELECT id, tier, status, consent_contact, due_at, created_at FROM referrals WHERE id=? AND user_id=?', req.params.id, req.user.id);
