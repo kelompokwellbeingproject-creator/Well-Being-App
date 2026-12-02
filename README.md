@@ -46,7 +46,7 @@ Catatan paket gratis: layanan "tidur" setelah ±15 menit tanpa pengunjung (akses
 | 90000009 | Atasan UKO — Pimpinan KC Jakarta Kelapa Gading | Wellbeing Unit KC + tugas unit |
 | 90000010 | Admin RAO — Koordinator HC RAO Jakarta 1 | Monitoring wilayah RAO |
 | 90000011 | Atasan — Kepala RAO Jakarta 1 | Wellbeing Unit RAO |
-| 90000002 | Admin RO / RHCBP Jakarta 1 | Monitoring wellbeing 5 tahap, dashboard RO hingga UKO, rekomendasi intervensi, action plan, cetak laporan |
+| 90000002 | Admin RO / RHCBP Jakarta 1 | Monitoring wellbeing 5 tahap, dashboard RO hingga UKO, rekomendasi intervensi, action plan, cetak laporan & unduh PowerPoint format resmi BRI |
 | 90000005 | Pihak ketiga — Konselor HSC | Rujukan Tingkat 1/2 + SLA, jadwal & slot |
 | 90000006 | Pihak ketiga — CFP | Klien konsultasi finansial |
 | 90000001 | Super Admin — CTR Group | Siklus monitoring (pipeline, validasi, arahan, evaluasi), Dashboard HC, riset, instrumen, parameter, peta rekomendasi, role, izin akses, audit |

@@ -136,6 +136,25 @@ router.get('/case', (req, res) => {
   res.json(b);
 });
 
+// ---------- Jejak audit unduhan laporan (PowerPoint format resmi / cetak PDF) ----------
+// File disusun di peramban dari data agregat yang sama dengan halaman laporan; server hanya memeriksa hak akses & mencatat audit.
+router.post('/report-export', (req, res) => {
+  const b = req.body || {};
+  const format = ['PPTX', 'PDF'].includes(b.format) ? b.format : null;
+  if (!format) return bad(res, 'Format laporan tidak valid.');
+  const cycle = activeCycle(Number(b.cycle) || null); if (!cycle) return bad(res, 'Siklus monitoring tidak ditemukan.', 404);
+  if (b.ro === 'NASIONAL') {
+    if (!has(req.user, 'SUPER_ADMIN')) return bad(res, 'Hanya CTR.', 403);
+  } else {
+    const roId = typeof b.ro === 'string' && b.ro.length <= 40 ? b.ro : null;
+    const ro = roId ? unitOf(roId) : null;
+    if (!ro || !['RO', 'RAO'].includes(ro.type)) return bad(res, 'Wilayah tidak ditemukan.', 404);
+    if (!roleFor(req.user, roId)) return bad(res, 'Anda tidak memiliki akses ke laporan wilayah ini.', 403);
+  }
+  audit(req, 'REPORT_EXPORT', null, { cycle: cycle.id, ro: b.ro, format });
+  res.json({ ok: true });
+});
+
 const FIELD_ROLE = {
   ro_analysis: 'RO', ro_confirmation: 'RO', ro_conclusion: 'RO',
   ctr_review: 'CTR', ctr_validation: 'CTR', priority: 'CTR', priority_reason: 'CTR', directive: 'CTR', target: 'CTR', standard: 'CTR', evaluation: 'CTR', next_cycle: 'CTR',

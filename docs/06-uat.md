@@ -21,7 +21,7 @@
 | 13 | 90000001 | Riset → ekspor CSV | ID pseudonim, tanpa PN/nama; tercatat di audit |
 | 14 | Pegawai | Profil → tarik consent | Tidak bisa assessment baru; dikecualikan dari dashboard |
 | 15a | 90000001 CTR | Siklus monitoring → kartu RO Surabaya (tahap 3) → validasi & arahan | RO pindah ke tahap 4; Admin RO menerima notifikasi |
-| 15b | 90000002 Admin RO | Monitoring wellbeing → tab 1 ingatkan UKO, tab 2 isu UKO, tab 4 "Jadikan action plan", Cetak laporan | Pengingat tanpa identitas; action plan tersimpan; laporan A4 dengan kesimpulan |
+| 15b | 90000002 Admin RO | Monitoring wellbeing → tab 1 ingatkan UKO, tab 2 isu UKO, tab 4 "Jadikan action plan", Cetak laporan | Pengingat tanpa identitas; action plan tersimpan; laporan A4 dengan kesimpulan; **Unduh PowerPoint** menghasilkan .pptx format resmi BRI (cover → daftar isi → isi → penutup) |
 | 15c | 90000009 Pimpinan KC | Tindak lanjut unit → perbarui progres & laporan, kirim evidence | Hanya action plan unitnya; tidak dapat mengubah judul/target |
 | 15 | Semua | Mode mobile 390 px, teks besar, kontras tinggi | Navigasi bawah, tanpa scroll horizontal, terbaca |
 

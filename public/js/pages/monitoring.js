@@ -1,9 +1,10 @@
 // Monitoring wellbeing wilayah — berbasis tugas.
 // Matriks kewenangan CTR (Pusat) → RO/RAO → UKO berjalan di belakang layar (server/routes/monitoring.js):
 // pengguna hanya melihat "apa yang perlu dilakukan sekarang" dengan bahasa sehari-hari, tanpa istilah tahapan.
-import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, has, DIM, DIMS, fmtDate, fmtDateTime, fmtNum, relTime, empty, BRAND, wordmark } from '../core.js';
+import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, has, DIM, DIMS, fmtDate, fmtDateTime, fmtNum, relTime, empty, BRAND, wordmark, saveFile } from '../core.js';
 import { icon, mascot } from '../art.js';
 import { rerender } from '../app.js';
+import { buildReportPptx } from '../report-pptx.js';
 
 const ASPECT = { ...Object.fromEntries(DIMS.map((d) => [d, { label: DIM[d].label, color: DIM[d].color, soft: DIM[d].soft }])), PARTISIPASI: { label: 'Partisipasi', color: '#55648A', soft: '#EEF1F6' } };
 const PLAN_ST = { RENCANA: ['Belum mulai', 'gray'], BERJALAN: ['Berjalan', ''], SELESAI: ['Selesai', 'ok'], TERKENDALA: ['Ada kendala', 'low'] };
@@ -353,11 +354,11 @@ export async function report(view, params, query) {
   const back = document.querySelector('[data-back]'); if (back) { back.hidden = false; back.href = nasional ? '#/ctr/monitoring' : has('SUPER_ADMIN') ? `#/ctr/monitoring?ro=${d.ro.id}` : '#/ro/monitoring'; }
   const dimTable = o.suppressed ? html`<p>Responden belum mencapai batas minimal (${o.minN}).</p>` : html`<table class="tbl rpt"><thead><tr><th>Aspek</th><th class="num">Rata-rata</th><th class="num">Baik</th><th class="num">Perlu Penguatan</th><th class="num">Perlu Dukungan</th></tr></thead><tbody>
     ${DIMS.filter((k) => o.dims[k]).map((k) => html`<tr><td>${DIM[k].happy}</td><td class="num"><b>${fmtNum(o.dims[k].avg, 1)}</b></td><td class="num">${o.dims[k].pct.BAIK}%</td><td class="num">${o.dims[k].pct.PENGUATAN}%</td><td class="num">${o.dims[k].pct.DUKUNGAN}%</td></tr>`)}</tbody></table>`;
-  let sections;
+  let sections; let autoText = '';
   if (nasional) {
     const prio = b.cases.filter((c) => c.priority);
     const worst = o.suppressed ? null : Object.entries(o.dims).sort((x, y) => x[1].avg - y[1].avg)[0];
-    const auto = o.suppressed ? 'Responden nasional belum mencukupi.' : `Pada periode ${periodLabel}, indeks wellbeing nasional sebesar ${o.overall} dengan partisipasi ${o.responseRate}% (${o.n} dari ${o.population} pegawai). Aspek yang paling perlu perhatian adalah ${DIM[worst[0]].label} (${worst[1].pct.DUKUNGAN}% Perlu Dukungan). ${prio.length ? `${prio.length} RO/RAO ditetapkan dalam perhatian khusus: ${prio.map((c) => short(c.ro_name)).join(', ')}.` : 'Tidak ada RO/RAO dalam perhatian khusus.'} Status siklus: ${b.cases.filter((c) => c.stage >= 4).length} dari ${b.cases.length} wilayah sudah di tahap tindak lanjut atau lebih; ${b.cases.reduce((a, c) => a + c.plansDone, 0)} dari ${b.cases.reduce((a, c) => a + c.plans, 0)} action plan selesai.`;
+    const auto = autoText = o.suppressed ? 'Responden nasional belum mencukupi.' : `Pada periode ${periodLabel}, indeks wellbeing nasional sebesar ${o.overall} dengan partisipasi ${o.responseRate}% (${o.n} dari ${o.population} pegawai). Aspek yang paling perlu perhatian adalah ${DIM[worst[0]].label} (${worst[1].pct.DUKUNGAN}% Perlu Dukungan). ${prio.length ? `${prio.length} RO/RAO ditetapkan dalam perhatian khusus: ${prio.map((c) => short(c.ro_name)).join(', ')}.` : 'Tidak ada RO/RAO dalam perhatian khusus.'} Status siklus: ${b.cases.filter((c) => c.stage >= 4).length} dari ${b.cases.length} wilayah sudah di tahap tindak lanjut atau lebih; ${b.cases.reduce((a, c) => a + c.plansDone, 0)} dari ${b.cases.reduce((a, c) => a + c.plans, 0)} action plan selesai.`;
     sections = html`<h2>1. Ringkasan eksekutif</h2><p>${auto}</p>
       <h2>2. Kondisi per aspek</h2>${dimTable}
       <h2>3. Status siklus per RO/RAO</h2><table class="tbl rpt"><thead><tr><th>RO/RAO</th><th>Tahap</th><th class="num">Indeks</th><th class="num">Partisipasi</th><th class="num">Isu kritis</th><th>Validasi</th><th class="num">Action plan</th></tr></thead><tbody>
@@ -382,7 +383,10 @@ export async function report(view, params, query) {
       <h2>8. Kesimpulan</h2><p style="white-space:pre-line">${c.ro_conclusion || d.autoConclusion}</p>
       ${c.evaluation || c.next_cycle ? html`<h3>Evaluasi CTR & next cycle</h3><p style="white-space:pre-line">${c.evaluation || ''}</p><p style="white-space:pre-line">${c.next_cycle || ''}</p>` : ''}`;
   }
-  view.innerHTML = html`<div class="no-print row gap mb"><button class="btn primary" data-print>${icon('download', 16)} Cetak / Simpan PDF</button><span class="small muted">Gunakan "Simpan sebagai PDF" pada dialog cetak untuk membuat file PDF.</span></div>
+  view.innerHTML = html`<div class="no-print card mb rpt-actions"><div class="row gap wrap">
+      <button class="btn primary" data-pptx>${icon('download', 16)} Unduh PowerPoint (format resmi BRI)</button>
+      <button class="btn ghost" data-print>${icon('file', 16)} Cetak / Simpan PDF</button></div>
+      <p class="small muted mb0 mt">PowerPoint disusun otomatis memakai <b>Format Laporan KP &amp; RO</b> (cover, daftar isi, isi, penutup) — siap dipresentasikan atau diedit. Semua angka agregat; unit kecil tetap disembunyikan.</p></div>
     <article class="report">
       <header class="rpt-head"><div class="row gap nowrap"><img src="${BRAND.icon}" alt="" width="46" height="46"><div>${wordmark()}<div class="xs muted">${BRAND.tagline}</div></div></div>
         <div style="text-align:right"><div class="xs muted">RAHASIA · DATA AGREGAT</div><div class="xs muted">Dicetak ${fmtDateTime(new Date())} oleh ${state.me.user.name}</div></div></header>
@@ -390,5 +394,20 @@ export async function report(view, params, query) {
       ${sections}
       <footer class="rpt-foot">Seluruh angka merupakan data agregat; kelompok dengan responden kurang dari ${o.minN} orang disembunyikan. Data wellbeing tidak boleh digunakan untuk penilaian kinerja. Dokumen ini dihasilkan oleh ${BRAND.name}.</footer>
     </article>`;
-  on(view, 'click', '[data-print]', () => window.print());
+  const exportLog = (format) => api.post('/api/monitoring/report-export', { format, ro: nasional ? 'NASIONAL' : d.ro.id, cycle: cycle.id }).catch(() => {});
+  on(view, 'click', '[data-print]', () => { exportLog('PDF'); window.print(); });
+  on(view, 'click', '[data-pptx]', async (e) => {
+    const btn = e.target.closest('button'); const label = btn.innerHTML;
+    btn.disabled = true; btn.textContent = 'Menyusun slide…';
+    try {
+      await api.post('/api/monitoring/report-export', { format: 'PPTX', ro: nasional ? 'NASIONAL' : d.ro.id, cycle: cycle.id });
+      const res = await fetch('assets/laporan-template.pptx', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('Template laporan tidak dapat dimuat.');
+      const me = state.me.user;
+      const out = await buildReportPptx(await res.arrayBuffer(), nasional ? 'NASIONAL' : 'RO', nasional ? b : d,
+        { DIM, DIMS, fmtNum, fmtDate, printedBy: me.name, printedUnit: me.unit_name || '', autoText });
+      saveFile(new Blob([out.bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), out.filename);
+      toast(`PowerPoint ${out.slides} slide berhasil dibuat.`, 'success');
+    } catch (ex) { toast(ex.message || 'Gagal menyusun PowerPoint.', 'error'); } finally { btn.disabled = false; btn.innerHTML = label; }
+  });
 }

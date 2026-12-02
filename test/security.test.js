@@ -159,3 +159,19 @@ test('[MONITORING] Tabel UKO & rincian dashboard menyupresi unit yang sama (tanp
     assert.equal(!!(t.hidden || t.suppressed), !!r.suppressed, r.name);
   }
 });
+
+test('[LAPORAN] Unduhan laporan PowerPoint/PDF: hak akses per wilayah & tercatat di audit', async () => {
+  const ro = await login('90000002'); // Admin RO Jakarta 1
+  assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'RO-JKT1' })).status, 200);
+  assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'RO-MDN' })).status, 403);
+  assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'NASIONAL' })).status, 403);
+  assert.equal((await ro.post('/api/monitoring/report-export', { format: 'EXE', ro: 'RO-JKT1' })).status, 400);
+  assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'KC-TIDAK-ADA' })).status, 404);
+  const emp = await login('12345678');
+  assert.equal((await emp.post('/api/monitoring/report-export', { format: 'PPTX', ro: 'RO-JKT1' })).status, 403);
+  const ctr = await login('90000001');
+  assert.equal((await ctr.post('/api/monitoring/report-export', { format: 'PDF', ro: 'NASIONAL' })).status, 200);
+  const logs = await ctr.get('/api/admin/audit?q=report_export');
+  const rows = (logs.body.rows || logs.body).filter((r) => r.action === 'REPORT_EXPORT');
+  assert.ok(rows.length >= 2, 'unduhan laporan tercatat di audit');
+});

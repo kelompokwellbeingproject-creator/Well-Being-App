@@ -38,3 +38,16 @@ Navigasi bawah (mobile): Beranda · Program · Hasil · Kalender · Profil
 - **Tipografi:** Plus Jakarta Sans (fallback font sistem), basis 16 px, opsi 18/20 px.
 - **Komponen:** kartu radius 16 px, tombol min. 44 px, chip, badge, modal, toast, tabel, kalender.
 - **Nada bahasa:** hangat, suportif, sapaan "kamu", tidak menghakimi ("Setiap hasil adalah titik awal, bukan penilaian").
+
+
+## Laporan PowerPoint format resmi (Format Laporan KP & RO)
+Halaman **Cetak Laporan & Kesimpulan** (`#/report`) memiliki tombol utama **Unduh PowerPoint (format resmi BRI)**. File disusun otomatis setiap kali diunduh, memakai template `public/assets/laporan-template.pptx` (versi ramping dari *Format_Laporan_KP_dan_RO.pptx*: logo Danantara & BRI, latar, footer *Strictly Confidential*, nomor halaman).
+
+| Slide | Layout template | Laporan RO/RAO | Laporan Nasional (KP/CTR) |
+|---|---|---|---|
+| 1 | Cover | Judul, siklus & periode, penyusun, tanggal, "Rahasia · Data Agregat" | sama |
+| 2 | 2_White – Top Line | Daftar isi otomatis | sama |
+| 3… | White_No Line | Ringkasan eksekutif (KPI + narasi), kondisi per aspek (bar Baik/Penguatan/Dukungan), partisipasi & kondisi per unit (tabel ber-heatmap, otomatis berlanjut), isu teridentifikasi, analisis wilayah & arahan Pusat, rekomendasi ide intervensi, action plan & progres, kesimpulan | Ringkasan eksekutif (+ wilayah indeks/partisipasi terendah), kondisi per aspek nasional + progres siklus, status siklus 36 RO/RAO (berlanjut), RO/RAO perhatian khusus, kesimpulan & rekomendasi |
+| akhir | Closing | Terima Kasih | sama |
+
+Prinsip: hanya data agregat (unit kecil tetap "disembunyikan"), teks panjang dipotong/dilanjutkan ke slide berikut agar tidak meluber, semua elemen dapat diedit di PowerPoint. Setiap unduhan tercatat di audit (`REPORT_EXPORT`). Mesin PPTX (`public/js/pptx.js`) murni JavaScript tanpa dependensi sehingga berjalan sama di server maupun versi GitHub Pages. Untuk mengganti template, jalankan `tools/slim-laporan-template.py` pada file format baru (layout harus tetap: Cover, White_No Line, Closing, 2_White – Top Line).

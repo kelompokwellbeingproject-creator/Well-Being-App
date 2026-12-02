@@ -127,6 +127,13 @@ export function confirmBox(message, { ok = 'Ya, lanjutkan', cancel = 'Batal', da
 
 export function download(url) { if (window.WB_DEMO) return window.WB_DEMO.download(url); const a = document.createElement('a'); a.href = url; a.download = ''; document.body.append(a); a.click(); a.remove(); }
 
+/** Simpan Blob yang dibuat di peramban sebagai file unduhan. */
+export function saveFile(blob, filename) {
+  const url = URL.createObjectURL(blob); const a = document.createElement('a');
+  a.href = url; a.download = String(filename).replace(/[\\/:*?"<>|]+/g, '-'); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 // ---------- Charts (Chart.js global) ----------
 const charts = new WeakMap();
 export function chart(canvas, config) {

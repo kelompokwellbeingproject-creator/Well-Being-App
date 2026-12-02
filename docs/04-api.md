@@ -76,5 +76,6 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | POST | /case/:id/notes | CTR: ARAHAN/REVIEW/CATATAN · RO: KONFIRMASI/LAPORAN/CATATAN · UKO: KLARIFIKASI/EVIDENCE/LAPORAN |
 | POST | /remind | RO/CTR (wilayah), pimpinan UKO (unitnya) |
 | GET | /my-plans | Pimpinan UKO |
+| POST | /report-export `{format: PPTX\|PDF, ro: <RO/RAO>\|NASIONAL, cycle}` | Cek hak akses + audit `REPORT_EXPORT` sebelum laporan diunduh/dicetak (file PowerPoint disusun di peramban dari data agregat yang sama) |
 
 `/api/analytics/overview?view=ro&unit=<UKO>&groupBy=unit|ukotype|...` — drill-down Admin RO hingga UKO (hanya wilayahnya).
