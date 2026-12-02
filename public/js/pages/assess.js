@@ -1,6 +1,6 @@
 // Assessment (Likert 1-5, autosave draf), halaman hasil (BR-01/02/16), riwayat, dan layar dukungan (BR-07/08).
-import { api, html, safeHref, state, $, $$, on, toast, confirmBox, chart, DIM, DIMS, CAT, catBadge, fmtDate, fmtDateTime, empty, BRAND, wordmark } from '../core.js';
-import { icon, mascot } from '../art.js';
+import { api, html, safeHref, state, $, $$, on, toast, confirmBox, chart, DIM, DIMS, CAT, catBadge, fmtDate, fmtDateTime, empty, BRAND, wordmark, raw } from '../core.js';
+import { icon, mascot, weather } from '../art.js';
 import { refreshMe, rerender } from '../app.js';
 
 const LIKERT = [[1, 'Sangat Tidak Setuju'], [2, 'Tidak Setuju'], [3, 'Netral'], [4, 'Setuju'], [5, 'Sangat Setuju']];
@@ -225,54 +225,131 @@ export async function dimDetail(view, params) {
 }
 
 
-// ================= Laporan Wellbeing Pribadi (siap unduh PDF) =================
+// ================= Laporan Wellbeing Pribadi — booklet A4 bergaya BRIVANA =================
+// Halaman: sampul · kondisimu · peta 4 aspek · 1 halaman per aspek · apa yang bisa kulakukan · rencana 30 hari · bantuan · penutup.
 const CATL = { BAIK: 'Baik', PENGUATAN: 'Perlu Penguatan', DUKUNGAN: 'Perlu Dukungan' };
 const CATC = { BAIK: ['#1E8E5A', '#E3F5EC'], PENGUATAN: ['#B7770A', '#FDF2DC'], DUKUNGAN: ['#C93C3C', '#FCE8E8'] };
+const HEAD = {
+  PHYSIC: { BAIK: 'Tubuhmu sedang dalam kondisi prima', PENGUATAN: 'Energi fisikmu bisa dibuat lebih stabil', DUKUNGAN: 'Tubuhmu memberi sinyal butuh perhatian' },
+  SOUL: { BAIK: 'Pikiran & hatimu cukup tenang', PENGUATAN: 'Ada tekanan yang mulai terasa', DUKUNGAN: 'Beban emosionalmu sedang terasa berat' },
+  SOCIAL: { BAIK: 'Kamu terhubung & didukung lingkunganmu', PENGUATAN: 'Rasa keterhubunganmu bisa diperkuat', DUKUNGAN: 'Kamu mungkin sedang merasa kurang terhubung' },
+  FINANCIAL: { BAIK: 'Keuanganmu tertata dengan sehat', PENGUATAN: 'Beberapa pos keuangan perlu diperkuat', DUKUNGAN: 'Beban keuanganmu sedang cukup berat' },
+};
+const SELF = {
+  PHYSIC: ['Jaga tubuh', 'Tidur 7–8 jam di jam yang sama', 'Bergerak 150 menit / minggu', 'Minum ±8 gelas air', 'Peregangan tiap 1–2 jam duduk'],
+  SOUL: ['Jaga pikiran', 'Napas 4-7-8 saat tegang', 'Tulis 3 hal yang disyukuri', 'Batasi pesan kerja di malam hari', 'Bercerita pada orang yang dipercaya'],
+  SOCIAL: ['Jaga hubungan', 'Satu obrolan bermakna per minggu', 'Gabung satu komunitas minat', 'Apresiasi rekan secara spesifik', 'Ikut kegiatan sosial/relawan'],
+  FINANCIAL: ['Jaga dompet', 'Catat pengeluaran 30 hari', 'Cicilan maksimal 30% penghasilan', 'Dana darurat 3–6× pengeluaran', 'Menabung otomatis di awal bulan'],
+};
+function overallTag(d) {
+  const a = d.aspects.filter((x) => x.assessed);
+  if (a.some((x) => x.dimension === 'SOUL' && x.category === 'DUKUNGAN')) return ['Butuh perhatian khusus & dukungan profesional', 'Hasilmu menunjukkan beban emosional yang cukup berat. Kamu tidak harus menghadapinya sendirian — dukungan yang rahasia tersedia untukmu.', '#C93C3C'];
+  if (a.some((x) => x.category === 'DUKUNGAN')) return ['Butuh perhatian lebih pada beberapa aspek', 'Ada aspek yang sedang memberi sinyal butuh dukungan. Mulailah dari satu langkah kecil pada aspek prioritasmu.', '#E0701E'];
+  if (a.some((x) => x.category === 'PENGUATAN')) return ['Cukup baik, masih ada ruang untuk bertumbuh', 'Fondasimu sudah ada. Beberapa kebiasaan kecil yang konsisten akan membuat kondisimu makin kuat.', '#0A7BD8'];
+  return ['Kondisimu sedang prima — pertahankan!', 'Kebiasaan baikmu sudah berjalan. Jaga konsistensinya dan bagikan semangatmu kepada rekan.', '#1E8E5A'];
+}
+// Kurva tekanan–performa (ilustrasi orisinal): tekanan sedang membantu, berlebihan menurunkan performa.
+const stressCurve = () => raw(`<svg viewBox="0 0 320 150" class="bk-curve" aria-hidden="true"><defs><linearGradient id="bkg" x1="0" x2="1"><stop offset="0" stop-color="#7CC8F2"/><stop offset=".5" stop-color="#0A7BD8"/><stop offset="1" stop-color="#F37021"/></linearGradient></defs>
+  <path d="M20 128 C 90 128, 110 18, 160 18 S 230 128, 300 128" fill="none" stroke="url(#bkg)" stroke-width="10" stroke-linecap="round"/>
+  <line x1="20" y1="136" x2="300" y2="136" stroke="#9AA6BD" stroke-width="1.5"/><text x="20" y="148" font-size="10" fill="#5B6785">tekanan rendah</text><text x="300" y="148" font-size="10" fill="#5B6785" text-anchor="end">tekanan berlebih</text>
+  <text x="160" y="10" font-size="10" fill="#00529C" text-anchor="middle" font-weight="700">zona optimal</text><text x="42" y="112" font-size="9.5" fill="#5B6785">bosan, kurang tertantang</text><text x="292" y="104" font-size="9.5" fill="#C93C3C" text-anchor="end">lelah → burnout</text></svg>`);
+
 export async function myReport(view) {
   let d;
   try { d = await api.get('/api/my-report'); } catch (e) { view.innerHTML = html`<div class="card">${empty(e.message, '📄')}<div class="center"><a class="btn primary" href="#/assessment">Isi assessment</a></div></div>`; return; }
-  const trend = (a) => { if (!a.prev) return ''; const diff = Math.round(a.score - a.prev.score); return diff >= 3 ? html`<span class="mr-trend up">▲ ${diff} poin</span>` : diff <= -3 ? html`<span class="mr-trend down">▼ ${Math.abs(diff)} poin</span>` : html`<span class="mr-trend">● stabil</span>`; };
+  const mood = await api.get('/api/mood?days=30').catch(() => []);
+  const first = d.user.name.split(' ')[0];
   const assessed = d.aspects.filter((a) => a.assessed);
+  const ordered = d.priority.map((k) => d.aspects.find((a) => a.dimension === k));
+  const [tag, tagText, tagColor] = overallTag(d);
   const strongest = [...assessed].sort((a, b) => b.score - a.score)[0];
-  const focusFirst = assessed.find((a) => a.dimension === d.priority[0]);
-  view.innerHTML = html`<div class="no-print row gap mb"><button class="btn primary" data-print>${icon('download', 16)} Unduh PDF</button><a class="btn ghost" href="#/history">Kembali</a>
-      <span class="small muted">Pilih "Simpan sebagai PDF" pada dialog cetak. Laporan ini hanya untukmu.</span></div>
-    <article class="report myrep">
-      <header class="rpt-head"><div class="row gap nowrap"><img src="${BRAND.icon}" alt="" width="46" height="46"><div>${wordmark()}<div class="xs muted">${BRAND.tagline}</div></div></div>
-        <div style="text-align:right"><div class="xs muted">RAHASIA · HANYA UNTUK ${d.user.name.toUpperCase()}</div><div class="xs muted">Dibuat ${fmtDateTime(d.generatedAt)}</div></div></header>
-      <h1>Laporan Wellbeing Pribadi</h1>
-      <p class="muted">${d.user.name} · ${d.user.position || ''}${d.user.unit ? ` · ${d.user.unit}` : ''} · ${d.user.stage}<br>Hasil ${d.instrument} periode ${d.periodLabel}${d.prevPeriodLabel ? ` (dibandingkan ${d.prevPeriodLabel})` : ''}</p>
+  const moodCount = mood.reduce((m, x) => ((m[x.mood] = (m[x.mood] || 0) + 1), m), {});
+  const today = new Date(d.generatedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  let pageNo = 0;
+  const page = (label, body, cls = '') => { pageNo++; return html`<section class="bk-page ${cls}"><header class="bk-top"><div class="row gap nowrap"><img src="${BRAND.icon}" alt="" width="30" height="30"><span class="bk-brand">BRIVANA</span></div><div class="bk-label"><b>LAPORAN WELLBEING PRIBADI</b><span>${label}</span></div></header>
+    <div class="bk-body">${body}</div><footer class="bk-foot"><span>Catatan: laporan ini memberi gambaran umum kondisimu saat ini, <b>bukan diagnosis medis/psikologis</b>, dan ditujukan sebagai bahan refleksi pribadi. Rahasia — tidak dipakai untuk penilaian kinerja.</span><span class="bk-no">${pageNo}</span></footer></section>`; };
+  const trend = (a) => { if (!a.prev) return 'pertama kali dinilai'; const x = Math.round(a.score - a.prev.score); return x >= 3 ? `▲ naik ${x} poin` : x <= -3 ? `▼ turun ${Math.abs(x)} poin` : '● relatif stabil'; };
+  const ring = (a, size = 92) => html`<div class="bk-ring" style="--v:${a.score};--c:${DIM[a.dimension].color};width:${size}px;height:${size}px"><span>${Math.round(a.score)}</span></div>`;
 
-      <h2>1. Gambaran umum kondisimu</h2>
-      <div class="mr-grid">${d.aspects.map((a) => a.assessed ? html`<div class="mr-card" style="--c:${DIM[a.dimension].color};--s:${DIM[a.dimension].soft}">
-          <div class="row between"><b>${a.label}</b>${trend(a)}</div><div class="mr-score">${Math.round(a.score)}<small>/100</small></div>
-          <div class="mr-bar"><span style="width:${Math.max(3, a.score)}%"></span></div><span class="mr-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]}</span></div>`
-        : html`<div class="mr-card"><b>${a.label}</b><p class="small muted">Belum dinilai pada periode ini.</p></div>`)}</div>
-      <p>${strongest ? html`Kekuatan utamamu saat ini ada di <b>${strongest.label}</b>. ` : ''}${focusFirst ? html`Aspek yang paling layak kamu beri perhatian lebih dulu adalah <b>${focusFirst.label}</b> (${CATL[focusFirst.category].toLowerCase()}). ` : ''}Hasil ini adalah potret saat ini — bukan label permanen dan bukan diagnosis. Dengan langkah kecil yang konsisten, setiap aspek bisa bergerak ke arah yang lebih baik.</p>
+  const pages = [];
+  // 1. Sampul
+  pageNo++;
+  pages.push(html`<section class="bk-page bk-cover"><header class="bk-top"><div class="row gap nowrap"><img src="assets/brivana-mark-white.svg" alt="" height="40"><span class="bk-brand light">BRIVANA</span></div><div class="bk-label light"><b>LAPORAN WELLBEING PRIBADI</b><span>Apa kabar diriku?</span></div></header>
+    <div class="bk-cover-art" aria-hidden="true"><span class="bk-blob b1"></span><span class="bk-blob b2"></span>
+      <div class="bk-frame"><div class="bk-frame-grid">${DIMS.map((k) => html`<div style="--s:${DIM[k].soft};--c:${DIM[k].color}">${mascot(k, 104)}<b>${DIM[k].happy}</b></div>`)}</div></div></div>
+    <div class="bk-cover-text"><h1>Halo,<br>${first}!</h1>
+      <p>Terima kasih sudah meluangkan waktu untuk mengisi <b>Wellbeing Check-in</b> periode ${d.periodLabel}. Langkah kecil ini adalah bentuk kepedulianmu pada diri sendiri — dan laporan ini disusun untuk menemanimu memahami kondisimu dengan lebih jernih.</p>
+      <div class="bk-meta"><span>${d.user.name}</span><span>${d.user.unit || ''}</span><span>${d.user.stage} · ${today}</span></div></div>
+    <footer class="bk-foot light"><span>Rahasia · hanya untukmu</span><span class="bk-no">1</span></footer></section>`);
 
-      <h2>2. Rincian per aspek & saran untukmu</h2>
-      ${d.priority.map((k) => d.aspects.find((a) => a.dimension === k)).map((a, i) => html`<section class="mr-aspect" style="--c:${DIM[a.dimension].color};--s:${DIM[a.dimension].soft}">
-        <div class="mr-ah"><span class="mr-rank">${i + 1}</span><div class="grow"><h3 class="mb0">${a.label}</h3><div class="xs muted">${a.tag}</div></div><span class="mr-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]} · ${Math.round(a.score)}</span></div>
-        <p><b>Apa artinya:</b> ${a.makna}</p>
-        <div class="mr-two">
-          <div><h4>Kekuatanmu</h4>${a.strengths.length ? html`<ul>${a.strengths.map((x) => html`<li>${x}</li>`)}</ul>` : html`<p class="small muted">Belum ada indikator yang menonjol — tidak apa-apa, mulai dari satu kebiasaan kecil.</p>`}</div>
-          <div><h4>Yang perlu perhatian</h4>${a.focus.length ? html`<ul>${a.focus.map((f) => html`<li><b>${f.indicator}</b>${f.tip ? html` — ${f.tip}` : ''}</li>`)}</ul>` : html`<p class="small muted">Tidak ada indikator yang perlu perhatian khusus. Pertahankan!</p>`}</div></div>
-        <div class="mr-two">
-          <div><h4>🧠 Saran psikologis</h4><ul>${a.psikologis.map((x) => html`<li>${x}</li>`)}</ul></div>
-          <div><h4>🌱 Kebiasaan yang bisa dicoba</h4><ul>${a.kebiasaan.map((x) => html`<li>${x}</li>`)}</ul></div></div>
-        ${a.programs.length ? html`<h4>🎯 Program BRI yang cocok untukmu</h4><div class="mr-progs">${a.programs.map((p) => html`<a class="mr-prog" href="${safeHref(p.action, '#/program/' + p.code)}"><b>${p.name}</b><span class="xs">${p.description || ''}</span></a>`)}</div>` : ''}
-        ${a.events.length ? html`<h4>📅 Kegiatan terdekat</h4><ul class="small">${a.events.map((e) => html`<li><b>${e.title}</b> — ${fmtDateTime(e.start_at)}${e.location ? ` · ${e.location}` : ''}</li>`)}</ul>` : ''}
-      </section>`)}
+  // 2. Kondisimu saat ini
+  pages.push(page('Kondisimu saat ini', html`<div class="bk-two">
+      <div><p class="bk-lead">Berdasarkan jawabanmu, inilah gambaran kondisimu saat ini:</p>
+        <p>${strongest ? html`Kekuatan utamamu ada di <b>${strongest.label}</b> (skor ${Math.round(strongest.score)}). ` : ''}${ordered[0] ? html`Aspek yang paling layak kamu beri perhatian lebih dulu adalah <b>${ordered[0].label}</b> (${CATL[ordered[0].category].toLowerCase()}).` : ''}</p>
+        <p>${tagText}</p>
+        ${mood.length ? html`<div class="bk-box"><b class="small">Cuaca hatimu 30 hari terakhir</b><div class="bk-weather">${['CERAH', 'BERAWAN', 'BERANGIN', 'HUJAN', 'BADAI'].filter((k) => moodCount[k]).map((k) => html`<span>${weather(k, 34, false)}<b>${moodCount[k]}×</b></span>`)}</div><span class="xs muted">${mood.length} kali check-in suasana hati</span></div>` : ''}</div>
+      <div class="bk-tag" style="--t:${tagColor}"><span class="bk-tag-hole"></span><b>${tag}</b></div></div>
+    <div class="bk-dials">${d.aspects.map((a) => (a.assessed ? html`<div class="bk-dial">${ring(a, 112)}<b style="color:${DIM[a.dimension].color}">${a.label}</b><span class="bk-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]}</span><span class="xs muted">${trend(a)}</span></div>` : html`<div class="bk-dial">${mascot(a.dimension, 70)}<b>${a.label}</b><span class="xs muted">belum dinilai</span></div>`))}</div>
+    <div class="bk-two tight mt"><div class="bk-box"><h4 style="margin-top:0">✦ Yang bisa kamu banggakan</h4>${assessed.flatMap((a) => a.strengths.map((x) => [x, a])).slice(0, 4).map(([x, a]) => html`<div class="bk-li"><span style="background:${DIM[a.dimension].color}"></span>${x} <span class="xs muted">· ${a.label}</span></div>`)}${assessed.every((a) => !a.strengths.length) ? html`<p class="small muted mb0">Kekuatanmu akan tumbuh dari kebiasaan kecil yang konsisten.</p>` : ''}</div>
+      <div class="bk-box"><h4 style="margin-top:0">◎ Yang perlu kamu rawat</h4>${ordered.filter((a) => a.assessed).flatMap((a) => a.focus.map((f) => [f.indicator, a])).slice(0, 4).map(([x, a]) => html`<div class="bk-li"><span style="background:${DIM[a.dimension].color}"></span>${x} <span class="xs muted">· ${a.label}</span></div>`)}${assessed.every((a) => !a.focus.length) ? html`<p class="small muted mb0">Tidak ada indikator yang perlu perhatian khusus. Pertahankan!</p>` : ''}</div></div>`));
 
-      <h2>3. Rencana 30 hari ke depan</h2>
-      <div class="mr-plan">${d.plan.map((p) => html`<div class="mr-step"><span class="xs bold">${p.week}</span><b>${p.title}</b><span class="small">${p.todo}</span><span class="mr-check">☐ Selesai</span></div>`)}</div>
+  // 3. Peta 4 aspek + cara membaca skor
+  pages.push(page('Peta 4 aspek wellbeing', html`<h2 class="bk-pill">Skor per aspek</h2>
+    <table class="bk-table"><thead><tr><th>Aspek</th><th>Skor</th><th>Kategori</th><th>${d.prevPeriodLabel ? `Dibanding ${d.prevPeriodLabel}` : 'Tren'}</th></tr></thead><tbody>
+    ${d.aspects.map((a) => html`<tr><td><span class="row gap nowrap">${mascot(a.dimension, 34)}<b>${a.label}</b></span></td><td class="bk-num">${a.assessed ? Math.round(a.score) : '–'}</td><td>${a.assessed ? html`<span class="bk-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]}</span>` : '–'}</td><td class="small">${a.assessed ? trend(a) : '–'}</td></tr>`)}</tbody></table>
+    ${d.prevPeriodLabel ? html`<h2 class="bk-pill mt">Perkembanganmu</h2><div class="bk-bars">${assessed.map((a) => html`<div class="bk-bar-g"><div class="bk-bar-pair"><span class="prev" style="height:${a.prev ? a.prev.score : 0}%"><i>${a.prev ? Math.round(a.prev.score) : '–'}</i></span><span class="now" style="height:${a.score}%;background:${DIM[a.dimension].color}"><i>${Math.round(a.score)}</i></span></div><b class="small">${a.label.replace('Happy ', '')}</b></div>`)}</div>
+      <div class="row gap center xs muted"><span class="bk-key prev"></span>${d.prevPeriodLabel}<span class="bk-key now"></span>${d.periodLabel}</div>` : ''}
+    <h2 class="bk-pill mt">Cara membaca skormu</h2>
+    <div class="bk-scale"><span style="flex:${d.cutoffs.penguatan};background:#C93C3C">0–${d.cutoffs.penguatan - 1}</span><span style="flex:${d.cutoffs.baik - d.cutoffs.penguatan};background:#E0A21A">${d.cutoffs.penguatan}–${d.cutoffs.baik - 1}</span><span style="flex:${101 - d.cutoffs.baik};background:#1E8E5A">${d.cutoffs.baik}–100</span></div>
+    ${[['BAIK', `Skor ≥ ${d.cutoffs.baik}`, 'Kebiasaan & kondisimu sudah mendukung. Fokus menjaga konsistensi.'], ['PENGUATAN', `Skor ${d.cutoffs.penguatan}–${d.cutoffs.baik - 1}`, 'Dasarnya sudah ada; beberapa kebiasaan perlu diperkuat agar stabil.'], ['DUKUNGAN', `Skor < ${d.cutoffs.penguatan}`, 'Aspek ini memberi sinyal butuh perhatian & dukungan lebih — mulai dari langkah kecil, dan jangan ragu mencari bantuan.']]
+      .map(([c, r, t]) => html`<div class="bk-rule"><span class="bk-cat" style="color:${CATC[c][0]};background:${CATC[c][1]}">${CATL[c]}</span><b class="small">${r}</b><span class="small">${t}</span></div>`)}
+    <p class="small muted mt">Skor 0–100 dihitung dari rata-rata jawabanmu pada setiap aspek. Hasil adalah potret saat ini — bukan label permanen — dan bisa berubah seiring kebiasaan yang kamu bangun.</p>`));
 
-      <h2>4. Kapan & ke mana mencari bantuan</h2>
-      ${d.needSupport ? html`<p class="mr-callout">Beberapa aspek berada pada kategori <b>Perlu Dukungan</b>. Mencari bantuan adalah langkah yang tepat — layanan di bawah ini <b>gratis, rahasia</b>, dan <b>tidak memengaruhi penilaian kinerja</b>.</p>` : html`<p>Kondisimu secara umum terjaga. Layanan berikut tetap bisa kamu gunakan kapan saja bila membutuhkan teman bicara atau pendampingan.</p>`}
-      <ul>${d.support.services.map((x) => html`<li><a href="${x.href}">${x.label}</a></li>`)}</ul>
-      <p class="mr-emergency"><b>Kontak darurat 24 jam:</b> ${d.support.emergency}</p>
+  // 4–7. Satu halaman per aspek (urut prioritas)
+  ordered.filter((a) => a.assessed).forEach((a, i) => pages.push(page(`${a.label} · prioritas ${i + 1}`, html`<div class="bk-aspect" style="--c:${DIM[a.dimension].color};--s:${DIM[a.dimension].soft}">
+    <div class="row gap nowrap"><span class="bk-chip">${a.label.toUpperCase()}</span><span class="bk-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]} · ${Math.round(a.score)}</span></div>
+    <div class="bk-card"><div class="bk-card-h"><div><b>${HEAD[a.dimension][a.category]}</b><span>${a.tag}</span></div>${mascot(a.dimension, 64)}</div>
+      <div class="bk-card-b"><p>${a.makna}</p>
+        <div class="bk-two tight"><div><h4>✦ Kekuatanmu</h4>${a.strengths.length ? html`<ul>${a.strengths.map((x) => html`<li>${x}</li>`)}</ul>` : html`<p class="small muted">Belum ada indikator yang menonjol — tidak apa-apa, mulai dari satu kebiasaan kecil.</p>`}</div>
+          <div><h4>◎ Yang perlu perhatian</h4>${a.focus.length ? html`<ul>${a.focus.map((f) => html`<li><b>${f.indicator}</b>${f.tip ? html`<br><span class="small">${f.tip}</span>` : ''}</li>`)}</ul>` : html`<p class="small muted">Tidak ada indikator yang perlu perhatian khusus. Pertahankan!</p>`}</div></div>
+        <h4>Langkah awal yang bisa kamu coba</h4><ul>${[...a.psikologis.slice(0, 2), ...a.kebiasaan.slice(0, 2)].map((x) => html`<li>${x}</li>`)}</ul></div></div>
+    ${a.programs.length ? html`<h4 class="mt">Program BRI yang cocok untukmu</h4><div class="bk-progs">${a.programs.map((p) => html`<div class="bk-prog"><b>${p.name}</b><span>${p.description || ''}</span></div>`)}</div>` : ''}
+    ${a.events.length ? html`<h4 class="mt">Kegiatan terdekat</h4><ul class="small">${a.events.map((e) => html`<li><b>${e.title}</b> — ${fmtDateTime(e.start_at)}${e.location ? ` · ${e.location}` : ''}</li>`)}</ul>` : ''}</div>`)));
 
-      <footer class="rpt-foot">Laporan ini disusun otomatis dari jawaban assessment-mu dan bersifat rahasia. Hasil bukan diagnosis medis/psikologis dan tidak digunakan untuk penilaian kinerja. Atasan, pimpinan unit, dan CTR hanya melihat data agregat (minimal 5 orang) tanpa identitas. Dokumen dihasilkan oleh ${BRAND.name}.</footer>
-    </article>`;
+  // 8. Apa yang bisa kulakukan? (self-care + infografis)
+  pages.push(page('Apa yang bisa kulakukan?', html`<h2 class="bk-big">WELLBEING SELF-CARE!</h2><p class="center small">Empat kebiasaan sederhana untuk menjaga diri — pilih yang paling mudah kamu mulai.</p>
+    <div class="bk-self">${DIMS.map((k) => html`<div class="bk-self-c" style="--c:${DIM[k].color};--s:${DIM[k].soft}"><div class="row gap nowrap">${mascot(k, 44)}<b>${SELF[k][0]}</b></div><ul>${SELF[k].slice(1).map((x) => html`<li>${x}</li>`)}</ul></div>`)}</div>
+    <div class="bk-card mt"><div class="bk-card-h"><div><b>Kenali tekananmu</b><span>Tekanan tidak selalu buruk — yang penting tetap di zona optimal</span></div></div>
+      <div class="bk-card-b bk-two"><div>${stressCurve()}</div><div class="small"><p class="mb0"><b>Tanda mulai berlebihan:</b> sulit tidur, mudah tersinggung, sulit fokus, sering pusing atau tegang.</p>
+        <p class="mt mb0"><b>Napas 4-7-8:</b> tarik napas 4 detik → tahan 7 detik → embuskan perlahan 8 detik. Ulangi 4 kali.</p></div></div></div>`));
+
+  // 9. Rencana 30 hari
+  pages.push(page('Rencana 30 hari ke depan', html`<h2 class="bk-pill">Langkah kecilku bulan ini</h2><p class="small">Disusun dari aspek prioritasmu. Tandai setiap langkah yang sudah kamu jalani.</p>
+    <div class="bk-plan">${d.plan.map((p, i) => html`<div class="bk-step"><span class="bk-step-no">${i + 1}</span><div><span class="xs bold" style="color:#F37021">${p.week.toUpperCase()}</span><b>${p.title}</b><p class="small mb0">${p.todo}</p></div><span class="bk-check">☐</span></div>`)}</div>
+    <div class="bk-box mt"><b class="small">Tips agar rencana berjalan</b><ul class="small mb0"><li>Mulai dari langkah terkecil yang paling mungkin kamu lakukan hari ini.</li><li>Tempelkan pengingat di kalender atau ajak satu rekan sebagai partner.</li><li>Lakukan pulse check suasana hati di BRIVANA untuk melihat perubahanmu.</li><li>Isi ulang assessment pada periode berikutnya untuk melihat kemajuan.</li></ul></div>`));
+
+  // 10. Ke mana aku bisa mencari bantuan?
+  pages.push(page('Ke mana aku bisa mencari bantuan?', html`<p class="small">Bila keluhan terus berlanjut atau terasa makin berat, dukungan profesional tersedia untukmu — <b>gratis, rahasia</b>, dan <b>tidak memengaruhi penilaian kinerja</b>.</p>
+    ${d.needSupport ? html`<div class="bk-alert">Beberapa aspek berada pada kategori <b>Perlu Dukungan</b>. Menghubungi layanan di bawah ini adalah langkah yang tepat.</div>` : ''}
+    <div class="bk-help">${[['Teman Cerita — Psikolog HSC', 'Ruang aman bercerita tentang stres, emosi, atau masalah pribadi. Online maupun tatap muka.', 'SOUL', 'Aplikasi BRIVANA › Happy Soul › Konseling HSC'],
+      ['Certified Financial Planner', 'Konsultasi rahasia menata utang, dana darurat, dan rencana keuangan.', 'FINANCIAL', 'Aplikasi BRIVANA › Happy Financial › Konsultasi CFP'],
+      ['Dokter BRIMEDIKA', 'Konsultasi keluhan kesehatan & tindak lanjut hasil MCU.', 'PHYSIC', 'Aplikasi BRIVANA › Happy Physic › Konsultasi Kesehatan'],
+      ['Ngobrol dengan RHCBP', 'Diskusi situasi kerja, beban kerja, dan relasi di tempat kerja.', 'SOCIAL', 'Aplikasi BRIVANA › Happy Soul › Ngobrol dengan RHCBP']]
+      .map(([t, x, k, path]) => html`<div class="bk-help-c" style="--c:${DIM[k].color};--s:${DIM[k].soft}">${mascot(k, 52)}<div><b>${t}</b><p class="small mb0">${x}</p><span class="xs">${path}</span></div></div>`)}</div>
+    <div class="bk-sos"><b>Kontak darurat 24 jam</b><p class="mb0">${d.support.emergency}</p><span class="xs">Hubungi segera bila muncul pikiran untuk menyakiti diri sendiri atau kamu merasa tidak aman.</span></div>`));
+
+  // 11. Penutup
+  pageNo++;
+  pages.push(html`<section class="bk-page bk-close"><header class="bk-top"><div class="row gap nowrap"><img src="assets/brivana-mark-white.svg" alt="" height="36"><span class="bk-brand light">BRIVANA</span></div><span></span></header>
+    <div class="bk-close-in"><p class="bk-close-top">Sekali lagi, <b>terima kasih atas keberanian dan kepedulianmu</b> terhadap diri sendiri. Semoga langkah kecil ini membawamu lebih dekat pada versi dirimu yang lebih sehat dan bahagia.</p>
+      <div class="bk-quote">“Setiap langkah kecil yang kamu ambil hari ini adalah investasi untuk dirimu esok hari.”</div>
+      <div class="bk-close-m">${DIMS.map((k) => html`<span style="background:${DIM[k].soft}">${mascot(k, 84)}</span>`)}</div>
+      <p class="bk-close-bottom">Kamu tidak berjalan sendirian — Insan BRILiAN saling menjaga. <b>Your Journey to Better Living.</b></p></div>
+    <footer class="bk-foot light"><span>${BRAND.name} · ${today}</span><span class="bk-no">${pageNo}</span></footer></section>`);
+
+  view.innerHTML = html`<style>@media print { @page { size: A4; margin: 0; } }</style>
+    <div class="no-print row gap mb wrap"><button class="btn primary" data-print>${icon('download', 16)} Unduh PDF</button><a class="btn ghost" href="#/history">Kembali</a>
+      <span class="small muted">Pilih "Simpan sebagai PDF" pada dialog cetak (ukuran A4, aktifkan "Grafik latar"). Laporan ini hanya untukmu.</span></div>
+    <div class="bk-book">${pages}</div>`;
   on(view, 'click', '[data-print]', () => window.print());
 }

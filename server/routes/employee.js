@@ -306,7 +306,7 @@ router.get('/my-report', (req, res) => {
   audit(req, 'SELF_REPORT_VIEW', u.id, { assessment: latest.id });
   res.json({
     user: { name: u.name, unit: u.unit_name, position: u.position, stage: R.STAGE_LABEL[stage] },
-    period: latest.period_code, periodLabel: R.periodLabel(latest.period_code), instrument: latest.instrument_name, submittedAt: latest.submitted_at,
+    period: latest.period_code, periodLabel: R.periodLabel(latest.period_code), instrument: latest.instrument_name, submittedAt: latest.submitted_at, cutoffs: W.cutoffs(),
     prevPeriodLabel: prevA ? R.periodLabel(prevA.period_code) : null, aspects, priority: ranked.map((a) => a.dimension), plan, needSupport,
     support: { emergency: params.str('emergency_contact'), services: [
       { label: 'Teman Cerita — psikolog HSC (rahasia)', href: '#/booking/HSC' }, { label: 'Konsultasi keuangan dengan CFP', href: '#/booking/CFP' },
