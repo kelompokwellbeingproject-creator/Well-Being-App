@@ -11,6 +11,7 @@ const { notify, bus, attachStream } = require('../lib/notify');
 const V = require('../lib/validate');
 
 const router = express.Router();
+const AUD = require('../lib/audience');
 const now = () => params.now();
 const iso = () => now().toISOString();
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -22,7 +23,7 @@ const logPart = (userId, programCode, activity, ref = null) => {
 
 // Akun FUNGSIONAL (Admin CTR/RO) bukan pegawai: tidak boleh membuat/membaca data wellbeing pribadi.
 const FUNCTIONAL_OK = [['GET', /^\/me$/], ['PUT', /^\/profile\/prefs$/], ['GET', /^\/programs(\/[^/]+)?$/], ['GET', /^\/events$/], ['GET', /^\/contents(\/\d+)?$/],
-  ['GET', /^\/timeline$/], ['GET', /^\/consent\/text$/], ['GET', /^\/notifications$/], ['POST', /^\/notifications\//], ['GET', /^\/stream$/]];
+  ['GET', /^\/timeline$/], ['GET', /^\/communities$/], ['GET', /^\/consent\/text$/], ['GET', /^\/notifications$/], ['POST', /^\/notifications\//], ['GET', /^\/stream$/]];
 router.use((req, res, next) => {
   if (req.user?.account_type !== 'FUNGSIONAL') return next();
   if (FUNCTIONAL_OK.some(([m, re]) => m === req.method && re.test(req.path))) return next();
@@ -365,13 +366,18 @@ router.get('/events', (req, res) => {
     (SELECT 1 FROM community_members WHERE community_id=e.community_id AND user_id=?) my_comm
     FROM events e LEFT JOIN programs pr ON pr.id=e.program_id LEFT JOIN communities c ON c.id=e.community_id LEFT JOIN units ro ON ro.id=e.ro_id
     WHERE e.start_at >= ? AND e.start_at < ? AND (e.ro_id IS NULL OR e.ro_id=?) ORDER BY e.start_at`, u.id, u.id, u.id, new Date(from + 'T00:00:00').toISOString(), new Date(to + 'T00:00:00').toISOString(), u.ro_id || '');
+  // Target audiens: pegawai hanya melihat kegiatan yang ditujukan ke unit kerjanya (akun fungsional melihat semua dalam cakupannya).
+  const map = AUD.unitMap(); const me = map.get(u.unit_id);
+  rows = rows.filter((e) => (u.account_type === 'FUNGSIONAL' ? true : R.audienceMatch(e, me, (id) => map.get(id))))
+    .map((e) => ({ ...e, target_label: AUD.targetLabel(e, map), target: undefined }));
   if (req.query.program) rows = rows.filter((e) => e.program_code === req.query.program);
   if (req.query.mine === '1') rows = rows.filter((e) => e.my_status || e.my_comm);
   res.json(rows);
 });
 function eventFor(req, res) {
   const e = db.get('SELECT e.*, pr.code program_code FROM events e LEFT JOIN programs pr ON pr.id=e.program_id WHERE e.id=?', req.params.id);
-  if (!e || (e.ro_id && e.ro_id !== req.user.ro_id)) { bad(res, 'Kegiatan tidak ditemukan.', 404); return null; }
+  const map = AUD.unitMap();
+  if (!e || !R.audienceMatch(e, map.get(req.user.unit_id), (id) => map.get(id))) { bad(res, 'Kegiatan tidak ditemukan.', 404); return null; }
   return e;
 }
 router.post('/events/:id/register', (req, res) => {

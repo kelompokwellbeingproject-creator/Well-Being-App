@@ -55,6 +55,7 @@ function migrate() {
   const cols = all('PRAGMA table_info(items)').map((c) => c.name);
   if (!cols.includes('indicator')) exec('ALTER TABLE items ADD COLUMN indicator TEXT; ALTER TABLE items ADD COLUMN tip TEXT;');
   if (!all('PRAGMA table_info(users)').some((c) => c.name === 'account_type')) exec("ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'PERSONAL'");
+  if (!all('PRAGMA table_info(events)').some((c) => c.name === 'target')) exec('ALTER TABLE events ADD COLUMN target TEXT');
   const { indicatorOf } = require('./catalog');
   for (const it of all('SELECT id, code FROM items WHERE indicator IS NULL')) { const x = indicatorOf(it.code); if (x.indicator) run('UPDATE items SET indicator=?, tip=? WHERE id=?', x.indicator, x.tip, it.id); }
 }

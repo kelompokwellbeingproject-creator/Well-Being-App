@@ -219,3 +219,32 @@ test('[LAPORAN TW] RO hanya wilayahnya per TW; CTR semua RO + nasional; data agr
   const s2 = (await ctr.get('/api/monitoring/report-stamp')).body.stamp;
   assert.notEqual(s1, s2, 'tanda tangan data berubah ketika ada data baru');
 });
+
+test('[KALENDER] Target audiens: CTR hingga BRI Unit, RO hanya unit di wilayahnya; pegawai hanya melihat agenda untuknya', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006');
+  const rina = await login('12345678'); // Kantor Pusat (Desk Digital Channel)
+  const bima = await login('23456789'); // KC Jakarta Kelapa Gading
+  const at = new Date(Date.now() + 5 * 864e5).toISOString();
+  // Akun fungsional dapat membuka kalender (komunitas & daftar agenda)
+  assert.equal((await ctr.get('/api/communities')).status, 200);
+  const evs = (await ro.get('/api/admin/events')).body;
+  assert.ok(evs.some((e) => e.scope === 'NASIONAL' && !e.editable), 'RO melihat agenda nasional (lihat saja)');
+  assert.ok(evs.every((e) => e.scope === 'NASIONAL' || e.ro_id === 'RO-JKT1'));
+  // Validasi kewenangan target
+  assert.equal((await ro.post('/api/admin/events', { title: 'X', start_at: at, target: { units: ['RO-MDN-KC1'] } })).status, 403);
+  assert.equal((await ro.post('/api/admin/events', { title: 'X', start_at: at, target: { types: ['KP'] } })).status, 403);
+  assert.equal((await ro.post('/api/admin/events', { title: 'X', start_at: at, target: { types: ['NGAWUR'] } })).status, 400);
+  const a = await ro.post('/api/admin/events', { title: 'Khusus KC1 JKT1', start_at: at, target: { units: ['RO-JKT1-KC1'] } });
+  assert.equal(a.status, 200); assert.ok(a.body.audience > 0);
+  const b = await ctr.post('/api/admin/events', { title: 'Khusus BRI Unit Nasional', start_at: at, target: { types: ['UNIT'] } });
+  assert.equal(b.status, 200);
+  const from = new Date().toISOString().slice(0, 10); const to = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10);
+  const seeR = (await rina.get(`/api/events?from=${from}&to=${to}`)).body.map((e) => e.id);
+  const seeB = (await bima.get(`/api/events?from=${from}&to=${to}`)).body.map((e) => e.id);
+  assert.ok(!seeR.includes(a.body.id) && !seeR.includes(b.body.id), 'pegawai Kantor Pusat tidak melihat agenda KC/BRI Unit');
+  assert.ok(seeB.includes(a.body.id), 'pegawai KC1 JKT1 melihat agenda untuk unitnya');
+  assert.ok(!seeB.includes(b.body.id), 'pegawai KC tidak termasuk target BRI Unit');
+  assert.equal((await rina.post(`/api/events/${a.body.id}/register`)).status, 404, 'tidak bisa mendaftar agenda di luar target');
+  // RO tidak dapat mengubah agenda nasional
+  assert.equal((await ro.put(`/api/admin/events/${b.body.id}`, { title: 'Ubah', start_at: at })).status, 404);
+});

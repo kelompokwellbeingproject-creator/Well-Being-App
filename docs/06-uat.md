@@ -26,6 +26,8 @@
 | 15d | 80000001 Admin CTR | Laporan TW → Konsolidasi Nasional, lalu RO Medan → Generate & unduh | PowerPoint nasional (status 36 RO/RAO) dan PowerPoint TW RO Medan terunduh; tercatat di audit `REPORT_GENERATE`/`REPORT_EXPORT` |
 | 15e | 81000006 + 23456789 | Laporan TW terbuka, lalu pegawai melakukan check-in suasana hati | Dalam ≤ 15 detik indikator menampilkan data baru dan laporan diperbarui otomatis (atau tombol "Generate ulang" bila otomatis dimatikan) |
 | 15f | 80000001 Admin CTR | Pengguna & role → beri peran Admin RO ke akun pribadi 90000002 | Ditolak: peran admin hanya untuk akun fungsional; akun fungsional tidak bisa membuka fitur wellbeing pribadi |
+| 15g | 80000001 Admin CTR | Kalender Nasional → Tambah agenda → Target: Jenis unit kerja = BRI Unit | Agenda tersimpan dengan jumlah pegawai terjangkau; hanya pegawai BRI Unit yang melihatnya |
+| 15h | 81000006 Admin RO | Kalender Wellbeing → Tambah agenda → Unit kerja tertentu = KC Jakarta Kelapa Gading | Pegawai KC tsb. (termasuk KCP/Kantor Kas/BRI Unit di bawahnya) melihat agenda; unit lain tidak. Agenda nasional tampil dengan label "dikelola CTR" |
 | 15c | 90000009 Pimpinan KC | Tindak lanjut unit → perbarui progres & laporan, kirim evidence | Hanya action plan unitnya; tidak dapat mengubah judul/target |
 | 15 | Semua | Mode mobile 390 px, teks besar, kontras tinggi | Navigasi bawah, tanpa scroll horizontal, terbaca |
 

@@ -51,3 +51,8 @@ Navigasi bawah (mobile): Beranda · Program · Hasil · Kalender · Profil
 | akhir | Closing | Terima Kasih | sama |
 
 Prinsip: hanya data agregat (unit kecil tetap "disembunyikan"), teks panjang dipotong/dilanjutkan ke slide berikut agar tidak meluber, semua elemen dapat diedit di PowerPoint. Setiap unduhan tercatat di audit (`REPORT_EXPORT`). Mesin PPTX (`public/js/pptx.js`) murni JavaScript tanpa dependensi sehingga berjalan sama di server maupun versi GitHub Pages. Untuk mengganti template, jalankan `tools/slim-laporan-template.py` pada file format baru (layout harus tetap: Cover, White_No Line, Closing, 2_White – Top Line).
+
+
+## Menu admin ringkas
+- **Monitoring & Laporan** menjadi satu menu (sidebar & navigasi bawah). Di dalamnya ada tab **Monitoring wilayah** dan **Laporan TW**.
+- **Kalender Wellbeing / Kalender Nasional** tetap tersedia bagi akun fungsional: daftar agenda per bulan, filter *Semua / Nasional / Wilayah*, tombol **Tambah agenda** dengan pilihan **Target audiens** (seluruh pegawai · jenis unit kerja · unit kerja tertentu dengan pencarian). Pegawai melihat keterangan "Untuk: …" pada agenda yang ditargetkan.

@@ -12,6 +12,14 @@ const stageName = (stages, n) => (n >= 6 ? 'Siklus selesai' : stages[n - 1]?.tit
 const heat = (v) => (v == null ? '' : v >= 70 ? 'background:var(--ok-bg);color:var(--ok)' : v >= 50 ? 'background:var(--mid-bg);color:var(--mid)' : 'background:var(--low-bg);color:var(--low)');
 const short = (n) => String(n || '').replace('Regional Office ', 'RO ').replace('Regional Audit Office ', 'RAO ');
 
+/** Tab "Monitoring & Laporan": satu menu, dua tampilan (tugas monitoring & laporan per TW). */
+function monTabs(active) {
+  if (!has('SUPER_ADMIN') && !has('ADMIN_RO')) return '';
+  const mon = has('SUPER_ADMIN') ? '#/ctr/monitoring' : '#/ro/monitoring';
+  const tab = (href, key, ic, label) => html`<a href="${href}" class="${active === key ? 'on' : ''}" ${active === key ? html`aria-current="page"` : ''}>${icon(ic, 16)} ${label}</a>`;
+  return html`<nav class="seg-tabs no-print" aria-label="Monitoring dan laporan">${tab(mon, 'mon', 'activity', 'Monitoring wilayah')}${tab('#/report', 'rpt', 'file', 'Laporan TW')}</nav>`;
+}
+
 /** Status dalam bahasa sehari-hari untuk sudut pandang wilayah (RO) dan Pusat (CTR). */
 function roStatus(c) {
   if (c.stage >= 6) return ['Selesai untuk periode ini', 'ok'];
@@ -123,7 +131,7 @@ function planModal(d, { unit_id, dimension } = {}, plan = null) {
 function header(d, statusTxt, statusCls, extra = '') {
   return html`<div class="mon-head"><div><div class="xs muted">${d.cycle.title} · data ${d.periodLabel}</div><h2 class="mb0">${d.ro.name}</h2>
     <div class="row" style="margin-top:6px"><span class="badge ${statusCls}">${statusTxt}</span>${d.case.priority ? html`<span class="badge low" title="${d.case.priority_reason || ''}">⚑ Perhatian khusus Pusat</span>` : ''}</div></div>
-    <div class="row gap">${extra}<a class="btn sm ghost" href="#/report?ro=${d.ro.id}">${icon('file', 16)} Laporan TW</a></div></div>`;
+    <div class="row gap">${extra}</div></div>`;
 }
 function attention(d, canAct) {
   const groups = issuesByUnit(d.issues);
@@ -143,7 +151,7 @@ function bindCommon(view, d) {
 export async function roMonitoring(view, params, query) {
   let d;
   try { d = await api.get('/api/monitoring/case' + (query.cycle ? `?cycle=${query.cycle}` : '')); }
-  catch (e) { view.innerHTML = html`<div class="card">${empty(e.message, '🗓️')}</div>`; return; }
+  catch (e) { view.innerHTML = html`${monTabs('mon')}<div class="card">${empty(e.message, '🗓️')}</div>`; return; }
   const c = d.case; const [st, cls] = roStatus(c);
   const editable = !d.readonly;
   const o = d.overview;
@@ -169,7 +177,7 @@ export async function roMonitoring(view, params, query) {
   } else {
     task = html`<section class="task-card calm"><div class="task-ico">🎉</div><div><h3 class="mb0">Periode ini selesai</h3>${c.evaluation ? html`<p class="small mb0"><b>Evaluasi Pusat:</b> ${c.evaluation}</p>` : ''}${c.next_cycle ? html`<p class="small mb0"><b>Berikutnya:</b> ${c.next_cycle}</p>` : ''}</div></section>`;
   }
-  view.innerHTML = html`<div class="stack">${header(d, st, cls)}${task}
+  view.innerHTML = html`${monTabs('mon')}<div class="stack">${header(d, st, cls)}${task}
     <section class="card"><h3>Kondisi wilayah</h3>${miniDims(o)}</section>
     ${attention(d, editable && c.stage < 6)}
     <section class="card"><div class="card-head"><h3 class="mb0">Tindak lanjut</h3>${editable && c.stage < 6 ? html`<button class="btn sm" data-act="${d.ro.id}|">${icon('plus', 14)} Tambah</button>` : ''}</div>${planCards(d.plans, editable)}</section>
@@ -201,14 +209,14 @@ function askText(question) {
 export async function ctrMonitoring(view, params, query) {
   if (query.ro) return ctrRegion(view, query);
   const b = await api.get('/api/monitoring/board' + (query.cycle ? `?cycle=${query.cycle}` : ''));
-  if (!b.cycle) { view.innerHTML = html`<div class="card">${empty('Belum ada periode monitoring.', '🗓️')}<div class="center"><button class="btn primary" data-newcycle>Mulai periode monitoring</button></div></div>`; on(view, 'click', '[data-newcycle]', () => cycleModal()); return; }
+  if (!b.cycle) { view.innerHTML = html`${monTabs('mon')}<div class="card">${empty('Belum ada periode monitoring.', '🗓️')}<div class="center"><button class="btn primary" data-newcycle>Mulai periode monitoring</button></div></div>`; on(view, 'click', '[data-newcycle]', () => cycleModal()); return; }
   const rows = b.cases.map((c) => ({ ...c, st: ctrStatus(c) }));
   const todo = rows.filter((r) => r.st[2]);
   const n = b.national;
   const order = (r) => (r.st[2] ? 0 : 1) * 100 - (r.priority ? 10 : 0) - (r.critical || 0) / 100;
-  view.innerHTML = html`<div class="stack">
+  view.innerHTML = html`${monTabs('mon')}<div class="stack">
     <div class="mon-head"><div><div class="xs muted">Data ${b.periodLabel} · ${fmtDate(b.cycle.start_date)} – ${fmtDate(b.cycle.end_date)}</div><h2 class="mb0">${b.cycle.title}</h2></div>
-      <div class="row gap"><button class="btn sm ghost" data-editcycle>${icon('calendar', 14)} Jadwal</button><a class="btn sm ghost" href="#/report?ro=NASIONAL">${icon('file', 14)} Laporan TW nasional</a></div></div>
+      <div class="row gap"><button class="btn sm ghost" data-editcycle>${icon('calendar', 14)} Jadwal</button></div></div>
     ${todo.length ? html`<section class="task-card"><div class="task-ico">📥</div><div style="flex:1"><h3 class="mb0">${todo.length} wilayah menunggu tindakan Anda</h3>
       <div class="list mt">${todo.map((r) => html`<a class="todo" href="#/ctr/monitoring?ro=${r.ro_id}&cycle=${b.cycle.id}"><b>${short(r.ro_name)}</b><span class="badge orange">${r.st[0]}</span>${r.priority ? html`<span class="badge low">⚑</span>` : ''}<span class="spacer"></span><span class="btn sm primary">${r.st[2]} ›</span></a>`)}</div></div></section>`
       : html`<section class="task-card calm"><div class="task-ico">✅</div><div><h3 class="mb0">Tidak ada yang perlu ditinjau saat ini</h3><p class="small mb0">Anda akan diberi tahu saat wilayah mengirim ringkasan atau laporan.</p></div></section>`}
@@ -253,7 +261,7 @@ async function ctrRegion(view, query) {
     task = html`<section class="task-card calm"><div class="task-ico">${c.stage >= 6 ? '🎉' : '👀'}</div><div><h3 class="mb0">${st}</h3><p class="small mb0">${c.stage === 4 ? 'Wilayah sedang menjalankan tindak lanjut. Anda bisa memantau progres dan mengirim pesan.' : c.stage >= 6 ? 'Evaluasi periode ini sudah selesai.' : 'Wilayah sedang menyiapkan ringkasan kondisi.'}</p>
       ${c.stage === 4 ? html`<details class="mt"><summary class="small bold" style="cursor:pointer">Ubah arahan / perhatian khusus</summary><form data-directive class="stack mt"><textarea name="directive" rows="2">${c.directive || ''}</textarea><input name="target" value="${c.target || ''}" placeholder="Target"><label class="check"><input type="checkbox" name="priority" ${c.priority ? 'checked' : ''}> Perhatian khusus</label><div class="row end"><button class="btn sm primary">Simpan</button></div></form></details>` : ''}</div></section>`;
   }
-  view.innerHTML = html`<div class="stack">${header(d, st, cls)}${task}
+  view.innerHTML = html`${monTabs('mon')}<div class="stack">${header(d, st, cls)}${task}
     <section class="card"><h3>Kondisi wilayah</h3>${miniDims(d.overview)}</section>
     ${attention(d, false)}
     <section class="card"><h3>Tindak lanjut wilayah</h3>${planCards(d.plans, false)}</section>
@@ -404,7 +412,7 @@ function reportPreview(d) {
 }
 
 export async function report(view, params, query) {
-  document.getElementById('page-title').textContent = 'Laporan wellbeing per triwulan';
+  document.getElementById('page-title').textContent = has('SUPER_ADMIN') || has('ADMIN_RO') ? 'Monitoring & Laporan' : 'Laporan wellbeing per triwulan';
   const opt = await api.get('/api/monitoring/report-options');
   const ctr = has('SUPER_ADMIN');
   const scope0 = opt.scopes.some((x) => x.id === query.ro) ? query.ro : opt.scopes[0].id;
@@ -412,7 +420,7 @@ export async function report(view, params, query) {
   let auto = true; try { auto = localStorage.getItem('wb-report-auto') !== '0'; } catch { /* */ }
   const back = document.querySelector('[data-back]'); if (back) { back.hidden = false; back.href = ctr ? '#/ctr/monitoring' : has('ADMIN_RO') ? '#/ro/monitoring' : '#/unit'; }
   const grp = (t) => opt.scopes.filter((x) => x.type === t).map((x) => html`<option value="${x.id}" ${x.id === scope0 ? 'selected' : ''}>${x.name}</option>`);
-  view.innerHTML = html`<div class="no-print card mb rpt-center">
+  view.innerHTML = html`${monTabs('rpt')}<div class="no-print card mb rpt-center">
       <div class="card-head"><div><h2 class="mb0">${icon('file', 20)} Pusat Laporan Wellbeing</h2>
         <p class="small muted mb0">${ctr ? 'Pilih laporan konsolidasi nasional atau laporan triwulan setiap RO/RAO.' : 'Laporan kondisi wellbeing wilayah Anda untuk setiap triwulan (TW).'}</p></div></div>
       <form class="rpt-form" data-gen>

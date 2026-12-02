@@ -487,6 +487,22 @@ a.tab:hover { color: var(--bri-700); }
 @media (max-width: 720px) { .rpt-form { grid-template-columns: 1fr; } .rpt-live label { margin-left: 0 !important; } }
 @media (prefers-reduced-motion: reduce) { .steps li.active .st-ico, .rpt-live[data-state="ok"] .live-dot { animation: none; } }
 
+/* Tab gabungan Monitoring & Laporan */
+.seg-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bri-50, #EAF2FC); margin-bottom: 14px; max-width: 100%; overflow-x: auto; }
+.seg-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9px; font-weight: 600; font-size: .9rem; color: var(--bri-800, #0A2E6E); text-decoration: none; white-space: nowrap; }
+.seg-tabs a.on { background: #fff; box-shadow: 0 1px 3px rgba(10,46,110,.15); color: #00529C; }
+
+/* Kalender: target audiens */
+.cal-month { margin: 18px 0 8px; font-size: 1rem; color: var(--bri-800, #0A2E6E); }
+fieldset.aud { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
+fieldset.aud legend { font-weight: 700; padding: 0 6px; }
+.aud-list { max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; padding: 4px 0; }
+.aud-unit { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: .88rem; cursor: pointer; }
+.aud-unit:hover { background: var(--bri-50, #EAF2FC); }
+.aud-unit[hidden] { display: none !important; }
+.chip-check { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 99px; font-size: .88rem; cursor: pointer; }
+.chip-check:has(input:checked) { background: var(--bri-50, #EAF2FC); border-color: #0A7BD8; color: #00529C; font-weight: 600; }
+
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }
 @media (max-width: 960px) { .demo-badge { bottom: 78px; } }

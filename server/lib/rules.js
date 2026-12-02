@@ -66,6 +66,36 @@ function periodLabel(code) {
   const [y, mc] = code.split('-');
   return `${MONTH_NAME[MONTH_CODE.indexOf(mc)] || mc} ${y}`;
 }
+// ---------- Target audiens kalender ----------
+/** Kelompok jenis unit untuk target kegiatan (CTR: hingga BRI Unit; RO: unit operasional di bawahnya). */
+const AUDIENCE_TYPES = {
+  KP: { label: 'Kantor Pusat (Group/Divisi)', types: ['KP', 'GROUP', 'DIVISI'] },
+  RO: { label: 'Kantor Regional Office', types: ['RO'] },
+  RAO: { label: 'Regional Audit Office', types: ['RAO'] },
+  KC: { label: 'Kantor Cabang (KC)', types: ['KC'] },
+  KCP: { label: 'KCP', types: ['KCP'] },
+  KK: { label: 'Kantor Kas', types: ['KK'] },
+  UNIT: { label: 'BRI Unit', types: ['UNIT'] },
+};
+const audienceGroupOf = (unitType) => Object.keys(AUDIENCE_TYPES).find((k) => AUDIENCE_TYPES[k].types.includes(unitType)) || null;
+/** Parse target tersimpan (JSON) → { types: [], units: [] }. */
+function parseTarget(raw) {
+  let t = raw; if (typeof raw === 'string') { try { t = JSON.parse(raw); } catch { t = null; } }
+  return { types: Array.isArray(t?.types) ? t.types.filter((x) => AUDIENCE_TYPES[x]) : [], units: Array.isArray(t?.units) ? t.units.map(String) : [] };
+}
+/**
+ * Apakah pegawai pada `unit` termasuk audiens kegiatan.
+ * @param {object} ev { ro_id, target }  @param {object} unit { id, path, type, ro_id }  @param {(id)=>{path}} unitById
+ */
+function audienceMatch(ev, unit, unitById) {
+  if (!unit) return false;
+  if (ev.ro_id && unit.ro_id !== ev.ro_id) return false; // cakupan penyelenggara (RO)
+  const t = parseTarget(ev.target);
+  if (!t.types.length && !t.units.length) return true;
+  if (t.types.includes(audienceGroupOf(unit.type))) return true;
+  return t.units.some((id) => { const u = unitById(id); return u && unit.path.startsWith(u.path); });
+}
+
 // ---------- Triwulan (TW) ----------
 const ROMAN = ['I', 'II', 'III', 'IV'];
 const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -192,6 +222,6 @@ function suppress(rows, minN, { complementary = true } = {}) {
 
 module.exports = {
   DIMENSIONS, DIM_LABEL, CATEGORIES, CAT_LABEL, STAGE_LABEL, MONTH_NAME,
-  categoryOf, scoreAnswers, parseMonths, periodOf, twOf, twInfo, prevTw, isTwCode, isWindowOpen, periodLabel, periodSortKey, nextWindow,
+  categoryOf, scoreAnswers, parseMonths, periodOf, AUDIENCE_TYPES, audienceGroupOf, parseTarget, audienceMatch, twOf, twInfo, prevTw, isTwCode, isWindowOpen, periodLabel, periodSortKey, nextWindow,
   careerStage, compareScores, addWorkdays, riskTier, recommend, suppress,
 };

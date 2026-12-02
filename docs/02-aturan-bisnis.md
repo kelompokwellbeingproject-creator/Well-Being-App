@@ -70,3 +70,10 @@ Implementasi: `server/lib/monitoring.js`, `server/routes/monitoring.js`, halaman
 **Anonimitas:** unit dengan pegawai < n minimal disembunyikan; responden < n minimal disupresi; supresi komplementer per kelompok saudara — konsisten dengan dashboard (diuji). Jumlah penerima pengingat tidak ditampilkan untuk unit kecil. Catatan koordinasi tidak boleh memuat nama/kondisi individu.
 **Laporan & kesimpulan:** halaman cetak (A4, simpan PDF) per RO dan nasional; kesimpulan naratif otomatis + kesimpulan RO + evaluasi CTR.
 **Laporan per triwulan (TW):** TW I = Jan–Mar … TW IV = Okt–Des. Untuk setiap TW: periode assessment = periode yang berlaku pada akhir TW (atau hari ini bila TW berjalan; contoh TW III 2026 → Mei 2026, TW IV 2026 → Oktober 2026); aktivitas TW = partisipasi program & check-in suasana hati dalam rentang TW (agregat, disupresi bila < n minimal); siklus monitoring = siklus yang beririsan dengan TW (bila tidak ada, bagian tindak lanjut diberi keterangan). Admin RO/RAO hanya wilayahnya; CTR setiap RO/RAO + konsolidasi nasional. Setiap generate tercatat `REPORT_GENERATE`, setiap unduhan `REPORT_EXPORT`. Laporan diperbarui otomatis bila tanda tangan data berubah.
+
+
+## Kalender wellbeing & target audiens
+- **Super Admin (CTR)** mengelola kalender nasional dan dapat memilih target audiens: seluruh pegawai BRI, **jenis unit kerja** (Kantor Pusat, Kantor RO, RAO, KC, KCP, Kantor Kas, BRI Unit — mis. hanya BRI Unit se-Indonesia), atau **unit kerja tertentu** hingga level BRI Unit.
+- **Admin RO/RAO** membuat agenda untuk wilayahnya dengan target seluruh pegawai wilayah, jenis unit di wilayahnya, atau unit tertentu (KC/KCP/Kantor Kas/BRI Unit) di bawahnya. Server menolak target di luar wilayah. Agenda nasional dari CTR yang menjangkau wilayahnya ikut tampil (lihat saja).
+- Memilih sebuah unit otomatis mencakup unit di bawahnya (KC → KCP, Kantor Kas, BRI Unit). Pegawai hanya melihat & dapat mendaftar agenda yang ditujukan ke unit kerjanya; notifikasi pengumuman hanya dikirim ke pegawai target.
+- Implementasi: `rules.audienceMatch`, `server/lib/audience.js`, kolom `events.target` (JSON `{types, units}`).

@@ -416,6 +416,14 @@ function seed() {
       for (let k = 0; k < 20 + Math.floor(rnd() * 100); k++) db.run('INSERT OR IGNORE INTO post_likes VALUES(?,?)', pid, pick(users).id);
     });
 
+    // ---------- Contoh kegiatan dengan target audiens (tanpa bilangan acak agar data lain tetap) ----------
+    const tEv = (t, desc, dim, ro, days, hh, loc, target, by, mode = 'OFFLINE') => { const st = new Date(now); st.setDate(st.getDate() + days); st.setHours(hh, 0, 0, 0);
+      db.run('INSERT INTO events(title,description,dimension,ro_id,start_at,end_at,location,mode,target,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', t, desc, dim, ro, iso(st), iso(new Date(+st + 90 * 6e4)), loc, mode, JSON.stringify(target), by, iso(now)); };
+    tEv('Coaching Sehat Mantri & Tenaga Pemasar Mikro', 'Sesi singkat menjaga stamina & postur kerja untuk pegawai BRI Unit di seluruh Indonesia.', 'PHYSIC', null, 6, 14, 'Online (BRILiaN TV)', { types: ['UNIT'], units: [] }, demo.ctr.id, 'ONLINE');
+    tEv('Klinik Keuangan Pimpinan KC & KCP', 'Diskusi literasi keuangan untuk pimpinan dan pegawai KC/KCP.', 'FINANCIAL', null, 9, 10, 'Online (Zoom)', { types: ['KC', 'KCP'], units: [] }, demo.ctr.id, 'ONLINE');
+    tEv('Sesi Teman Cerita On-site KC Jakarta Kelapa Gading', 'Konselor HSC hadir di KC; booking sesi rahasia melalui aplikasi.', 'SOUL', 'RO-JKT1', 4, 9, 'KC Jakarta Kelapa Gading', { types: [], units: ['RO-JKT1-KC1'] }, demo.ro.id);
+    tEv('Senam Pagi Kantor Kas & BRI Unit Jakarta 1', 'Peregangan bersama sebelum layanan dibuka.', 'PHYSIC', 'RO-JKT1', 7, 7, 'Masing-masing unit (dipandu online)', { types: ['KK', 'UNIT'], units: [] }, demo.ro.id, 'HYBRID');
+
     // ---------- Siklus monitoring wellbeing (contoh alur CTR → RO → UKO) ----------
     const cyc = Number(db.run('INSERT INTO monitoring_cycles(period_code,title,start_date,end_date,tw_plan,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)',
       '2026-OKT', 'Siklus Monitoring Wellbeing Semester II 2026', '2026-10-01', '2027-03-31', JSON.stringify([

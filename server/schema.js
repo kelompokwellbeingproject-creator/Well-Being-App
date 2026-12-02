@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT, dimension TEXT,
   program_id INTEGER REFERENCES programs(id), community_id INTEGER REFERENCES communities(id),
   ro_id TEXT, start_at TEXT NOT NULL, end_at TEXT, location TEXT, mode TEXT, quota INTEGER,
+  target TEXT, -- JSON target audiens {types:[...], units:[...]}; kosong = semua pegawai dalam cakupan penyelenggara
   created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS event_regs(
   event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,

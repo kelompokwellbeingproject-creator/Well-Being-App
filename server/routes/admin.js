@@ -11,6 +11,7 @@ const { pseudoId } = require('../lib/security');
 const V = require('../lib/validate');
 const { audit, has, requireRole, ROLE_LABEL } = require('../lib/auth');
 const { notify } = require('../lib/notify');
+const AUD = require('../lib/audience');
 
 const router = express.Router();
 const iso = () => params.now().toISOString();
@@ -28,13 +29,28 @@ router.get('/units', ADMIN, (req, res) => {
 const scopeRo = (req) => (isSuper(req) ? null : req.user.ro_id);
 router.get('/events', ADMIN, (req, res) => {
   const ro = scopeRo(req);
-  const rows = db.all(`SELECT e.*, pr.name program_name, c.name community_name, un.name ro_name,
+  const map = AUD.unitMap();
+  // Admin RO: kegiatan wilayahnya (dapat dikelola) + kegiatan nasional CTR yang menjangkau wilayahnya (lihat saja).
+  const rows = db.all(`SELECT e.*, pr.name program_name, c.name community_name, un.name ro_name, cu.name created_by_name, cu.account_type created_by_type,
     (SELECT count(*) FROM event_regs r WHERE r.event_id=e.id AND r.status!='BATAL') registered,
     (SELECT count(*) FROM event_regs r WHERE r.event_id=e.id AND r.status='HADIR') attended,
     (SELECT round(avg(feedback_rating),2) FROM event_regs r WHERE r.event_id=e.id) rating
-    FROM events e LEFT JOIN programs pr ON pr.id=e.program_id LEFT JOIN communities c ON c.id=e.community_id LEFT JOIN units un ON un.id=e.ro_id
-    WHERE e.start_at >= ? ${ro ? 'AND e.ro_id=?' : ''} ORDER BY e.start_at LIMIT 300`, ...[req.query.from || new Date(+params.now() - 45 * 864e5).toISOString(), ...(ro ? [ro] : [])]);
-  res.json(rows);
+    FROM events e LEFT JOIN programs pr ON pr.id=e.program_id LEFT JOIN communities c ON c.id=e.community_id LEFT JOIN units un ON un.id=e.ro_id LEFT JOIN users cu ON cu.id=e.created_by
+    WHERE e.start_at >= ? ${ro ? 'AND (e.ro_id=? OR e.ro_id IS NULL)' : ''} ORDER BY e.start_at LIMIT 400`, ...[V.toIsoOrNull(req.query.from) || new Date(+params.now() - 45 * 864e5).toISOString(), ...(ro ? [ro] : [])]);
+  const regionUnits = ro ? [...map.values()].filter((u) => u.ro_id === ro) : null;
+  const out = rows.filter((e) => !ro || e.ro_id === ro || regionUnits.some((u) => R.audienceMatch(e, u, (id) => map.get(id))))
+    .map((e) => ({ ...e, target: R.parseTarget(e.target), target_label: AUD.targetLabel(e, map), editable: isSuper(req) || e.ro_id === ro, scope: e.ro_id ? 'WILAYAH' : 'NASIONAL',
+      created_by_name: e.created_by_type === 'FUNGSIONAL' ? e.created_by_name : null, created_by_type: undefined }));
+  res.json(out);
+});
+// Pilihan target audiens sesuai kewenangan (CTR: seluruh jenis & unit hingga BRI Unit; RO: unit di wilayahnya).
+router.get('/event-audience', ADMIN, (req, res) => {
+  const ro = scopeRo(req);
+  const units = db.all('SELECT id, name, type, path, ro_id, parent_id FROM units ORDER BY path').filter((u) => !ro || u.ro_id === ro);
+  const groups = new Set(units.map((u) => R.audienceGroupOf(u.type)));
+  res.json({ scope: ro ? { id: ro, name: db.get('SELECT name FROM units WHERE id=?', ro)?.name } : null,
+    types: Object.entries(R.AUDIENCE_TYPES).filter(([k]) => groups.has(k)).map(([k, v]) => ({ key: k, label: v.label, count: units.filter((u) => R.audienceGroupOf(u.type) === k).length })),
+    units: units.map((u) => ({ id: u.id, name: u.name, type: u.type, group: R.audienceGroupOf(u.type), depth: u.path.split('/').filter(Boolean).length - 1, ro_id: u.ro_id })) });
 });
 function eventFields(req) {
   const b = req.body || {};
@@ -48,21 +64,22 @@ function eventFields(req) {
   return {
     title: String(b.title).slice(0, 150), description: String(b.description || '').slice(0, 2000), dimension: R.DIMENSIONS.includes(b.dimension) ? b.dimension : null,
     program_id: b.program_id || null, community_id: b.community_id || null, ro_id: isSuper(req) ? b.ro_id || null : req.user.ro_id,
-    start_at: start, end_at: end,
+    start_at: start, end_at: end, target: AUD.validateTarget(b.target, { isSuper: isSuper(req), roId: req.user.ro_id }),
     location: String(b.location || '').slice(0, 200), mode: ['ONLINE', 'OFFLINE', 'HYBRID'].includes(b.mode) ? b.mode : 'OFFLINE', quota: V.intIn(b.quota, 1, 100000),
   };
 }
 router.post('/events', ADMIN, (req, res) => {
   try {
     const f = eventFields(req);
-    const r = db.run('INSERT INTO events(title,description,dimension,program_id,community_id,ro_id,start_at,end_at,location,mode,quota,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      f.title, f.description, f.dimension, f.program_id, f.community_id, f.ro_id, f.start_at, f.end_at, f.location, f.mode, f.quota, req.user.id, iso());
-    audit(req, 'EVENT_CREATE', null, { id: Number(r.lastInsertRowid), title: f.title });
+    const r = db.run('INSERT INTO events(title,description,dimension,program_id,community_id,ro_id,start_at,end_at,location,mode,quota,target,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      f.title, f.description, f.dimension, f.program_id, f.community_id, f.ro_id, f.start_at, f.end_at, f.location, f.mode, f.quota, f.target, req.user.id, iso());
+    audit(req, 'EVENT_CREATE', null, { id: Number(r.lastInsertRowid), title: f.title, target: f.target });
+    let announced = 0;
     if (req.body.announce) {
-      const targets = f.ro_id ? db.all('SELECT id FROM users WHERE ro_id=? AND is_active=1', f.ro_id) : db.all('SELECT id FROM users WHERE is_active=1 AND unit_id IS NOT NULL');
+      const targets = AUD.audienceUsers(f); announced = targets.length;
       for (const t of targets) notify(t.id, { type: 'EVENT', title: `Kegiatan baru: ${f.title}`, body: new Date(f.start_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) + ` · ${f.location}`, link: `#/calendar?event=${r.lastInsertRowid}`, key: `evnew:${r.lastInsertRowid}:${t.id}` });
     }
-    res.json({ ok: true, id: Number(r.lastInsertRowid) });
+    res.json({ ok: true, id: Number(r.lastInsertRowid), audience: AUD.audienceUsers(f).length, announced });
   } catch (e) { if (!e.status) console.error(e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Terjadi kesalahan pada server.' }); }
 });
 router.put('/events/:id', ADMIN, (req, res) => {
@@ -70,9 +87,9 @@ router.put('/events/:id', ADMIN, (req, res) => {
   if (!e || (!isSuper(req) && e.ro_id !== req.user.ro_id)) return res.status(404).json({ error: 'Kegiatan tidak ditemukan di wilayah Anda.' });
   try {
     const f = eventFields(req);
-    db.run('UPDATE events SET title=?,description=?,dimension=?,program_id=?,community_id=?,ro_id=?,start_at=?,end_at=?,location=?,mode=?,quota=? WHERE id=?',
-      f.title, f.description, f.dimension, f.program_id, f.community_id, f.ro_id, f.start_at, f.end_at, f.location, f.mode, f.quota, e.id);
-    audit(req, 'EVENT_UPDATE', null, { id: e.id });
+    db.run('UPDATE events SET title=?,description=?,dimension=?,program_id=?,community_id=?,ro_id=?,start_at=?,end_at=?,location=?,mode=?,quota=?,target=? WHERE id=?',
+      f.title, f.description, f.dimension, f.program_id, f.community_id, f.ro_id, f.start_at, f.end_at, f.location, f.mode, f.quota, f.target, e.id);
+    audit(req, 'EVENT_UPDATE', null, { id: e.id, target: f.target });
     res.json({ ok: true });
   } catch (err) { if (!err.status) console.error(err); res.status(err.status || 500).json({ error: err.status ? err.message : 'Terjadi kesalahan pada server.' }); }
 });

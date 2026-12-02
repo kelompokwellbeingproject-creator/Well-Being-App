@@ -82,3 +82,11 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | POST | /report-export `{format: PPTX\|PDF, ro: <RO/RAO>\|NASIONAL, tw}` | Cek hak akses + audit `REPORT_EXPORT` sebelum laporan diunduh/dicetak (file PowerPoint disusun di peramban dari data agregat yang sama) |
 
 `/api/analytics/overview?view=ro&unit=<UKO>&groupBy=unit|ukotype|...` — drill-down Admin RO hingga UKO (hanya wilayahnya).
+
+
+### Kalender (target audiens)
+| Metode | Path | Role |
+|---|---|---|
+| GET | /api/admin/events | CTR: semua agenda · Admin RO: agenda wilayahnya (dapat diubah) + agenda nasional yang menjangkau wilayahnya (`editable:false`); setiap baris memuat `target_label` |
+| GET | /api/admin/event-audience | Pilihan target sesuai kewenangan (jenis unit + daftar unit) |
+| POST/PUT | /api/admin/events | Body `target: null \| {types:[KP,RO,RAO,KC,KCP,KK,UNIT], units:[unit_id]}`; respons POST memuat jumlah pegawai yang dijangkau |

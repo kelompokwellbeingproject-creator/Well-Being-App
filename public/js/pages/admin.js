@@ -7,38 +7,83 @@ const dimOpts = (sel = '') => html`<option value="">—</option>${DIMS.map((k) =
 const toLocalInput = (d) => { if (!d) return ''; const x = new Date(d); return `${ymd(x)}T${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
 const isSuper = () => has('SUPER_ADMIN');
 
-// ================= Kalender (Admin RO menyesuaikan kalender wilayahnya) =================
-export async function eventsAdmin(view) {
-  const [events, programs, units] = await Promise.all([api.get('/api/admin/events'), api.get('/api/admin/programs'), api.get('/api/admin/units')]);
-  const ros = units.filter((u) => u.type === 'RO' || u.type === 'RAO');
-  const comms = await api.get('/api/communities');
-  view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Wellbeing Calendar</h2><p class="small muted mb0">${isSuper() ? 'Kelola kegiatan nasional dan seluruh RO.' : `Kegiatan untuk ${state.me.user.ro_name}. Peserta mendapat pengingat H-1 otomatis.`}</p></div>
-    <button class="btn primary" data-new>${icon('plus', 18)} Tambah kegiatan</button></div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Waktu</th><th>Kegiatan</th><th>Wilayah</th><th class="num">Daftar</th><th class="num">Hadir</th><th class="num">Rating</th><th></th></tr></thead><tbody>
-    ${events.map((e) => html`<tr><td class="small">${fmtDateTime(e.start_at)}</td><td><b>${e.title}</b><div class="xs muted">${e.program_name || e.community_name || ''} · ${e.location}</div></td><td class="small">${e.ro_name || 'Nasional'}</td>
-      <td class="num">${e.registered}${e.quota ? '/' + e.quota : ''}</td><td class="num">${e.attended}</td><td class="num">${e.rating ?? '-'}</td>
-      <td><div class="row nowrap"><button class="btn sm ghost" data-edit="${e.id}" aria-label="Ubah">${icon('edit', 16)}</button><button class="btn sm ghost" data-del="${e.id}" aria-label="Hapus">${icon('trash', 16)}</button></div></td></tr>`)}</tbody></table></div></div>`;
-  const form = (e = {}) => modal(html`<h2>${e.id ? 'Ubah' : 'Tambah'} kegiatan</h2><form>
+// ================= Kalender wellbeing =================
+// CTR: kalender nasional, target hingga BRI Unit. Admin RO: kegiatan wilayahnya dengan target unit operasional di bawahnya,
+// serta melihat kegiatan nasional CTR yang menjangkau wilayahnya.
+const MONTH = (d) => new Date(d).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+export async function eventsAdmin(view, params, query) {
+  const [events, programs, aud, comms] = await Promise.all([api.get('/api/admin/events'), api.get('/api/admin/programs'), api.get('/api/admin/event-audience'), api.get('/api/communities')]);
+  const sup = isSuper();
+  const scopeName = aud.scope?.name || 'seluruh BRI';
+  let filter = ['ALL', 'NASIONAL', 'WILAYAH'].includes(query.f) ? query.f : 'ALL';
+  document.getElementById('page-title').textContent = sup ? 'Kalender Nasional' : 'Kalender Wellbeing';
+  view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">${sup ? 'Kalender Wellbeing Nasional' : `Kalender Wellbeing · ${scopeName}`}</h2>
+      <p class="small muted mb0">${sup ? 'Tambahkan agenda dan pilih target audiens hingga level BRI Unit. Peserta mendapat pengingat H-1 otomatis.' : 'Tambahkan agenda untuk unit kerja operasional di wilayah Anda. Agenda nasional dari CTR ikut tampil (lihat saja).'}</p></div>
+      <button class="btn primary" data-new>${icon('plus', 18)} Tambah agenda</button></div>
+    <div class="row gap wrap mb" role="group" aria-label="Filter agenda">${[['ALL', 'Semua'], ['NASIONAL', sup ? 'Agenda nasional' : 'Nasional (CTR)'], ['WILAYAH', sup ? 'Agenda wilayah (RO)' : 'Wilayah saya']].map(([k, l]) => html`<button class="chip" data-f="${k}" aria-pressed="${String(filter === k)}">${l}</button>`)}</div>
+    <div data-list></div></div>`;
+  const draw = () => {
+    const rows = events.filter((e) => filter === 'ALL' || e.scope === filter);
+    if (!rows.length) { $('[data-list]', view).innerHTML = empty('Belum ada agenda pada filter ini.', '🗓️'); return; }
+    const byMonth = []; rows.forEach((e) => { const m = MONTH(e.start_at); const g = byMonth.find((x) => x.m === m); g ? g.items.push(e) : byMonth.push({ m, items: [e] }); });
+    $('[data-list]', view).innerHTML = html`${byMonth.map((g) => html`<h3 class="cal-month">${g.m} <span class="xs muted">· ${g.items.length} agenda</span></h3>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Waktu</th><th>Agenda</th><th>Target audiens</th><th class="num">Daftar</th><th class="num">Hadir</th><th class="num">Rating</th><th></th></tr></thead><tbody>
+      ${g.items.map((e) => html`<tr><td class="small nowrap">${fmtDateTime(e.start_at)}</td><td><b>${e.title}</b><div class="xs muted">${e.program_name || e.community_name || ''}${e.program_name || e.community_name ? ' · ' : ''}${e.location || ''}</div></td>
+        <td class="small"><span class="badge ${e.scope === 'NASIONAL' ? '' : 'gray'}">${e.scope === 'NASIONAL' ? 'Nasional' : e.ro_name || 'Wilayah'}</span><div class="xs" style="margin-top:3px">${e.target_label}</div></td>
+        <td class="num">${e.registered}${e.quota ? '/' + e.quota : ''}</td><td class="num">${e.attended}</td><td class="num">${e.rating ?? '-'}</td>
+        <td>${e.editable ? html`<div class="row nowrap"><button class="btn sm ghost" data-edit="${e.id}" aria-label="Ubah">${icon('edit', 16)}</button><button class="btn sm ghost" data-del="${e.id}" aria-label="Hapus">${icon('trash', 16)}</button></div>` : html`<span class="xs muted">dikelola CTR</span>`}</td></tr>`)}</tbody></table></div>`)}`;
+  };
+  draw();
+  on(view, 'click', '[data-f]', (e, b) => { filter = b.dataset.f; $$('[data-f]', view).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); });
+
+  const form = (e = {}) => {
+    const t = e.target || { types: [], units: [] };
+    const mode0 = t.units?.length ? 'UNITS' : t.types?.length ? 'TYPES' : 'ALL';
+    const unitRow = (u) => html`<label class="aud-unit" data-name="${u.name.toLowerCase()}" style="padding-left:${6 + Math.max(0, u.depth - (sup ? 0 : 0)) * 14}px"><input type="checkbox" name="u_${u.id}" value="${u.id}" ${t.units?.includes(u.id) ? 'checked' : ''}> ${u.name} <span class="leaf">${u.type === 'UNIT' ? 'BRI Unit' : u.type === 'KK' ? 'Kantor Kas' : u.type}</span></label>`;
+    modal(html`<h2>${e.id ? 'Ubah' : 'Tambah'} agenda</h2><form>
     <label class="field"><span>Judul</span><input name="title" required value="${e.title || ''}"></label>
-    <label class="field"><span>Deskripsi</span><textarea name="description" rows="3">${e.description || ''}</textarea></label>
+    <label class="field"><span>Deskripsi</span><textarea name="description" rows="2">${e.description || ''}</textarea></label>
     <div class="grid g2"><label class="field"><span>Mulai</span><input type="datetime-local" name="start_at" required value="${toLocalInput(e.start_at)}"></label><label class="field"><span>Selesai</span><input type="datetime-local" name="end_at" value="${toLocalInput(e.end_at)}"></label>
       <label class="field"><span>Aspek</span><select name="dimension">${dimOpts(e.dimension)}</select></label>
       <label class="field"><span>Program terkait</span><select name="program_id"><option value="">—</option>${programs.map((p) => html`<option value="${p.id}" ${e.program_id === p.id ? 'selected' : ''}>${p.name}</option>`)}</select></label>
       <label class="field"><span>Komunitas (opsional)</span><select name="community_id"><option value="">—</option>${comms.map((c) => html`<option value="${c.id}" ${e.community_id === c.id ? 'selected' : ''}>${c.emoji} ${c.name}</option>`)}</select></label>
       <label class="field"><span>Mode</span><select name="mode">${['OFFLINE', 'ONLINE', 'HYBRID'].map((m) => html`<option ${e.mode === m ? 'selected' : ''}>${m}</option>`)}</select></label>
-      <label class="field"><span>Lokasi / tautan</span><input name="location" value="${e.location || ''}"></label><label class="field"><span>Kuota (opsional)</span><input type="number" name="quota" min="0" value="${e.quota || ''}"></label>
-      ${isSuper() ? html`<label class="field"><span>Wilayah</span><select name="ro_id"><option value="">Nasional (semua pegawai)</option>${ros.map((r) => html`<option value="${r.id}" ${e.ro_id === r.id ? 'selected' : ''}>${r.name}</option>`)}</select></label>` : ''}</div>
-    ${e.id ? '' : html`<label class="check"><input type="checkbox" name="announce"> Kirim notifikasi kegiatan baru ke pegawai di wilayah ini</label>`}
-    <button class="btn primary block">Simpan</button></form>`, { size: 'lg', label: 'Form kegiatan', onMount: (m, close) => {
-    $('form', m).addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const f = formData(ev.target); f.program_id = Number(f.program_id) || null; f.community_id = Number(f.community_id) || null;
-      try { e.id ? await api.put(`/api/admin/events/${e.id}`, f) : await api.post('/api/admin/events', f); close(); toast('Kegiatan tersimpan.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); }
-    });
-  } });
+      <label class="field"><span>Lokasi / tautan</span><input name="location" value="${e.location || ''}"></label><label class="field"><span>Kuota (opsional)</span><input type="number" name="quota" min="0" value="${e.quota || ''}"></label></div>
+    ${sup && e.ro_id ? html`<input type="hidden" name="ro_id" value="${e.ro_id}">` : ''}
+    <fieldset class="aud"><legend>Target audiens</legend>
+      <div class="row gap wrap">${[['ALL', sup ? 'Seluruh pegawai BRI' : `Seluruh pegawai ${scopeName}`], ['TYPES', 'Jenis unit kerja'], ['UNITS', 'Unit kerja tertentu']].map(([k, l]) => html`<label class="check"><input type="radio" name="aud_mode" value="${k}" ${mode0 === k ? 'checked' : ''}> ${l}</label>`)}</div>
+      <div data-aud="TYPES" ${mode0 === 'TYPES' ? '' : 'hidden'} class="mt"><div class="row gap wrap">${aud.types.map((x) => html`<label class="chip-check"><input type="checkbox" name="t_${x.key}" value="${x.key}" ${t.types?.includes(x.key) ? 'checked' : ''}> ${x.label} <span class="xs muted">(${x.count})</span></label>`)}</div>
+        <p class="xs muted mb0 mt">${sup ? 'Contoh: pilih "BRI Unit" untuk menjangkau seluruh BRI Unit di Indonesia.' : `Hanya unit di ${scopeName}.`}</p></div>
+      <div data-aud="UNITS" ${mode0 === 'UNITS' ? '' : 'hidden'} class="mt"><input data-aud-find placeholder="Cari unit kerja (mis. KC, BRI Unit, nama kota)…">
+        <div class="aud-list">${aud.units.map(unitRow)}</div><p class="xs muted mb0" data-aud-count></p></div>
+    </fieldset>
+    ${e.id ? '' : html`<label class="check"><input type="checkbox" name="announce"> Kirim notifikasi agenda baru ke pegawai target</label>`}
+    <button class="btn primary block">Simpan</button></form>`, { size: 'lg', label: 'Form agenda', onMount: (m, close) => {
+      const count = () => { const n = $$('.aud-list input:checked', m).length; $('[data-aud-count]', m).textContent = `${n} unit dipilih · otomatis termasuk unit di bawahnya (mis. KC → KCP, Kantor Kas, BRI Unit).`; };
+      count();
+      on(m, 'change', '[name=aud_mode]', (ev) => $$('[data-aud]', m).forEach((x) => { x.hidden = x.dataset.aud !== ev.target.value; }));
+      on(m, 'change', '.aud-list input', count);
+      $('[data-aud-find]', m).addEventListener('input', (ev) => { const q = ev.target.value.trim().toLowerCase(); $$('.aud-unit', m).forEach((r) => { r.hidden = q && !r.dataset.name.includes(q); }); });
+      $('form', m).addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const fd = formData(ev.target); const f = Object.fromEntries(Object.entries(fd).filter(([k]) => !/^(u_|t_|aud_mode)/.test(k)));
+        f.program_id = Number(f.program_id) || null; f.community_id = Number(f.community_id) || null;
+        const mode = $('[name=aud_mode]:checked', m).value;
+        const types = aud.types.map((x) => x.key).filter((k) => fd['t_' + k]);
+        const units = $$('.aud-list input:checked', m).map((x) => x.value);
+        if (mode === 'TYPES' && !types.length) { toast('Pilih minimal satu jenis unit kerja.', 'error'); return; }
+        if (mode === 'UNITS' && !units.length) { toast('Pilih minimal satu unit kerja.', 'error'); return; }
+        f.target = mode === 'ALL' ? null : mode === 'TYPES' ? { types, units: [] } : { types: [], units };
+        try {
+          const r = e.id ? await api.put(`/api/admin/events/${e.id}`, f) : await api.post('/api/admin/events', f);
+          close(); toast(r.audience != null ? `Agenda tersimpan · menjangkau ${fmtNum(r.audience, 0)} pegawai${r.announced ? ' (notifikasi terkirim)' : ''}.` : 'Agenda tersimpan.', 'success'); rerender();
+        } catch (ex) { toast(ex.message, 'error'); }
+      });
+    } });
+  };
   on(view, 'click', '[data-new]', () => form());
   on(view, 'click', '[data-edit]', (e, b) => form(events.find((x) => x.id === Number(b.dataset.edit))));
-  on(view, 'click', '[data-del]', async (e, b) => { if (await confirmBox('Hapus kegiatan ini? Peserta terdaftar akan diberi tahu.', { danger: true, ok: 'Hapus' })) { try { await api.del(`/api/admin/events/${b.dataset.del}`); toast('Kegiatan dihapus.'); rerender(); } catch (ex) { toast(ex.message, 'error'); } } });
+  on(view, 'click', '[data-del]', async (e, b) => { if (await confirmBox('Hapus agenda ini? Peserta terdaftar akan diberi tahu.', { danger: true, ok: 'Hapus' })) { try { await api.del(`/api/admin/events/${b.dataset.del}`); toast('Agenda dihapus.'); rerender(); } catch (ex) { toast(ex.message, 'error'); } } });
 }
 
 // ================= Program =================
