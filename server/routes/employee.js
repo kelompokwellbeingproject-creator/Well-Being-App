@@ -47,7 +47,7 @@ router.get('/me', (req, res) => {
     consent: consent ? { version: consent.version, given_at: consent.given_at, withdrawn_at: consent.withdrawn_at, allow_tier2: !!consent.allow_tier2 } : null,
     needsConsent: !consent || !!consent.withdrawn_at,
     needsOnboarding: isNewHire && !u.onboarded_at, isNewHire,
-    hasResult: !!latest, moodToday: mood?.mood || null, birthdayToday: bd,
+    hasResult: !!latest, moodToday: mood?.mood || null, birthdayToday: bd, cutoffs: W.cutoffs(),
     period: { current: R.periodOf(n, months), label: R.periodLabel(R.periodOf(n, months)), windowOpen: R.isWindowOpen(n, months), next: R.nextWindow(n, months) },
     eligibility: W.eligibility(u),
     unread: db.get('SELECT count(*) c FROM notifications WHERE user_id=? AND read_at IS NULL', u.id).c,

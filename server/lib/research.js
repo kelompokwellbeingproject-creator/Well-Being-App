@@ -40,7 +40,7 @@ function summary(code, period, { target } = {}) {
     const raw = d.rows.map((r) => its.map((i) => r.answers[i.id] ?? null));
     const matrix = d.rows.map((r) => its.map((i) => (r.answers[i.id] == null ? null : R.itemValue(i, r.answers[i.id], R.pointsOf(i.answer_type))))).filter((row) => row.every((v) => v != null));
     const stats = matrix.length ? S.itemAnalysis(matrix) : [];
-    return { dimension: dim, scale: sc, label: R.FACETS[sc]?.name || R.DIM_LABEL[sc] || sc, points: pts, n: matrix.length, k: its.length, alpha: S.r3(S.cronbachAlpha(matrix)),
+    return { dimension: dim, scale: sc, label: R.FACETS[sc] ? `${R.FACETS[sc].label} (${sc})` : R.DIM_LABEL[sc] || sc, points: pts, n: matrix.length, k: its.length, alpha: S.r3(S.cronbachAlpha(matrix)),
       items: its.map((i, j) => {
         const col = raw.map((r) => r[j]).filter((v) => v != null);
         const pct = (v) => (col.length ? Math.round((col.filter((x) => x === v).length / col.length) * 1000) / 10 : null);

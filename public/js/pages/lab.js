@@ -13,7 +13,7 @@ const TYPE_LABEL = { LIKERT5: 'Skala 1–5', PILIHAN: 'Pilihan', TEKS: 'Isian te
 // Skala jawaban butir assessment (selaras server/lib/rules.js ANSWER_TYPES).
 const SCALES = { LIKERT5: { label: 'Likert 1–5 (setuju)', opts: LIKERT }, AGREE4: { label: '4 poin setuju (STS–SS)', opts: ['Sangat Tidak Setuju', 'Tidak Setuju', 'Setuju', 'Sangat Setuju'] }, FREQ4: { label: '4 poin frekuensi', opts: ['Tidak Pernah', 'Pernah', 'Sering', 'Selalu'] } };
 const scaleOf = (it) => SCALES[it?.answer_type] || SCALES.LIKERT5;
-const FACETS = { EH: ['SOUL', 'Kesejahteraan Emosional'], PB: ['SOUL', 'Kelelahan Kerja (burnout)'], FS: ['FINANCIAL', 'Keamanan Finansial'], PH: ['PHYSIC', 'Kesehatan Fisik'], SC: ['SOCIAL', 'Koneksi Sosial'], PS: ['SOCIAL', 'Rasa Aman Psikologis'], WDD: ['CONTEXT', 'Tuntutan Kerja'], WDR: ['CONTEXT', 'Sumber Daya Kerja'] };
+const FACETS = { EH: ['SOUL', 'Kesehatan emosi'], PB: ['SOUL', 'Bebas burnout'], FS: ['FINANCIAL', 'Keamanan finansial'], PH: ['PHYSIC', 'Kesehatan fisik'], SC: ['SOCIAL', 'Keterhubungan sosial'], PS: ['SOCIAL', 'Rasa aman psikologis'], WDD: ['CONTEXT', 'Tuntutan kerja terkelola'], WDR: ['CONTEXT', 'Sumber daya kerja'] };
 const DIMX = (k) => DIM[k] || { label: 'Konteks Kerja', happy: 'Konteks Kerja', color: '#64748b' };
 const STATUS_BADGE = { DRAFT: 'gray', PILOT: 'orange', FINAL: 'ok', DRAF: 'gray', TERBIT: 'ok', SELESAI: '' };
 const dimLabel = (k) => (k ? DIMX(k).label : '—');
@@ -29,18 +29,14 @@ export async function lab(view, params, query) {
 async function pilot(el) {
   const meta = await api.get('/api/admin/lab/pilots');
   el.innerHTML = html`<div class="stack">
-    <div class="card"><div class="card-head"><div><h2 class="mb0">Hasil piloting instrumen</h2><p class="small muted mb0">Unggah workbook hasil uji psikometri (format "Data Dashboard & Hasil Uji Psikometri"). Workbook diolah <b>di peramban Anda</b>; yang dikirim ke server hanya agregat dengan n ≥ ${meta.minN} beserta supresi komplementer. Data per responden tidak pernah diunggah.</p></div></div>
+    <div class="card"><div class="card-head"><div><h2 class="mb0">Hasil piloting instrumen</h2><p class="small muted mb0">Unggah workbook hasil uji psikometri. Hanya data agregat (n ≥ ${meta.minN}) yang disimpan.</p></div></div>
       <form class="row gap wrap" data-up><label class="field" style="flex:1;min-width:220px"><span>Judul dataset</span><input name="title" maxlength="120" placeholder="mis. Piloting WBA — Desember 2026"></label>
         <label class="field" style="flex:1;min-width:220px"><span>Workbook (.xlsx)</span><input type="file" name="file" accept=".xlsx" required></label>
         <button class="btn primary" style="align-self:end">${icon('download', 16)} Olah & pratinjau</button></form><div data-prev></div></div>
     <div class="card"><h3>Dataset tersimpan</h3>${meta.datasets.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Judul</th><th>Periode</th><th class="num">Responden</th><th>Diunggah</th><th></th></tr></thead><tbody>
       ${meta.datasets.map((x) => html`<tr><td><b>${x.title}</b></td><td>${x.periodLabel || '—'}</td><td class="num">${fmtNum(x.n, 0)}</td><td class="small">${fmtDateTime(x.createdAt)}${x.createdBy ? html`<div class="xs muted">${x.createdBy}</div>` : ''}</td>
         <td class="row gap nowrap"><a class="btn sm primary" href="#/ctr/pilot?id=${x.id}">${icon('chart', 16)} Buka dashboard</a><button class="btn sm ghost" data-del="${x.id}" aria-label="Hapus dataset">${icon('trash', 16)}</button></td></tr>`)}</tbody></table></div>` : empty('Belum ada dataset piloting.')}</div>
-    <div class="card"><h3>Bagaimana hasil piloting dipakai di sistem</h3><ul class="small mb0">
-      <li><b>Instrumen WBA-34</b> (assessment triwulan) = 34 butir model skoring piloting: 6 subdimensi wellbeing + 2 subdimensi konteks kerja. Butir SC_8, FS_6_R, dan butir cek perhatian (X_1–X_3) dikeluarkan sesuai rekomendasi.</li>
-      <li><b>Instrumen WB-MINI</b> (assessment awal & sukarela) = 12 butir dengan loading CFA tertinggi, 3 per pilar.</li>
-      <li><b>Cut-off</b> 66,7 / 33,3 (setara rata-rata 3,00 / 2,00 pada skala 1–4) dan <b>KPI jumlah dimensi Perlu Perhatian</b> menggantikan skor total tunggal yang tidak didukung CFA.</li>
-      <li>Sebaran jawaban per butir dipakai untuk mengkalibrasi data simulasi demo, sehingga dashboard triwulan mencerminkan pola nyata piloting.</li></ul></div></div>`;
+  </div>`;
   let parsed = null;
   on(el, 'submit', '[data-up]', async (ev) => {
     ev.preventDefault(); const fm = ev.target; const file = fm.file.files[0]; if (!file) return;
@@ -122,16 +118,16 @@ async function instrumen(el, query) {
       ${locked ? html`<div class="alert warn">${icon('lock')}<div>Instrumen <b>FINAL</b> terkunci agar hasil antar-periode tetap sebanding. Gunakan <b>Buat versi baru</b> untuk mengubah butir.</div></div>` : ''}
       ${byDim.map(([k, its]) => html`<h3 class="mt" style="color:${DIMX(k).color}">${DIMX(k).happy}${k === 'CONTEXT' ? html` <span class="leaf">tidak masuk indeks</span>` : ''} <span class="xs muted">· ${its.filter((x) => x.is_active).length} butir aktif</span></h3>
         ${its.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>Kode</th><th>Subdimensi</th><th>Indikator</th><th>Pertanyaan</th><th>Skala</th><th>Arah</th><th>Red flag</th><th>Aktif</th><th></th></tr></thead><tbody>
-        ${its.map((it) => html`<tr style="${it.is_active ? '' : 'opacity:.5'}"><td>${it.order_no}</td><td><code>${it.code}</code></td><td class="small">${it.facet ? html`<b>${it.facet}</b> <span class="xs muted">${FACETS[it.facet]?.[1] || ''}</span>` : '—'}</td><td class="small">${it.indicator || '—'}</td><td class="small">${it.text}${it.tip ? html`<div class="xs muted">💡 ${it.tip}</div>` : ''}</td><td class="xs">${scaleOf(it).label}</td><td>${it.reverse ? html`<span class="leaf">Reverse</span>` : 'Positif'}</td>
+        ${its.map((it) => html`<tr style="${it.is_active ? '' : 'opacity:.5'}"><td>${it.order_no}</td><td><code>${it.code}</code></td><td class="small">${it.facet ? html`${FACETS[it.facet]?.[1] || ''} <span class="xs muted">(${it.facet})</span>` : '—'}</td><td class="small">${it.indicator || '—'}</td><td class="small">${it.text}${it.tip ? html`<div class="xs muted">💡 ${it.tip}</div>` : ''}</td><td class="xs">${scaleOf(it).label}</td><td>${it.reverse ? html`<span class="leaf">Reverse</span>` : 'Positif'}</td>
           <td>${it.red_flag_threshold ? html`<span class="badge low">≥ ${it.red_flag_threshold}</span>` : ''}</td><td>${it.is_active ? '✓' : '—'}</td><td>${locked ? '' : html`<button class="btn sm ghost" data-item="${it.id}" aria-label="Ubah">${icon('edit', 16)}</button>`}</td></tr>`)}</tbody></table></div>` : html`<p class="small muted">Belum ada butir.</p>`}`)}
     </div>
-    <div class="card"><h3>Rumus skoring</h3><ol class="small mb0"><li>Setiap butir punya skala sendiri: 4 poin setuju (STS–SS), 4 poin frekuensi (Tidak Pernah–Selalu), atau Likert 1–5. Butir REVERSE dibalik: nilai' = (jumlah poin + 1) − nilai.</li><li>Skor subdimensi = rata-rata butir, ditransformasi ke 0–100: (rata-rata − 1) / (poin − 1) × 100. Skor pilar = rata-rata subdimensinya (bobot setara); butir tanpa subdimensi dihitung langsung ke pilar.</li><li>Indeks wellbeing = rata-rata 4 pilar, dipakai sebagai ringkasan profil. Hasil piloting menunjukkan skor total tunggal tidak didukung (CFI satu faktor 0,63), sehingga KPI utama adalah <b>jumlah dimensi Perlu Perhatian</b>. Subdimensi <b>Konteks Kerja</b> (Tuntutan & Sumber Daya Kerja) dilaporkan terpisah dan tidak masuk indeks.</li>
-      <li>Kategori: Baik ≥ cut-off Baik; Perlu Penguatan ≥ cut-off Penguatan; selain itu Perlu Dukungan (diatur di tab Parameter & Aturan).</li><li>Red flag: butir pemicu terjawab ≥ ambang (nilai mentah) → tindak lanjut HSC Tingkat 2. Daftar & ambang ditetapkan HSC.</li></ol></div></div>`;
+    <details class="card"><summary><b>Rumus skoring</b></summary><ol class="small mt mb0"><li>Butir REVERSE dibalik: nilai' = (jumlah poin + 1) − nilai.</li><li>Skor subdimensi = rata-rata butir → 0–100. Skor pilar = rata-rata subdimensinya.</li><li>Indeks = rata-rata 4 pilar. Konteks Kerja tidak masuk indeks.</li>
+      <li>Kategori mengikuti cut-off di tab Parameter & Aturan.</li><li>Red flag: jawaban ≥ ambang → tindak lanjut HSC Tingkat 2.</li></ol></details></div>`;
 
   const itemForm = (it) => modal(html`<h2>${it ? `Ubah soal ${it.code}` : 'Tambah soal'}</h2><form>
     <div class="grid g2">${it ? html`<div class="field"><span>Kode</span><div class="static-field">${it.code}</div></div>` : html`<label class="field"><span>Kode</span><input name="code" required maxlength="10" placeholder="mis. S10"></label>`}
       <label class="field"><span>Dimensi</span><select name="dimension" required>${[...DIMS, 'CONTEXT'].map((k) => html`<option value="${k}" ${it?.dimension === k ? 'selected' : ''}>${DIMX(k).happy}</option>`)}</select></label>
-      <label class="field"><span>Subdimensi</span><select name="facet"><option value="">— (langsung ke pilar)</option>${Object.entries(FACETS).map(([k, f]) => html`<option value="${k}" ${it?.facet === k ? 'selected' : ''}>${k} · ${f[1]} (${f[0]})</option>`)}</select></label>
+      <label class="field"><span>Subdimensi</span><select name="facet"><option value="">— (langsung ke pilar)</option>${Object.entries(FACETS).map(([k, f]) => html`<option value="${k}" ${it?.facet === k ? 'selected' : ''}>${f[1]} (${k})</option>`)}</select></label>
       <label class="field"><span>Skala jawaban</span><select name="answer_type">${Object.entries(SCALES).map(([k, x]) => html`<option value="${k}" ${(it?.answer_type || 'AGREE4') === k ? 'selected' : ''}>${x.label}</option>`)}</select></label></div>
     <label class="field"><span>Indikator (nama singkat yang tampil di hasil pegawai)</span><input name="indicator" maxlength="120" value="${it?.indicator || ''}" placeholder="mis. Kualitas tidur"></label>
     <label class="field"><span>Pertanyaan</span><textarea name="text" rows="3" required maxlength="400">${it?.text || ''}</textarea></label>

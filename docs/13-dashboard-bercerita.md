@@ -15,6 +15,7 @@ Satu sumber data: `GET /api/analytics/story?view=&unit=&tw=&groupBy=` (agregat, 
 | Hasil keseluruhan | Kartu per aspek: skor, keterangan Baik / Perlu Penguatan / Perlu Dukungan **di atas** batang bertumpuk, perbandingan vs TW sebelumnya **di bawah**. |
 | Subdimensi & konteks kerja | Tabel 8 subdimensi WBA-34 (skor, sebaran kategori, % Perlu Dukungan, selisih vs TW sebelumnya); hanya subdimensi dengan n ≥ minimal. |
 | Kuadran pencapaian unit | X = partisipasi assessment, Y = indeks. Garis = target partisipasi (dapat diubah, default 80%) & rata-rata indeks. 4 ruang: Teladan, Prioritas intervensi, Dorong partisipasi, Perhatian ganda. |
+| Heatmap unit × dimensi | Baris = rincian aktif (wilayah/unit/UKO/demografi), baris pertama "Seluruh responden". Kolom = indeks, 4 pilar, 8 subdimensi "(KODE)". Warna hijau/merah menurut selisih dari rata-rata keseluruhan; baris n < minimal tampil "—". |
 | Tren aspek per TW | Hingga 6 TW; tiap TW memakai periode assessment yang berlaku di akhir TW. |
 | Rincian unit | Batang horizontal berwarna kategori. Filter: rincian per (wilayah/unit/UKO/jenis UKO/demografi*), metrik (indeks atau aspek), kategori, urutan, jumlah tampil, target partisipasi, pencarian. |
 | Tren program | Peserta unik per bulan, 6 program teratas, 6 bulan. |

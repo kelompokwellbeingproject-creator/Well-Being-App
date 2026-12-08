@@ -79,6 +79,9 @@ function migrate() {
   if (!all('PRAGMA table_info(events)').some((c) => c.name === 'target')) exec('ALTER TABLE events ADD COLUMN target TEXT');
   const { indicatorOf } = require('./catalog');
   for (const it of all('SELECT id, code FROM items WHERE indicator IS NULL')) { const x = indicatorOf(it.code); if (x.indicator) run('UPDATE items SET indicator=?, tip=? WHERE id=?', x.indicator, x.tip, it.id); }
+  // Deskripsi instrumen yang tampil ke pegawai dipersingkat (versi lama berisi detail teknis psikometri).
+  run("UPDATE instruments SET description='Cek singkat kondisi wellbeing-mu.' WHERE code='WB-MINI' AND description LIKE '%loading CFA%'");
+  run("UPDATE instruments SET description='Cek wellbeing rutin setiap akhir triwulan.' WHERE code='WBA-34' AND description LIKE '%Reliabilitas%'");
 }
 
 module.exports = { open, all, get, run, exec, tx, migrate, DATA_DIR, DB_FILE, raw: () => db };

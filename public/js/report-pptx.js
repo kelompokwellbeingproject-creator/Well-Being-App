@@ -10,8 +10,10 @@ const STAGE_SHORT = ['Ringkasan wilayah', 'Tinjauan Pusat', 'Tindak lanjut', 'Pe
 const PLAN_ST = { RENCANA: ['Belum mulai', C.muted, C.grayBg], BERJALAN: ['Berjalan', C.blue, C.soft], SELESAI: ['Selesai', C.ok, C.okBg], TERKENDALA: ['Ada kendala', C.low, C.lowBg] };
 const VALID = { BELUM: 'Belum direview', VALID: 'Valid', PERLU_REVISI: 'Perlu revisi' };
 const short = (n) => String(n || '').replace('Regional Office ', 'RO ').replace('Regional Audit Office ', 'RAO ');
-const scoreColor = (v) => (v == null ? C.muted : v >= 70 ? C.ok : v >= 50 ? C.mid : C.low);
-const scoreBg = (v) => (v == null ? null : v >= 70 ? C.okBg : v >= 50 ? C.midBg : C.lowBg);
+let CUT = { baik: 66.7, penguatan: 33.3 };
+const scoreColor = (v) => (v == null ? C.muted : v >= CUT.baik ? C.ok : v >= CUT.penguatan ? C.mid : C.low);
+const scoreBg = (v) => (v == null ? null : v >= CUT.baik ? C.okBg : v >= CUT.penguatan ? C.midBg : C.lowBg);
+const catNote = () => `Skala 0–100. Kategori: Baik ≥ ${String(CUT.baik).replace('.', ',')} · Perlu Penguatan ${String(CUT.penguatan).replace('.', ',')}–${String(CUT.baik).replace('.', ',')} · Perlu Dukungan < ${String(CUT.penguatan).replace('.', ',')}.`;
 
 function chunk(arr, n) { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out.length ? out : [[]]; }
 
@@ -107,6 +109,17 @@ function tablePages(deck, title, cols, head, rows, { perPage = 12, rowH = 0.34, 
     s.table(cols, [head, ...part], { x: X0, y: Y0, rowH, size, zebra: 'F6F8FB', name: 'Tabel' });
     if (footer) note(s, footer, { y: Math.min(YMAX - 0.3, Y0 + (rowH + 0.02) * (part.length + 1) + 0.2), h: 0.3 });
   });
+}
+
+function pilotSlide(deck, o, d, ctx) {
+  const rows = ctx.pilotRows ? ctx.pilotRows(o, d.pilot) : [];
+  if (!rows.length) return;
+  const { fmtNum } = ctx; const num = { align: 'right' };
+  tablePages(deck, 'Subdimensi & Pembanding Hasil Piloting', [{ w: 5.6 }, { w: 2.2, ...num }, { w: 2.2, ...num }, { w: 2.17, ...num }],
+    ['Aspek', { text: d.tw.label, align: 'right' }, { text: `Piloting ${d.pilot.periodLabel || ''}`, align: 'right' }, { text: 'Selisih', align: 'right' }],
+    rows.map((r) => [{ text: r.sub ? `   ${r.label}` : r.label, bold: !r.sub }, { text: fmtNum(r.now, 1), bold: true, color: scoreColor(r.now) }, fmtNum(r.base, 1),
+      { text: r.diff == null ? '–' : `${r.diff > 0 ? '+' : ''}${fmtNum(r.diff, 1)}`, color: r.diff == null || Math.abs(r.diff) < 0.5 ? C.muted : r.diff > 0 ? C.ok : C.low }]),
+    { perPage: 14, rowH: 0.3, footer: `Baseline piloting ${d.pilot.periodLabel || ''} (n = ${fmtNum(d.pilot.n, 0)}, nasional).` });
 }
 
 // ---------- Cover, daftar isi, penutup ----------
@@ -206,9 +219,10 @@ function roSlides(deck, d, ctx) {
       { text: 'Paling perlu perhatian', size: 11, color: C.muted, gap: 0 }, { text: `${DIM[worst[0]].happy} · ${fmtNum(worst[1].avg, 1)}`, size: 14, bold: true, color: C.low },
       { text: `${fmtNum(worst[1].pct.DUKUNGAN, 1)}% pegawai berada pada kategori Perlu Dukungan di aspek ${DIM[worst[0]].label}.`, size: 12 },
     ], { x: 8.75, y: Y0, w: 3.98, h: 3.95 });
-    note(s, `Skala 0–100. Kategori: Baik ≥ 70 · Perlu Penguatan 50–69 · Perlu Dukungan < 50. Responden ${o.n} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
+    note(s, `${catNote()} Responden ${o.n} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
   }
 
+  pilotSlide(deck, o, d, ctx);
   activitySlide(deck, d, ctx);
 
   // 3. Per unit kerja (UKO)
@@ -335,9 +349,10 @@ function nasionalSlides(deck, b, ctx) {
     const byStage = [1, 2, 3, 4, 5, 6].map((n) => b.cases.filter((c) => (n === 6 ? c.stage >= 6 : c.stage === n)).length);
     if (b.cycle) sidePanel(s, 'Progres siklus wilayah', [...STAGE_SHORT, 'Selesai'].map((l, i) => ({ text: `${l}: ${byStage[i]} wilayah`, size: 12, gap: 0.04 })), { x: 8.75, y: Y0, w: 3.98, h: 3.95 });
     else { const ent = ctx.DIMS.filter((k) => o.dims[k]).sort((q, r) => o.dims[q].avg - o.dims[r].avg); sidePanel(s, 'Sorotan', [{ text: 'Paling perlu perhatian', size: 11, color: C.muted, gap: 0 }, { text: `${ctx.DIM[ent[0]].happy} · ${fmtNum(o.dims[ent[0]].avg, 1)}`, size: 14, bold: true, color: C.low }, { text: 'Belum ada siklus monitoring pada triwulan ini.', size: 12, color: C.muted }], { x: 8.75, y: Y0, w: 3.98, h: 3.95 }); }
-    note(s, `Skala 0–100. Kategori: Baik ≥ 70 · Perlu Penguatan 50–69 · Perlu Dukungan < 50. Responden ${fmtNum(o.n, 0)} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
+    note(s, `${catNote()} Responden ${fmtNum(o.n, 0)} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
   }
 
+  pilotSlide(deck, o, b, ctx);
   activitySlide(deck, b, ctx);
 
   const stageLabel = (n) => (n == null ? '–' : n >= 6 ? 'Selesai' : STAGE_SHORT[n - 1] || '-');
@@ -393,6 +408,7 @@ export async function buildReportPptx(template, kind, data, ctx0) {
   const ctx = { ...ctx0, cycle: data.cycle, tw: data.tw, periodLabel: data.periodLabel, now: ctx0.now || new Date() };
   const title = kind === 'NASIONAL' ? `Laporan Wellbeing Nasional ${data.tw.label}` : `Laporan Wellbeing ${data.tw.label} ${data.ro.name}`;
   ctx.subtitle = `${kind === 'NASIONAL' ? 'Konsolidasi Nasional' : data.ro.name} · ${data.tw.label}${data.tw.partial ? ' (berjalan)' : ''} · Periode assessment ${data.periodLabel}`;
+  if (data.cutoffs) CUT = data.cutoffs;
   const deck = new Deck(ctx);
   if (kind === 'NASIONAL') nasionalSlides(deck, data, ctx); else roSlides(deck, data, ctx);
   const slides = [cover(ctx, title), agenda(deck.toc), ...deck.slides, closing()];

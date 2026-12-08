@@ -10,8 +10,23 @@ import { slideHtml } from '../pptx-preview.js';
 const ASPECT = { ...Object.fromEntries(DIMS.map((d) => [d, { label: DIM[d].label, color: DIM[d].color, soft: DIM[d].soft }])), PARTISIPASI: { label: 'Partisipasi', color: '#55648A', soft: '#EEF1F6' } };
 const PLAN_ST = { RENCANA: ['Belum mulai', 'gray'], BERJALAN: ['Berjalan', ''], SELESAI: ['Selesai', 'ok'], TERKENDALA: ['Ada kendala', 'low'] };
 const stageName = (stages, n) => (n >= 6 ? 'Siklus selesai' : stages[n - 1]?.title || '-');
-const heat = (v) => (v == null ? '' : v >= 70 ? 'background:var(--ok-bg);color:var(--ok)' : v >= 50 ? 'background:var(--mid-bg);color:var(--mid)' : 'background:var(--low-bg);color:var(--low)');
+const CUT = () => state.me?.cutoffs || { baik: 66.7, penguatan: 33.3 };
+const heat = (v) => (v == null ? '' : v >= CUT().baik ? 'background:var(--ok-bg);color:var(--ok)' : v >= CUT().penguatan ? 'background:var(--mid-bg);color:var(--mid)' : 'background:var(--low-bg);color:var(--low)');
 const short = (n) => String(n || '').replace('Regional Office ', 'RO ').replace('Regional Audit Office ', 'RAO ');
+
+// Pembanding hasil piloting (baseline nasional, agregat): indeks, pilar, subdimensi.
+const FACET_LBL = { EH: 'Kesehatan emosi', PB: 'Bebas burnout', FS: 'Keamanan finansial', PH: 'Kesehatan fisik', SC: 'Keterhubungan sosial', PS: 'Rasa aman psikologis', WDD: 'Tuntutan kerja terkelola', WDR: 'Sumber daya kerja' };
+export function pilotRows(o, p) {
+  if (!p || !o || o.suppressed) return [];
+  const row = (label, now, base, sub = false) => ({ label, now, base, diff: now != null && base != null ? Math.round((now - base) * 10) / 10 : null, sub });
+  return [row('Indeks wellbeing', o.overall, p.index), ...DIMS.filter((k) => o.dims?.[k]).map((k) => row(DIM[k].happy, o.dims[k].avg, p.pillars[k])),
+    ...Object.keys(FACET_LBL).filter((k) => o.facets?.[k] && p.facets[k] != null).map((k) => row(`${FACET_LBL[k]} (${k})`, o.facets[k].avg, p.facets[k], true))];
+}
+function pilotTable(o, p, nowLabel) {
+  const rows = pilotRows(o, p); if (!rows.length) return '';
+  return html`<table class="tbl rpt"><thead><tr><th>Aspek</th><th class="num">${nowLabel}</th><th class="num">Piloting ${p.periodLabel || ''}</th><th class="num">Selisih</th></tr></thead><tbody>
+    ${rows.map((r) => html`<tr><td style="${r.sub ? 'padding-left:22px' : 'font-weight:600'}">${r.label}</td><td class="num">${fmtNum(r.now, 1)}</td><td class="num">${fmtNum(r.base, 1)}</td><td class="num" style="color:${r.diff == null || Math.abs(r.diff) < 0.5 ? '#6B7A99' : r.diff > 0 ? '#1E8E5A' : '#C93C3C'}">${r.diff == null ? '—' : `${r.diff > 0 ? '+' : ''}${fmtNum(r.diff, 1)}`}</td></tr>`)}</tbody></table>`;
+}
 
 /** Tab "Monitoring & Laporan": satu menu, dua tampilan (tugas monitoring & laporan per TW). */
 function monTabs(active) {
@@ -222,6 +237,8 @@ export async function ctrMonitoring(view, params, query) {
       <div class="list mt">${todo.map((r) => html`<a class="todo" href="#/ctr/monitoring?ro=${r.ro_id}&cycle=${b.cycle.id}"><b>${short(r.ro_name)}</b><span class="badge orange">${r.st[0]}</span>${r.priority ? html`<span class="badge low">⚑</span>` : ''}<span class="spacer"></span><span class="btn sm primary">${r.st[2]} ›</span></a>`)}</div></div></section>`
       : html`<section class="task-card calm"><div class="task-ico">✅</div><div><h3 class="mb0">Tidak ada yang perlu ditinjau saat ini</h3><p class="small mb0">Anda akan diberi tahu saat wilayah mengirim ringkasan atau laporan.</p></div></section>`}
     ${n.suppressed ? '' : html`<section class="card"><h3>Kondisi nasional</h3>${miniDims(n)}<p class="xs muted mb0 mt">Indeks ${fmtNum(n.overall, 1)} · ${fmtNum(n.responseRate, 0)}% pegawai sudah mengisi.</p></section>`}
+    ${b.pilot && !n.suppressed ? html`<section class="card"><div class="card-head"><h3 class="mb0">Dibanding hasil piloting</h3><a class="btn sm ghost" href="#/ctr/pilot?id=${b.pilot.id}">${icon('chart', 14)} Dashboard piloting</a></div>
+      <div class="tbl-wrap">${pilotTable(n, b.pilot, b.periodLabel)}</div><p class="xs muted mb0 mt">Baseline piloting ${b.pilot.periodLabel || ''} (n = ${fmtNum(b.pilot.n, 0)}).</p></section>` : ''}
     <section class="card"><div class="card-head"><h3 class="mb0">Semua wilayah</h3><div class="row gap"><div class="chips">${[['', `Semua (${rows.length})`], ['RO', `Regional Office (${rows.filter((r) => r.ro_type === 'RO').length})`], ['RAO', `Regional Audit Office (${rows.filter((r) => r.ro_type === 'RAO').length})`]].map(([k, l]) => html`<button class="chip" data-kind="${k}" aria-pressed="${!k}">${l}</button>`)}</div>
       <input type="search" data-find placeholder="Cari wilayah…" style="width:200px" aria-label="Cari wilayah"></div></div>
       <div class="list" data-regions>${[...rows].sort((x, y) => order(x) - order(y)).map((r) => html`<a class="region" data-type="${r.ro_type}" data-name="${r.ro_name.toLowerCase()}" href="#/ctr/monitoring?ro=${r.ro_id}&cycle=${b.cycle.id}">
@@ -368,6 +385,7 @@ function reportPreview(d) {
   const title = nasional ? `Laporan Wellbeing Nasional ${tw.label}` : `Laporan Wellbeing ${tw.label} — ${d.ro.name}`;
   const dimTable = o.suppressed ? html`<p>Responden belum mencapai batas minimal (${o.minN}).</p>` : html`<table class="tbl rpt"><thead><tr><th>Aspek</th><th class="num">Rata-rata</th><th class="num">Baik</th><th class="num">Perlu Penguatan</th><th class="num">Perlu Dukungan</th></tr></thead><tbody>
     ${DIMS.filter((k) => o.dims[k]).map((k) => html`<tr><td>${DIM[k].happy}</td><td class="num"><b>${fmtNum(o.dims[k].avg, 1)}</b></td><td class="num">${fmtNum(o.dims[k].pct.BAIK, 1)}%</td><td class="num">${fmtNum(o.dims[k].pct.PENGUATAN, 1)}%</td><td class="num">${fmtNum(o.dims[k].pct.DUKUNGAN, 1)}%</td></tr>`)}</tbody></table>`;
+  const pilotBlock = d.pilot && !o.suppressed ? html`<h3>Subdimensi & pembanding hasil piloting</h3>${pilotTable(o, d.pilot, d.tw.label)}<p class="small muted">Baseline piloting ${d.pilot.periodLabel || ''} (n = ${fmtNum(d.pilot.n, 0)}, nasional).</p>` : '';
   const a = d.activity;
   const actBlock = !a || a.suppressed ? html`<p>Aktivitas tidak ditampilkan (jumlah pegawai di bawah batas anonimitas).</p>` : html`<div class="rpt-kpi">
       ${[['Pegawai ikut program', a.participation.suppressed ? '–' : `${a.participation.participants} (${fmtNum(a.participation.rate, 1)}%)`], ['Aktivitas program', a.participation.activities],
@@ -379,7 +397,7 @@ function reportPreview(d) {
   if (nasional) {
     const prio = d.cases.filter((c) => c.priority);
     sections = html`<h2>1. Ringkasan eksekutif</h2><p>${d.autoText}</p>
-      <h2>2. Kondisi per aspek</h2>${dimTable}
+      <h2>2. Kondisi per aspek</h2>${dimTable}${pilotBlock}
       <h2>3. Aktivitas wellbeing selama ${tw.label}</h2>${actBlock}
       <h2>4. Kondisi & status per RO/RAO</h2><table class="tbl rpt"><thead><tr><th>RO/RAO</th>${d.cycle ? html`<th>Tahap</th>` : ''}<th class="num">Indeks</th><th class="num">Partisipasi</th><th class="num">Isu kritis</th>${d.cycle ? html`<th class="num">Action plan</th>` : ''}</tr></thead><tbody>
       ${d.cases.map((c) => html`<tr><td>${c.priority ? '⚑ ' : ''}${c.ro_name}</td>${d.cycle ? html`<td>${stageName(d.stages, c.stage)}</td>` : ''}<td class="num">${c.suppressed ? '-' : fmtNum(c.overall, 1)}</td><td class="num">${fmtNum(c.rate, 0)}%</td><td class="num">${c.critical}</td>${d.cycle ? html`<td class="num">${c.plansDone}/${c.plans}</td>` : ''}</tr>`)}</tbody></table>
@@ -390,7 +408,7 @@ function reportPreview(d) {
     sections = html`<h2>1. Ringkasan eksekutif</h2>
       <div class="rpt-kpi">${[['Indeks wellbeing', o.suppressed ? '-' : fmtNum(o.overall, 1)], ['Partisipasi assessment', o.suppressed ? '-' : fmtNum(o.responseRate, 1) + '%'], ['Isu teridentifikasi', d.issues.length], ['Tahap siklus', !c ? '—' : c.stage >= 6 ? 'Selesai' : `${c.stage}/5`]].map(([l, v]) => html`<div><b>${v}</b><span>${l}</span></div>`)}</div>
       <p>${d.autoConclusion}</p>${c?.priority ? html`<p><b>⚑ Dalam perhatian khusus CTR:</b> ${c.priority_reason || ''}</p>` : ''}
-      <h2>2. Kondisi per aspek</h2>${dimTable}
+      <h2>2. Kondisi per aspek</h2>${dimTable}${pilotBlock}
       <h2>3. Aktivitas wellbeing selama ${tw.label}</h2>${actBlock}
       <h2>4. Partisipasi & kondisi per unit kerja (UKO)</h2><table class="tbl rpt"><thead><tr><th>Unit</th><th class="num">Partisipasi</th><th class="num">Indeks</th>${DIMS.map((k) => html`<th class="num">${DIM[k].label}</th>`)}</tr></thead><tbody>
       ${d.table.rows.map((r) => html`<tr><td style="padding-left:${8 + r.depth * 14}px">${r.name}</td>${r.hidden ? html`<td colspan="6" class="muted">Unit kecil — disembunyikan</td>` : html`<td class="num">${fmtNum(r.rate, 1)}%</td>${r.suppressed ? html`<td colspan="5" class="muted">Responden &lt; ${d.table.minN} — disembunyikan</td>` : html`<td class="num">${fmtNum(r.overall, 1)}</td>${DIMS.map((k) => html`<td class="num">${fmtNum(r.dims[k]?.avg, 1)}</td>`)}`}`}</tr>`)}</tbody></table>
@@ -466,7 +484,7 @@ export async function report(view, params, query) {
       const t1 = performance.now(); $('[data-preview]', view).innerHTML = reportPreview(d); items[iPrev].ms = Math.round(performance.now() - t1);
       await wait(silent ? 80 : 250); draw(iPrev + 1, iPrev + 1, total);
       const t2 = performance.now(); const me = state.me.user;
-      deck = await buildReportPptx(await loadTemplate(), d.kind, d, { DIM, DIMS, fmtNum, fmtDate, printedBy: me.name, printedUnit: me.account_type === 'FUNGSIONAL' ? '' : me.unit_name || '', autoText: d.autoText });
+      deck = await buildReportPptx(await loadTemplate(), d.kind, d, { DIM, DIMS, fmtNum, fmtDate, pilotRows, printedBy: me.name, printedUnit: me.account_type === 'FUNGSIONAL' ? '' : me.unit_name || '', autoText: d.autoText });
       items[iPrev + 1].ms = Math.round(performance.now() - t2);
       draw(total, -1, total);
       current = d; lastStamp = d.stamp;

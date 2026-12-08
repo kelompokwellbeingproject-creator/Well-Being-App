@@ -75,4 +75,15 @@ function sanitize(body, minN) {
   };
 }
 
-module.exports = { SCHEMA, sanitize, PilotError, suppress };
+/** Ringkasan nasional dataset piloting terbaru (agregat, sebagai baseline laporan & monitoring). */
+function latestSummary() {
+  const db = require('../db');
+  const r = db.get('SELECT id, title, period_label, n, data FROM pilot_datasets WHERE is_active=1 ORDER BY created_at DESC, id DESC LIMIT 1');
+  if (!r) return null;
+  let d; try { d = JSON.parse(r.data); } catch { return null; }
+  const o = d.overall || {};
+  const sc = (x) => Object.fromEntries(Object.entries(x || {}).map(([k, v]) => [k, v?.score ?? null]));
+  return { id: r.id, title: r.title, periodLabel: r.period_label, n: r.n, index: o.index ?? null, pillars: sc(o.pillars), facets: sc(o.facets), noPerhatianPct: d.kpi?.perhatian?.k0 ?? null };
+}
+
+module.exports = { SCHEMA, sanitize, PilotError, suppress, latestSummary };

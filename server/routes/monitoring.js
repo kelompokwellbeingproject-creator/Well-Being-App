@@ -9,6 +9,8 @@ const M = require('../lib/monitoring');
 const V = require('../lib/validate');
 const { has, audit } = require('../lib/auth');
 const { notify } = require('../lib/notify');
+const W = require('../lib/wellbeing');
+const PILOT = require('../lib/pilot');
 
 const router = express.Router();
 const iso = () => params.now().toISOString();
@@ -126,7 +128,7 @@ router.get('/board', (req, res) => {
   const period = db.get("SELECT 1 FROM assessments WHERE period_code=? AND status='SUBMITTED' LIMIT 1", cycle.period_code) ? cycle.period_code : M.latestPeriod();
   const cases = regionRows(cycle, period);
   audit(req, 'VIEW_MONITORING_BOARD', null, { cycle: cycle.id });
-  res.json({ cycle: { ...cycle, tw_plan: JSON.parse(cycle.tw_plan || '[]') }, period, periodLabel: R.periodLabel(period), stages: M.STAGES, cases, national: A.overview({ label: 'Seluruh BRI', scope: {}, groupBy: 'ro', period }) });
+  res.json({ cycle: { ...cycle, tw_plan: JSON.parse(cycle.tw_plan || '[]') }, period, periodLabel: R.periodLabel(period), stages: M.STAGES, cases, national: A.overview({ label: 'Seluruh BRI', scope: {}, groupBy: 'ro', period }), pilot: PILOT.latestSummary() });
 });
 
 // ---------- Kasus per RO ----------
@@ -238,7 +240,7 @@ router.get('/report', (req, res) => {
     const cycle = cycleRow ? { ...cycleRow, tw_plan: JSON.parse(cycleRow.tw_plan || '[]') } : null;
     const agenda = cycle ? cycle.tw_plan.filter((a) => a.date >= tw.start && a.date <= tw.end) : [];
     const inTw = (d) => d && d.slice(0, 10) >= tw.start && d.slice(0, 10) <= tw.end;
-    const base = { kind: ro === 'NASIONAL' ? 'NASIONAL' : 'RO', tw: { ...tw, partial }, period, periodLabel: R.periodLabel(period), cycle, agenda, stages: M.STAGES, generatedAt: iso(), stamp };
+    const base = { kind: ro === 'NASIONAL' ? 'NASIONAL' : 'RO', tw: { ...tw, partial }, period, periodLabel: R.periodLabel(period), cycle, agenda, stages: M.STAGES, generatedAt: iso(), stamp, cutoffs: W.cutoffs(), pilot: PILOT.latestSummary() };
     if (!period) return res.json({ ...base, empty: true, steps });
 
     if (ro === 'NASIONAL') {

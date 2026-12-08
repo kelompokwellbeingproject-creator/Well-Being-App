@@ -48,12 +48,12 @@ const MINI_CODES = ['PH_2', 'PH_4', 'PH_1', 'EH_2', 'EH_1', 'PB_2_R', 'SC_3', 'S
 const INSTRUMENTS = [
   {
     code: 'WB-MINI', name: 'Mini Wellbeing Assessment', kind: 'MINI', version: '1.0', status: 'FINAL', scale: 4, source: 'Piloting Des 2026 (N=915) — short form',
-    description: 'Assessment singkat 12 butir (skala 4 poin) untuk pengguna baru dan pengisian ulang sukarela. Butir dipilih dari loading CFA tertinggi tiap subdimensi hasil piloting.',
+    description: 'Cek singkat kondisi wellbeing-mu.',
     items: MINI_CODES.map((c) => PILOT_ITEMS.find((x) => x[0] === c)),
   },
   {
     code: 'WBA-34', name: 'Wellbeing Assessment BRI (34 butir)', kind: 'FULL', version: '1.0', status: 'FINAL', scale: 4, source: 'Piloting Des 2026 (N=915) — model skoring M3',
-    description: 'Assessment triwulanan 34 butir, 8 subdimensi: Emotional Health & Burnout (Happy Soul), Financial Security (Happy Financial), Physical Health (Happy Physic), Social Connection & Psychological Safety (Happy Social), serta Konteks Kerja (Work Demands & Resources). Reliabilitas α 0,78–0,90 (WD dipisah 2 skor).',
+    description: 'Cek wellbeing rutin setiap akhir triwulan.',
     items: PILOT_ITEMS,
   },
 ];

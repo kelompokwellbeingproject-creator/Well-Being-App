@@ -4,7 +4,7 @@ import { icon, mascot, weather } from '../art.js';
 import { refreshMe, rerender } from '../app.js';
 
 const LIKERT = ['Sangat Tidak Setuju', 'Tidak Setuju', 'Netral', 'Setuju', 'Sangat Setuju'];
-// Konteks kerja (Work Demands & Resources, hasil piloting) — bukan pilar, tidak masuk skor indeks.
+// Konteks kerja (Work Demands & Resources) — bukan pilar, tidak masuk skor indeks.
 const CTX = { label: 'Konteks Kerja', happy: 'Konteks Kerja', color: '#4A5B7C', soft: '#EEF2F8' };
 const DX = (k) => DIM[k] || CTX;
 export const SUPPORTIVE = {
@@ -61,7 +61,7 @@ export async function assessment(view, params, query) {
       <div class="card mb pad-sm"><div class="row between"><b>${a.instrument.name}</b><span class="small muted" data-saved>${done}/${total} terjawab · draf tersimpan otomatis</span></div>
         <div class="progress mt" aria-label="Progres"><i style="width:${(done / total) * 100}%"></i></div>
         <div class="chips mt">${pages.map((x, k) => html`<button class="chip" aria-pressed="${k === page}" data-go="${k}">${DX(x.dim).happy} ${x.items.every((i) => answers[i.id]) ? '✓' : ''}</button>`)}</div></div>
-      <div class="row gap nowrap mb">${DIM[p.dim] ? mascot(p.dim, 56) : html`<div class="rec-ico" style="background:${CTX.soft};color:${CTX.color};width:56px;height:56px">${icon('briefcase', 28)}</div>`}<div><h2 class="mb0" style="color:${DX(p.dim).color}">${DX(p.dim).happy}</h2><p class="muted small mb0">${DIM[p.dim] ? 'Pilih jawaban yang paling sesuai dengan kondisimu akhir-akhir ini. Tidak ada jawaban benar atau salah.' : 'Gambaran tuntutan dan dukungan dalam pekerjaanmu. Bagian ini membantu memahami konteks, tidak memengaruhi skor pilarmu.'}</p></div></div>
+      <div class="row gap nowrap mb">${DIM[p.dim] ? mascot(p.dim, 56) : html`<div class="rec-ico" style="background:${CTX.soft};color:${CTX.color};width:56px;height:56px">${icon('briefcase', 28)}</div>`}<div><h2 class="mb0" style="color:${DX(p.dim).color}">${DX(p.dim).happy}</h2><p class="muted small mb0">${DIM[p.dim] ? 'Pilih jawaban yang paling sesuai dengan kondisimu akhir-akhir ini. Tidak ada jawaban benar atau salah.' : 'Gambaran beban dan dukungan dalam pekerjaanmu. Tidak memengaruhi skor pilar.'}</p></div></div>
       ${p.items.map((it) => html`<div class="q-card ${answers[it.id] ? 'answered' : ''}" data-item="${it.id}">
         <div class="q-num">PERTANYAAN ${a.items.indexOf(it) + 1} DARI ${total}</div><p class="lead mb0" id="q${it.id}">${it.text}</p>
         ${it.answer_type === 'FREQ4' ? html`<p class="xs muted mb0" style="margin-top:6px">Seberapa sering kamu mengalaminya?</p>` : ''}
@@ -110,7 +110,7 @@ export async function assessment(view, params, query) {
 }
 
 const scheduleInfo = () => html`<details class="mt"><summary class="small bold" style="cursor:pointer">Kenapa diisi setiap akhir triwulan?</summary>
-  <p class="small muted mt">Kondisi wellbeing bisa berubah dalam hitungan minggu, sementara kebiasaan baru butuh sekitar 2–6 bulan untuk terbentuk (Lally dkk., 2010). Dengan cek rutin setiap triwulan (Maret, Juni, September, Desember), kamu dapat melihat perkembangan secara berkala dan menyesuaikan programmu lebih cepat. Pertanyaannya sudah diuji pada 915 pegawai saat piloting, dan pengisiannya hanya sekitar 9 menit. Hasilmu bersifat rahasia dan tidak dipakai untuk penilaian kinerja.</p></details>`;
+  <p class="small muted mt">Cek rutin setiap Maret, Juni, September, dan Desember membantumu melihat perkembangan dan menyesuaikan program lebih cepat. Hasilmu rahasia dan tidak dipakai untuk penilaian kinerja.</p></details>`;
 
 const ring = (score, color) => html`<div class="score-ring" style="--v:${score};--c:${color}"><span>${Math.round(score)}</span></div>`;
 const trendTxt = (c) => (c ? html`<span class="trend ${c.trend}">${c.trend === 'naik' ? '▲ naik' : c.trend === 'turun' ? '▼ turun' : '● tetap'} ${c.diff > 0 ? '+' : ''}${fmtNum(c.diff, 1)}</span>` : '');
@@ -146,17 +146,17 @@ export async function result(view, params) {
 
 // Subdimensi (instrumen hasil piloting): rincian di dalam pilar + konteks kerja (tidak masuk skor pilar).
 const FCOL = { BAIK: '#1E8E5A', PENGUATAN: '#E9A93A', DUKUNGAN: '#C93C3C' };
-const CTX_NOTE = { WDD: 'Makin tinggi = tuntutan (tenggat, beban emosi) makin terkelola.', WDR: 'Kejelasan peran & makna pekerjaan.' };
+const CTX_NOTE = { WDD: 'Makin tinggi, beban kerja makin terkelola.' };
 function facetRow(f) {
-  return html`<div class="fct"><div class="row between nowrap"><span class="small"><b>${f.label}</b> <span class="xs muted">${f.name}</span></span><b>${Math.round(f.score)}</b></div>
+  return html`<div class="fct"><div class="row between nowrap"><span class="small"><b>${f.label}</b></span><b>${Math.round(f.score)}</b></div>
     <div class="progress" style="margin:4px 0 2px"><i style="width:${Math.max(3, f.score)}%;background:${FCOL[f.category]}"></i></div>${CTX_NOTE[f.code] ? html`<div class="xs muted">${CTX_NOTE[f.code]}</div>` : ''}</div>`;
 }
 function facetCard(facets, cut) {
   const pill = DIMS.filter((d) => facets.some((f) => f.pillar === d));
   const ctx = facets.filter((f) => f.pillar === 'CONTEXT');
-  return html`<section class="card"><h3>Subdimensi wellbeing-mu</h3><p class="small muted">Setiap pilar tersusun dari subdimensi hasil uji instrumen (piloting Des 2026). Skor pilar = rata-rata subdimensinya.</p>
+  return html`<section class="card"><h3>Subdimensi wellbeing-mu</h3>
     <div class="grid g4">${pill.map((d) => html`<div><b class="small" style="color:${DIM[d].color}">${DIM[d].happy}</b>${facets.filter((f) => f.pillar === d).map(facetRow)}</div>`)}</div>
-    ${ctx.length ? html`<div class="fct-ctx mt"><div class="row gap nowrap">${icon('briefcase', 22)}<div class="grow"><b class="small">Konteks kerja</b><p class="xs muted mb0">Gambaran tuntutan & sumber daya pekerjaanmu — tidak memengaruhi skor pilar, membantu memahami penyebab kondisi Soul & Social.</p></div></div>
+    ${ctx.length ? html`<div class="fct-ctx mt"><div class="row gap nowrap">${icon('briefcase', 22)}<div class="grow"><b class="small">Konteks kerja</b><p class="xs muted mb0">Tidak memengaruhi skor pilar.</p></div></div>
       <div class="grid g2 mt">${ctx.map(facetRow)}</div></div>` : ''}
     <p class="xs muted mb0 mt">Baik ≥ ${cut.baik} · Perlu Penguatan ${cut.penguatan}–${Math.round((cut.baik - 0.1) * 10) / 10} · Perlu Dukungan &lt; ${cut.penguatan}</p></section>`;
 }
@@ -326,7 +326,7 @@ export async function myReport(view) {
     <div class="bk-scale"><span style="flex:${d.cutoffs.penguatan};background:#C93C3C">0–${fmtNum(d.cutoffs.penguatan - 0.1, 1)}</span><span style="flex:${d.cutoffs.baik - d.cutoffs.penguatan};background:#E0A21A">${d.cutoffs.penguatan}–${fmtNum(d.cutoffs.baik - 0.1, 1)}</span><span style="flex:${101 - d.cutoffs.baik};background:#1E8E5A">${d.cutoffs.baik}–100</span></div>
     ${[['BAIK', `Skor ≥ ${d.cutoffs.baik}`, 'Kebiasaan & kondisimu sudah mendukung. Fokus menjaga konsistensi.'], ['PENGUATAN', `Skor ${d.cutoffs.penguatan}–${fmtNum(d.cutoffs.baik - 0.1, 1)}`, 'Dasarnya sudah ada; beberapa kebiasaan perlu diperkuat agar stabil.'], ['DUKUNGAN', `Skor < ${d.cutoffs.penguatan}`, 'Aspek ini memberi sinyal butuh perhatian & dukungan lebih — mulai dari langkah kecil, dan jangan ragu mencari bantuan.']]
       .map(([c, r, t]) => html`<div class="bk-rule"><span class="bk-cat" style="color:${CATC[c][0]};background:${CATC[c][1]}">${CATL[c]}</span><b class="small">${r}</b><span class="small">${t}</span></div>`)}
-    ${(d.context || []).length ? html`<h2 class="bk-pill mt">Konteks kerjamu</h2><div class="bk-two tight">${d.context.map((f) => html`<div class="bk-box"><b>${f.label}</b> <span class="xs muted">${f.name}</span><div class="bk-fbar"><i style="width:${Math.max(3, f.score)}%;background:${CATC[f.category][0]}"></i></div><span class="small">${Math.round(f.score)} · ${CATL[f.category]}</span></div>`)}</div>
+    ${(d.context || []).length ? html`<h2 class="bk-pill mt">Konteks kerjamu</h2><div class="bk-two tight">${d.context.map((f) => html`<div class="bk-box"><b>${f.label}</b><div class="bk-fbar"><i style="width:${Math.max(3, f.score)}%;background:${CATC[f.category][0]}"></i></div><span class="small">${Math.round(f.score)} · ${CATL[f.category]}</span></div>`)}</div>
       <p class="xs muted">Konteks kerja tidak dihitung ke skor aspek; ini membantu memahami sumber tekanan & dukungan di pekerjaanmu (model Job Demands–Resources).</p>` : ''}
     <p class="small muted mt">Skor 0–100 dihitung dari rata-rata jawabanmu pada setiap aspek (rata-rata subdimensinya). Hasil adalah potret saat ini — bukan label permanen — dan bisa berubah seiring kebiasaan yang kamu bangun.</p>`));
 

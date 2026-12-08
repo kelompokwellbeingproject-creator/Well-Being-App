@@ -196,7 +196,7 @@ router.post('/pilots', (req, res) => {
   audit(req, 'PILOT_UPLOAD', null, { id, n: data.n, units: data.units.length });
   res.json({ ok: true, id, n: data.n, units: data.units.length, unitsHidden: data.unitsHidden });
 });
-const PILOT_CARDS = ['story', 'kpi', 'aspects', 'facets', 'kpidist', 'quad', 'units', 'groups', 'items', 'psy', 'xlsx'];
+const PILOT_CARDS = ['story', 'kpi', 'aspects', 'facets', 'kpidist', 'quad', 'units', 'groups', 'heatg', 'heatu', 'items', 'psy', 'xlsx'];
 router.post('/pilots/:id/export-log', (req, res) => {
   const id = V.intIn(req.params.id, 1, 1e9); const card = String(req.body?.card || '');
   if (!id || !PILOT_CARDS.includes(card)) return bad(res, 'Permintaan tidak valid.');

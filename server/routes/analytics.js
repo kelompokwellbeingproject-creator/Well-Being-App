@@ -86,7 +86,7 @@ router.get('/export.csv', (req, res) => {
 });
 
 // Catat unduhan/salinan kartu dashboard (data agregat yang sudah diterima klien) ke audit trail.
-const EXPORT_CARDS = new Set(['story', 'overall', 'facets', 'quad', 'trend', 'units', 'programs', 'mood', 'xlsx']);
+const EXPORT_CARDS = new Set(['story', 'overall', 'facets', 'heat', 'quad', 'trend', 'units', 'programs', 'mood', 'xlsx']);
 router.post('/export-log', (req, res) => {
   const card = String(req.body?.card || ''); const view = String(req.body?.view || '');
   if (!EXPORT_CARDS.has(card) || !['unit', 'ro', 'ctr'].includes(view)) return res.status(400).json({ error: 'Permintaan tidak valid.' });

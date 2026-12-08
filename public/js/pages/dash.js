@@ -52,6 +52,18 @@ export function storyFacts(d, rows = [], target = 80) {
   return out;
 }
 
+// ---------- Heatmap: baris (kelompok/unit) × kolom (aspek/subdimensi); warna = selisih vs rata-rata keseluruhan ----------
+// cols: [{key, label, title?}] · base: {key: nilai rata-rata} · rows: [{label, n, vals: {key: nilai|null}}]
+const heatBg = (diff) => { if (diff == null || Math.abs(diff) < 0.5) return ''; const a = Math.min(Math.abs(diff) * 0.09, 0.6).toFixed(2); return diff > 0 ? `rgba(30,142,90,${a})` : `rgba(201,60,60,${a})`; };
+export function heatmap({ cols, base, baseLabel = 'Seluruh responden', baseN, rows, rowHead = 'Kelompok' }) {
+  return html`<div class="tbl-wrap heat-wrap"><table class="tbl heat"><thead><tr><th>${rowHead}</th><th class="num">n</th>${cols.map((c) => html`<th class="num" title="${c.title || c.label}">${c.label}</th>`)}</tr></thead><tbody>
+    <tr class="heat-base"><td>${baseLabel}</td><td class="num">${baseN != null ? fmtNum(baseN, 0) : ''}</td>${cols.map((c) => html`<td class="num">${base[c.key] != null ? f1(base[c.key]) : '—'}</td>`)}</tr>
+    ${rows.map((r) => html`<tr><td>${r.label}</td><td class="num">${r.n != null ? fmtNum(r.n, 0) : ''}</td>${cols.map((c) => { const v = r.vals[c.key]; const dv = v != null && base[c.key] != null ? v - base[c.key] : null;
+      return html`<td class="num" style="${v != null ? `background:${heatBg(dv)}` : ''}" title="${v != null ? `${c.title || c.label}: ${f1(v)} (${dv >= 0 ? '+' : ''}${f1(dv)} vs rata-rata)` : 'Disembunyikan (n kecil)'}">${v != null ? f1(v) : '—'}</td>`; })}</tr>`)}</tbody></table></div>
+    <div class="heat-legend xs muted"><span><i style="background:rgba(201,60,60,.55)"></i>lebih rendah</span><span><i style="background:#fff;border:1px solid #E3E9F3"></i>setara rata-rata</span><span><i style="background:rgba(30,142,90,.55)"></i>lebih tinggi</span></div>`;
+}
+export const heatRows = ({ cols, base, rows, baseLabel = 'Seluruh responden', baseN, rowHead = 'Kelompok' }) => [[rowHead, 'n', ...cols.map((c) => c.title || c.label)], [baseLabel, baseN ?? '', ...cols.map((c) => base[c.key] ?? '')], ...rows.map((r) => [r.label, r.n ?? '', ...cols.map((c) => r.vals[c.key] ?? '')])];
+
 // ---------- Utilitas unduh ----------
 export const txt = (t) => { const tp = document.createElement('template'); tp.innerHTML = String(t); return tp.content.textContent.replace(/\s+/g, ' ').trim(); };
 export const tsv = (rows) => rows.map((r) => r.map((c) => String(c ?? '').replace(/\t|\n/g, ' ')).join('\t')).join('\n');
@@ -111,7 +123,7 @@ async function dashboard(view, cfg) {
       ${Object.keys(c.facets || {}).length ? html`<section class="card" data-cardid="facets"><div class="card-head"><div><h3 class="mb0">Subdimensi & konteks kerja · ${d.tw.label}</h3><p class="xs muted mb0">Skor tiap subdimensi instrumen WBA-34. Konteks kerja (tuntutan & sumber daya) tidak masuk indeks, namun menjelaskan kondisi organisasi.</p></div>${tools('facets', false)}</div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Subdimensi</th><th>Pilar</th><th class="num">Skor</th><th>Sebaran</th><th class="num">% Perlu Dukungan</th><th class="num">vs ${d.compare?.tw.label || 'TW sebelumnya'}</th></tr></thead><tbody>
         ${Object.keys(FACETL).filter((k) => c.facets[k]).map((k) => { const x = c.facets[k]; const p = d.compare?.facets?.[k]; const dv = p ? x.avg - p.avg : null; const col = DIM[FACETL[k][0]]?.color || '#64748B';
-          return html`<tr><td><b style="color:${col}">${FACETL[k][1]}</b> <span class="xs muted">${k}</span></td><td class="small">${DIM[FACETL[k][0]]?.label || 'Konteks Kerja'}</td><td class="num"><b>${f1(x.avg)}</b></td>
+          return html`<tr><td><b style="color:${col}">${FACETL[k][1]}</b> <span class="xs muted">(${k})</span></td><td class="small">${DIM[FACETL[k][0]]?.label || 'Konteks Kerja'}</td><td class="num"><b>${f1(x.avg)}</b></td>
             <td style="min-width:140px"><div class="asp-bar"><i style="width:${x.pct.BAIK}%;background:${CATC.BAIK}"></i><i style="width:${x.pct.PENGUATAN}%;background:${CATC.PENGUATAN}"></i><i style="width:${x.pct.DUKUNGAN}%;background:${CATC.DUKUNGAN}"></i></div></td>
             <td class="num">${f1(x.pct.DUKUNGAN)}%</td><td class="num"><span class="${dcls(dv)}">${p ? delta(dv) : '—'}</span></td></tr>`; })}</tbody></table></div></section>` : ''}
 
@@ -133,6 +145,9 @@ async function dashboard(view, cfg) {
           <input data-f="find" placeholder="Cari unit…" value="${f.find}" style="width:170px"></div>
         <div data-unitchart></div></section>
 
+      <section class="card" data-cardid="heat"><div class="card-head"><div><h3 class="mb0">Heatmap ${GROUPS[q.groupBy].toLowerCase()} × aspek</h3><p class="xs muted mb0">Hijau = di atas rata-rata, merah = di bawah rata-rata. Ikuti pilihan "Rincian per" di atas.</p></div>${tools('heat', false)}</div>
+        <div data-heat></div></section>
+
       <div class="grid g2">
         <section class="card" data-cardid="programs"><div class="card-head"><div><h3 class="mb0">Tren program yang banyak diikuti</h3><p class="xs muted mb0">Peserta unik per bulan (6 bulan). Bulan dengan &lt; ${d.minN} peserta tidak ditampilkan.</p></div>${tools('programs')}</div>
           ${d.programTrend.programs.length ? html`<div class="chart-box lg"><canvas id="c-prog"></canvas></div>` : empty('Belum ada program dengan peserta yang cukup.')}</section>
@@ -142,6 +157,7 @@ async function dashboard(view, cfg) {
       <p class="xs muted">${icon('lock', 14)} Seluruh angka agregat. Kelompok dengan responden &lt; ${d.minN} disembunyikan (termasuk supresi komplementer). Pegawai yang menarik persetujuan tidak diikutkan. Data tidak boleh digunakan untuk penilaian kinerja.</p></div>`;
     if (c.suppressed) return;
     drawCharts(); drawUnits();
+    drawHeat();
     // Registri data untuk unduh/salin
     exportsReg.story = { title: 'Cerita dari data', rows: [['Cerita'], ...facts.map(([, t]) => [txt(t)])] };
     exportsReg.overall = { title: 'Hasil keseluruhan', rows: [['Aspek', 'Skor', '% Baik', '% Perlu Penguatan', '% Perlu Dukungan', `Skor ${d.compare?.tw.label || 'TW sebelumnya'}`, 'Selisih'], ...DIMS.filter((k) => c.dims[k]).map((k) => [DIM[k].happy, c.dims[k].avg, c.dims[k].pct.BAIK, c.dims[k].pct.PENGUATAN, c.dims[k].pct.DUKUNGAN, d.compare?.dims[k]?.avg ?? '', d.compare?.dims[k] ? Math.round((c.dims[k].avg - d.compare.dims[k].avg) * 10) / 10 : ''])] };
@@ -167,6 +183,17 @@ async function dashboard(view, cfg) {
       options: { indexAxis: 'y', scales: { x: { min: 0, max: 100, grid: { color: '#EEF2F8' } }, y: { grid: { display: false }, ticks: { autoSkip: false } } }, plugins: { legend: { display: false },
         tooltip: { callbacks: { label: (ctx) => { const r = show[ctx.dataIndex]; return [`${f.metric === 'overall' ? 'Indeks' : DIM[f.metric].label}: ${f1(r.val)} (${CATL[r.cat]})`, `Partisipasi: ${f1(r.rate)}% (${r.n}/${r.population})`, ...DIMS.map((k) => `${DIM[k].label}: ${f1(r.dims?.[k]?.avg)}`)]; } } } } },
       plugins: [{ id: 'vals', afterDatasetsDraw(ch) { const { ctx } = ch; ctx.save(); ctx.font = '600 11px sans-serif'; ctx.fillStyle = '#14254A'; ch.getDatasetMeta(0).data.forEach((b, i) => ctx.fillText(f1(show[i].val), b.x + 6, b.y + 4)); ctx.restore(); } }] });
+  }
+
+  function drawHeat() {
+    const c = d.current; const fk = Object.keys(FACETL).filter((k) => c.facets?.[k]);
+    const cols = [{ key: 'overall', label: 'Indeks' }, ...DIMS.filter((k) => c.dims[k]).map((k) => ({ key: k, label: DIM[k].label, title: DIM[k].happy })), ...fk.map((k) => ({ key: 'f:' + k, label: `(${k})`, title: `${FACETL[k][1]} (${k})` }))];
+    const base = { overall: c.overall, ...Object.fromEntries(DIMS.filter((k) => c.dims[k]).map((k) => [k, c.dims[k].avg])), ...Object.fromEntries(fk.map((k) => [`f:${k}`, c.facets[k].avg])) };
+    const list = [...rows].sort((a, b) => (a.suppressed - b.suppressed) || (b.n - a.n));
+    const hr = list.map((r) => ({ label: r.name, n: r.suppressed ? null : r.n, vals: r.suppressed ? {} : { overall: r.overall, ...Object.fromEntries(DIMS.map((k) => [k, r.dims?.[k]?.avg ?? null])), ...Object.fromEntries(fk.map((k) => [`f:${k}`, r.facets?.[k]?.avg ?? null])) } }));
+    const spec = { cols, base, baseLabel: d.label, baseN: c.n, rows: hr, rowHead: GROUPS[q.groupBy] };
+    $('[data-heat]', view).innerHTML = hr.length ? heatmap(spec) : empty('Belum ada rincian pada cakupan ini.');
+    exportsReg.heat = { title: 'Heatmap', rows: heatRows(spec) };
   }
 
   function drawCharts() {

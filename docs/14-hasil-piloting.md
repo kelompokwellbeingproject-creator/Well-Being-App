@@ -34,10 +34,19 @@ Desain sama dengan dashboard bercerita ([13](13-dashboard-bercerita.md)):
 | Kuadran unit | Y = indeks profil, X = subdimensi pilihan (default Tuntutan kerja). Ruang: Praktik baik · Tangguh di bawah tekanan · Cari faktor lain · Prioritas intervensi |
 | Rincian unit | Batang horizontal; filter tipe unit, metrik (indeks/pilar/subdimensi), kategori, urutan, jumlah, cari |
 | Kelompok demografis | 8 variabel (tipe unit, jabatan, generasi, usia, masa kerja, jenis kelamin, pernikahan, tanggungan) + tabel uji beda |
+| Heatmap kelompok × dimensi | Pilih variabel kelompok; baris pertama "Seluruh responden", sel = skor 0–100 berwarna menurut selisih dari rata-rata (hanya kelompok n ≥ minimal) |
+| Heatmap unit kerja × dimensi | Sama, per unit (n ≥ minimal), diurutkan menurut n |
 | Sebaran jawaban per butir | Batang 100% per butir per subdimensi + tabel mean, r item-total, loading |
 | Kualitas instrumen | Reliabilitas (α, α ordinal, ω, AVE), fit CFA M0–M5, catatan butir, kesimpulan tim psikometri |
 
 Setiap kartu: PNG, CSV, Salin; seluruh dashboard: Excel. Unduhan dicatat (`PILOT_EXPORT`).
+
+## Piloting sebagai pembanding
+Ringkasan nasional dataset terbaru (`server/lib/pilot.js › latestSummary()`, hanya indeks, skor pilar & subdimensi, n) dipakai sebagai pembanding di:
+- **Monitoring (CTR)**: kartu "Dibanding hasil piloting".
+- **Laporan TW** (pratinjau, PDF & PowerPoint, nasional maupun RO): bagian "Subdimensi & pembanding hasil piloting".
+
+Batas kategori di semua tampilan & laporan mengikuti parameter `cutoff_baik` / `cutoff_penguatan` (default 66,7 / 33,3).
 
 ## Mengunggah hasil piloting berikutnya
 **Instrumen & Riset → Hasil Piloting**: pilih workbook dengan format yang sama. Workbook diolah **di peramban** (`public/js/pilot-parse.js`); yang dikirim ke server hanya agregat. Server (`server/lib/pilot.js`) memvalidasi ulang seluruh struktur, membuang kelompok/unit n < `anonymity_min_n` beserta supresi komplementer, dan menegakkan ulang ambang terbaru saat dataset dibuka.

@@ -444,3 +444,23 @@ test('[PILOTING] Dataset hasil piloting: hanya CTR, hanya agregat, n minimal & s
   for (const [, v] of Object.entries(st.current.facets || {})) assert.ok(v.n >= st.minN);
   assert.ok(st.current.facets.WDD, 'konteks kerja tersedia');
 });
+
+test('[PILOT BASELINE & HEATMAP] Cut-off dinamis, pembanding piloting hanya agregat, kartu heatmap tervalidasi', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('12345678');
+  const me = (await emp.get('/api/me')).body;
+  assert.ok(me.cutoffs && me.cutoffs.baik > me.cutoffs.penguatan, 'cut-off kategori dikirim ke klien');
+  const rep = (await ctr.get('/api/monitoring/report?ro=NASIONAL&tw=2026-Q4')).body;
+  assert.ok(rep.cutoffs && rep.pilot && rep.pilot.n >= 5, 'laporan nasional memuat pembanding piloting');
+  const keys = Object.keys(rep.pilot).sort();
+  assert.deepEqual(keys, ['facets', 'id', 'index', 'n', 'noPerhatianPct', 'periodLabel', 'pillars', 'title'], 'hanya ringkasan agregat');
+  for (const v of Object.values(rep.pilot.facets)) assert.ok(v == null || (v >= 0 && v <= 100));
+  const rr = (await ro.get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q4')).body;
+  assert.ok(rr.pilot && !/units|groups|items/.test(JSON.stringify(rr.pilot)), 'RO menerima baseline nasional saja');
+  const board = (await ctr.get('/api/monitoring/board')).body;
+  assert.ok(board.pilot && board.pilot.n >= 5);
+  // Log unduhan kartu heatmap
+  assert.equal((await ro.post('/api/analytics/export-log', { card: 'heat', view: 'ro' })).status, 200);
+  const id = (await ctr.get('/api/admin/lab/pilots')).body.datasets[0].id;
+  assert.equal((await ctr.post(`/api/admin/lab/pilots/${id}/export-log`, { card: 'heatg' })).status, 200);
+  assert.equal((await ctr.post(`/api/admin/lab/pilots/${id}/export-log`, { card: 'heatu' })).status, 200);
+});
