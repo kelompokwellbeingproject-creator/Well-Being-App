@@ -57,7 +57,7 @@ test('[TINGGI] Parameter: anonimitas tidak bisa < 5 dan nilai tidak valid tidak 
   const p = (await c.get('/api/admin/params')).body;
   assert.equal(p.find((x) => x.key === 'anonymity_min_n').value, '5');
   assert.equal(p.find((x) => x.key === 'max_recommendations').value, '5', 'perubahan lain dalam request gagal tidak ikut tersimpan');
-  assert.equal(p.find((x) => x.key === 'cutoff_penguatan').value, '50');
+  assert.equal(p.find((x) => x.key === 'cutoff_penguatan').value, '33.3');
 });
 test('[SEDANG] Leaderboard: kalori/jarak tidak wajar & backdate ditolak', async () => {
   const e = await login('12345678');
@@ -153,7 +153,7 @@ test('[MONITORING] Pengingat unit kecil tidak membuka jumlah pegawai yang belum 
 test('[MONITORING] Tabel UKO & rincian dashboard menyupresi unit yang sama (tanpa celah selisih)', async () => {
   const ro = await login('81000006');
   const d = (await ro.get('/api/monitoring/case')).body;
-  const ov = (await ro.get('/api/analytics/overview?view=ro&unit=RO-JKT1-KC1&groupBy=unit')).body;
+  const ov = (await ro.get(`/api/analytics/overview?view=ro&unit=RO-JKT1-KC1&groupBy=unit&period=${d.period}`)).body;
   for (const r of ov.breakdown.filter((x) => !String(x.id).includes(':'))) {
     const t = d.table.rows.find((x) => x.id === r.id);
     assert.equal(!!(t.hidden || t.suppressed), !!r.suppressed, r.name);
@@ -310,26 +310,36 @@ test('[PROGRAM BUILDER] Blok tervalidasi, draf tersembunyi, target unit/tahap ka
   assert.equal((await bima.get('/api/programs/UJI-KC')).body.config.blocks.length, 3);
 });
 
-test('[INSTRUMEN] Impor butir: validasi per baris, dry-run, FINAL terkunci, versi baru, hanya CTR', async () => {
+test('[INSTRUMEN] Impor butir: validasi per baris, dry-run, FINAL terkunci, versi baru, subdimensi & skala 4 poin, hanya CTR', async () => {
   const ctr = await login('80000001'); const ro = await login('81000006');
-  const ins = (await ctr.get('/api/admin/instruments')).body.find((i) => i.code === 'WB-SA30');
-  const rows = [{ code: 'T1', dimension: 'Fisik', text: 'Saya tidur 7 jam.', reverse: 'positif', indicator: 'Tidur' }, { code: 'T2', dimension: 'keuangan', text: 'Cicilan saya berat.', reverse: 'REVERSE', red_flag_threshold: '9' }, { code: 'T3', dimension: 'X', text: '' }];
+  const fin = (await ctr.get('/api/admin/instruments')).body.find((i) => i.code === 'WBA-34');
+  assert.equal(fin.status, 'FINAL'); assert.equal(fin.items.length, 34, 'instrumen triwulanan = 34 butir hasil piloting');
+  assert.ok(!fin.items.some((i) => ['SC_8', 'FS_6_R', 'X_1'].includes(i.code)), 'butir yang dibuang hasil uji tidak dipakai');
+  assert.equal((await ctr.post(`/api/admin/lab/instruments/${fin.id}/items/import`, { rows: [{ code: 'Z1', dimension: 'SOUL', text: 'x' }] })).status, 409, 'FINAL terkunci');
+  const v = await ctr.post(`/api/admin/lab/instruments/${fin.id}/version`, { version: '1.1' });
+  assert.equal(v.status, 200);
+  let list = (await ctr.get('/api/admin/instruments')).body; const ins = list.find((i) => i.code === v.body.code);
+  assert.equal(ins.status, 'DRAFT'); assert.equal(ins.items.length, 34);
+  assert.ok(ins.items.every((i) => i.answer_type && (i.facet || i.dimension)), 'versi baru menyalin subdimensi & skala');
+  const rows = [{ code: 'PS_3', facet: 'Psychological Safety', text: 'Tim saya aman untuk mengakui kesalahan.', reverse: 'positif', scale: 'AGREE4', indicator: 'Aman mengakui kesalahan' },
+    { code: 'T2', dimension: 'keuangan', text: 'Cicilan saya berat.', reverse: 'REVERSE', scale: 'AGREE4', red_flag_threshold: '5' },
+    { code: 'T3', dimension: 'X', text: '' }, { code: 'WD_5_R', dimension: 'Konteks Kerja', text: 'Beban kerja saya berlebihan.', reverse: 'R', scale: 'AGREE4' },
+    { code: 'T5', facet: 'EH', dimension: 'FINANCIAL', text: 'x', scale: 'AGREE4' }];
   const dry = await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows, dryRun: true });
-  assert.equal(dry.status, 200); assert.equal(dry.body.errors.length, 2); assert.equal(dry.body.preview[0].dimension, 'PHYSIC');
+  assert.equal(dry.status, 200); assert.equal(dry.body.errors.length, 4, dry.body.errors.join(' | '));
+  assert.equal(dry.body.preview[0].dimension, 'SOCIAL'); assert.equal(dry.body.preview[0].facet, 'PS'); assert.equal(dry.body.preview[0].answer_type, 'AGREE4');
+  assert.ok(dry.body.errors.some((e) => /1–4/.test(e)), 'ambang red flag dibatasi skala 4 poin');
+  assert.ok(dry.body.errors.some((e) => /WDD\/WDR/.test(e)), 'butir konteks kerja wajib subdimensi');
   assert.equal((await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows })).status, 400, 'tidak menyimpan bila ada baris salah');
   assert.equal((await ro.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: rows.slice(0, 1) })).status, 403);
   const ok = await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: rows.slice(0, 1) });
   assert.equal(ok.body.created, 1);
   assert.equal((await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: rows.slice(0, 1) })).status, 400, 'kode ganda di mode tambah');
-  assert.equal((await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: [{ ...rows[0], text: 'Saya tidur cukup.' }], mode: 'upsert' })).body.updated, 1);
-  const v = await ctr.post(`/api/admin/lab/instruments/${ins.id}/version`, { version: '1.1' });
-  assert.equal(v.status, 200);
-  const list = (await ctr.get('/api/admin/instruments')).body; const nv = list.find((i) => i.code === v.body.code);
-  assert.equal(nv.status, 'DRAFT'); assert.equal(nv.items.length, ins.items.length + 1);
-  await ctr.put(`/api/admin/instruments/${nv.id}`, { status: 'FINAL' });
-  assert.equal((await ctr.post(`/api/admin/lab/instruments/${nv.id}/items/import`, { rows: [{ code: 'Z1', dimension: 'SOUL', text: 'x' }] })).status, 409);
+  assert.equal((await ctr.post(`/api/admin/lab/instruments/${ins.id}/items/import`, { rows: [{ ...rows[0], text: 'Saya aman mengakui kesalahan di tim.' }], mode: 'upsert' })).body.updated, 1);
+  list = (await ctr.get('/api/admin/instruments')).body;
+  assert.equal(list.find((i) => i.id === ins.id).items.find((i) => i.code === 'PS_3').facet, 'PS');
   const p = (await ctr.get('/api/admin/params')).body.find((x) => x.key === 'cutoff_baik');
-  assert.ok(p.help && p.def === '70' && p.min === 1, 'parameter dilengkapi penjelasan & nilai bawaan');
+  assert.ok(p.help && p.def === '66.7' && p.min === 1, 'parameter dilengkapi penjelasan & nilai bawaan (cut-off hasil piloting)');
 });
 
 test('[SURVEI] Target, satu kali jawab, hasil agregat tersupresi < n minimal, jawaban divalidasi', async () => {
@@ -391,4 +401,46 @@ test('[DASHBOARD CERITA] Cakupan ditegakkan per role, hanya agregat, supresi < n
   assert.equal((await ro.post('/api/analytics/export-log', { card: 'units', view: 'ro' })).status, 200);
   assert.equal((await ro.post('/api/analytics/export-log', { card: '<script>', view: 'ro' })).status, 400);
   assert.equal((await ro.post('/api/analytics/export-log', { card: 'units', view: 'ctr' })).status, 403);
+});
+
+test('[PILOTING] Dataset hasil piloting: hanya CTR, hanya agregat, n minimal & supresi komplementer ditegakkan server', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('12345678');
+  // Hanya Super Admin (CTR)
+  assert.equal((await ro.get('/api/admin/lab/pilots')).status, 403);
+  assert.equal((await emp.get('/api/admin/lab/pilots')).status, 403);
+  const list = (await ctr.get('/api/admin/lab/pilots')).body;
+  assert.ok(list.datasets.length >= 1 && list.minN >= 5);
+  const seeded = (await ctr.get(`/api/admin/lab/pilots/${list.datasets[0].id}`)).body.data;
+  assert.equal(seeded.n, 915);
+  for (const u of seeded.units) assert.ok(u.n >= seeded.minN);
+  for (const g of seeded.groups) for (const r of g.rows) assert.ok(r.n >= seeded.minN);
+  assert.ok(!/Data_Responden|"pn"|"answers"|user_id/.test(JSON.stringify(seeded)), 'tanpa data individu');
+  assert.equal((await ctr.get('/api/admin/lab/pilots/abc')).status, 400);
+  assert.equal((await ctr.get('/api/admin/lab/pilots/99999')).status, 404);
+  // Validasi unggahan
+  assert.equal((await ctr.post('/api/admin/lab/pilots', { ...seeded, schema: 'X' })).status, 400);
+  assert.equal((await ctr.post('/api/admin/lab/pilots', { ...seeded, overall: { ...seeded.overall, n: 3 } })).status, 400);
+  assert.equal((await ctr.post('/api/admin/lab/pilots', { ...seeded, items: 'bukan-array' })).status, 400);
+  assert.equal((await ro.post('/api/admin/lab/pilots', seeded)).status, 403);
+  // Klien nakal mengirim kelompok kecil → server membuang (n < minN) + baris terkecil berikutnya (supresi komplementer)
+  const p = seeded.overall; const row = (group, n) => ({ group, n, facets: p.facets, pillars: p.pillars, index: 70, noPerhatianPct: 90, allBaikPct: 20 });
+  const evil = { ...seeded, title: '<img src=x onerror=alert(1)>', groups: [{ variable: 'Uji', hidden: 0, rows: [row('A', 600), row('B', 312), row('C', 3)] }],
+    units: [{ name: 'Unit Kecil', type: 'KC', ...row('x', 2) }, { name: 'Unit Besar', type: 'KC', ...row('y', 40) }], facets: [...seeded.facets, { code: 'ZZ', pillar: 'SOUL' }] };
+  const up = await ctr.post('/api/admin/lab/pilots', evil);
+  assert.equal(up.status, 200);
+  const got = (await ctr.get(`/api/admin/lab/pilots/${up.body.id}`)).body.data;
+  assert.deepEqual(got.groups[0].rows.map((r) => r.group), ['A']);
+  assert.equal(got.groups[0].hidden, 2);
+  assert.deepEqual(got.units.map((u) => u.name), ['Unit Besar']);
+  assert.ok(!got.facets.some((f) => f.code === 'ZZ'));
+  // Audit unggah, lihat, ekspor, hapus
+  assert.equal((await ctr.post(`/api/admin/lab/pilots/${up.body.id}/export-log`, { card: 'hack' })).status, 400);
+  assert.equal((await ctr.post(`/api/admin/lab/pilots/${up.body.id}/export-log`, { card: 'units' })).status, 200);
+  assert.equal((await ctr.del(`/api/admin/lab/pilots/${up.body.id}`)).status, 200);
+  const audit = JSON.stringify((await ctr.get('/api/admin/audit?limit=200')).body);
+  for (const a of ['PILOT_UPLOAD', 'PILOT_VIEW', 'PILOT_EXPORT', 'PILOT_DELETE']) assert.ok(audit.includes(a), a);
+  // Subdimensi di dashboard cerita hanya muncul bila n ≥ minimal
+  const st = (await ctr.get('/api/analytics/story?view=ctr')).body;
+  for (const [, v] of Object.entries(st.current.facets || {})) assert.ok(v.n >= st.minN);
+  assert.ok(st.current.facets.WDD, 'konteks kerja tersedia');
 });

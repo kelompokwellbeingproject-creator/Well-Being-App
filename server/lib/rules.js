@@ -16,36 +16,63 @@ function categoryOf(score, cut) {
 }
 
 /**
- * Rumus skoring per dimensi:
- *  1. Item reverse dibalik: v' = 6 - v.
- *  2. Rata-rata item per dimensi (skala 1-5).
- *  3. Ditransformasi ke 0-100: (rata2 - 1) / 4 * 100.
+ * Subdimensi (facet) hasil piloting Wellbeing Assessment BRI (Des 2026, N=915).
+ * Pilar = rata-rata skor subdimensinya (bobot setara). CONTEXT = konteks kerja (Job Demands–Resources):
+ * dilaporkan terpisah, TIDAK masuk skor pilar maupun indeks.
+ */
+const FACETS = {
+  EH: { pillar: 'SOUL', name: 'Emotional Health', label: 'Kesehatan emosi' },
+  PB: { pillar: 'SOUL', name: 'Personal Burnout', label: 'Bebas burnout' },
+  FS: { pillar: 'FINANCIAL', name: 'Financial Security', label: 'Keamanan finansial' },
+  PH: { pillar: 'PHYSIC', name: 'Physical Health', label: 'Kesehatan fisik' },
+  SC: { pillar: 'SOCIAL', name: 'Social Connection', label: 'Keterhubungan sosial' },
+  PS: { pillar: 'SOCIAL', name: 'Psychological Safety', label: 'Rasa aman psikologis' },
+  WDD: { pillar: 'CONTEXT', name: 'Work Demands', label: 'Tuntutan kerja terkelola' },
+  WDR: { pillar: 'CONTEXT', name: 'Work Resources', label: 'Sumber daya kerja' },
+};
+const FACET_CODES = Object.keys(FACETS);
+const ANSWER_TYPES = {
+  LIKERT5: { points: 5, labels: ['Sangat Tidak Setuju', 'Tidak Setuju', 'Netral', 'Setuju', 'Sangat Setuju'] },
+  AGREE4: { points: 4, labels: ['Sangat Tidak Setuju', 'Tidak Setuju', 'Setuju', 'Sangat Setuju'] },
+  FREQ4: { points: 4, labels: ['Tidak Pernah', 'Pernah', 'Sering', 'Selalu'] },
+};
+const pointsOf = (type) => ANSWER_TYPES[type]?.points || 5;
+const to100 = (mean, points) => Math.round(((mean - 1) / (points - 1)) * 1000) / 10;
+/** Nilai item setelah arah dibalik (makin tinggi makin baik) untuk skala `points`. */
+const itemValue = (it, v, points) => (it.reverse ? points + 1 - v : v);
+
+/**
+ * Rumus skoring:
+ *  1. Skala per butir (answer_type): Likert 1-5 atau 4 poin (setuju / frekuensi). Butir reverse: v' = (poin + 1) - v.
+ *  2. Skor subdimensi = rata-rata butir -> 0-100: (rata2 - 1) / (poin - 1) * 100.
+ *  3. Skor pilar = rata-rata skor subdimensi pada pilar itu (instrumen lama tanpa subdimensi: subdimensi = pilar).
+ *  4. Indeks = rata-rata 4 pilar (ringkasan profil). Subdimensi CONTEXT tidak dihitung ke pilar/indeks.
  * Red flag: item dengan red_flag_threshold terjawab >= ambang (nilai mentah sebelum dibalik).
  */
 function scoreAnswers(items, answers, cut) {
-  const sums = {}, counts = {};
-  let redFlag = false;
-  const missing = [];
+  const fs = {}; let redFlag = false; const missing = [];
   for (const it of items) {
     const raw = answers[it.id];
     if (raw == null) { missing.push(it.id); continue; }
-    const v = Number(raw);
-    if (!(v >= 1 && v <= 5)) throw new Error(`Nilai jawaban item ${it.code} tidak valid`);
+    const v = Number(raw); const pts = pointsOf(it.answer_type);
+    if (!(Number.isInteger(v) && v >= 1 && v <= pts)) throw new Error(`Nilai jawaban item ${it.code} tidak valid`);
     if (it.red_flag_threshold != null && v >= it.red_flag_threshold) redFlag = true;
-    const val = it.reverse ? 6 - v : v;
-    sums[it.dimension] = (sums[it.dimension] || 0) + val;
-    counts[it.dimension] = (counts[it.dimension] || 0) + 1;
+    const f = it.facet || it.dimension;
+    const g = fs[f] || (fs[f] = { pillar: it.dimension, sum: 0, n: 0 });
+    g.sum += (itemValue(it, v, pts) - 1) / (pts - 1); g.n++;
   }
+  const facets = {};
+  for (const [f, g] of Object.entries(fs)) { const score = Math.round((g.sum / g.n) * 1000) / 10; facets[f] = { pillar: g.pillar, score, category: categoryOf(score, cut) }; }
   const dims = {};
   for (const d of DIMENSIONS) {
-    if (!counts[d]) continue;
-    const mean = sums[d] / counts[d];
-    const score = Math.round(((mean - 1) / 4) * 1000) / 10;
+    const xs = Object.values(facets).filter((x) => x.pillar === d).map((x) => x.score);
+    if (!xs.length) continue;
+    const score = Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10;
     dims[d] = { score, category: categoryOf(score, cut) };
   }
   const vals = Object.values(dims).map((x) => x.score);
   const overall = vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null;
-  return { dims, overall, redFlag, missing };
+  return { dims, facets, overall, redFlag, missing };
 }
 
 function parseMonths(str) {
@@ -223,6 +250,6 @@ function suppress(rows, minN, { complementary = true } = {}) {
 
 module.exports = {
   DIMENSIONS, DIM_LABEL, CATEGORIES, CAT_LABEL, STAGE_LABEL, MONTH_NAME,
-  categoryOf, scoreAnswers, parseMonths, periodOf, AUDIENCE_TYPES, audienceGroupOf, parseTarget, audienceMatch, twOf, twInfo, prevTw, isTwCode, isWindowOpen, periodLabel, periodSortKey, nextWindow,
+  FACETS, FACET_CODES, ANSWER_TYPES, pointsOf, to100, itemValue, categoryOf, scoreAnswers, parseMonths, periodOf, AUDIENCE_TYPES, audienceGroupOf, parseTarget, audienceMatch, twOf, twInfo, prevTw, isTwCode, isWindowOpen, periodLabel, periodSortKey, nextWindow,
   careerStage, compareScores, addWorkdays, riskTier, recommend, suppress,
 };

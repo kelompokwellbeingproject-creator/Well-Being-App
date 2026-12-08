@@ -2,60 +2,59 @@
 // Katalog master: instrumen (DRAF — menunggu expert judgement & piloting), program, peta rekomendasi (BR-04),
 // komunitas, dan konten edukasi. Semua dapat dikelola Super Admin lewat aplikasi.
 
+// Butir hasil piloting Wellbeing Assessment BRI (Desember 2026, N = 915; uji reliabilitas, EFA/CFA, diskriminan).
+// Format: [kode, pilar, pernyataan, reverse, ambang red flag, subdimensi, skala]
+// Skala AGREE4: 1 Sangat Tidak Setuju – 4 Sangat Setuju. FREQ4 (burnout): 1 Tidak Pernah – 4 Selalu (dibalik: makin jarang makin baik).
+// Model skoring piloting (M3): SC_8 (duplikat SC_7) & FS_6_R (ambigu, loading 0,21) TIDAK dipakai; X_1–X_3 hanya untuk kontrol kualitas piloting.
+const PILOT_ITEMS = [
+  ['EH_1', 'SOUL', 'Secara keseluruhan, kehidupan saya belakangan ini memuaskan.', 0, null, 'EH', 'AGREE4'],
+  ['EH_2', 'SOUL', 'Saya merasa bahagia akhir-akhir ini.', 0, null, 'EH', 'AGREE4'],
+  ['EH_3', 'SOUL', 'Saya meyakini akan selalu ada hal baik yang datang di hidup saya.', 0, null, 'EH', 'AGREE4'],
+  ['EH_4_R', 'SOUL', 'Saya merasa suasana hati saya menurun sehingga memengaruhi aktivitas sehari-hari.', 1, null, 'EH', 'AGREE4'],
+  ['EH_5_R', 'SOUL', 'Saya merasa cemas atau gelisah.', 1, null, 'EH', 'AGREE4'],
+  ['EH_6', 'SOUL', 'Saya mampu mengendalikan emosi saya saat berada di situasi-situasi yang menekan.', 0, null, 'EH', 'AGREE4'],
+  ['PB_1_R', 'SOUL', 'Saya merasa kelelahan secara mental saat bekerja.', 1, null, 'PB', 'FREQ4'],
+  ['PB_2_R', 'SOUL', 'Saya sulit menemukan antusiasme dalam bekerja.', 1, null, 'PB', 'FREQ4'],
+  ['PB_3_R', 'SOUL', 'Saya mengalami kesulitan untuk berkonsentrasi saat bekerja.', 1, null, 'PB', 'FREQ4'],
+  ['PB_4_R', 'SOUL', 'Masalah kecil dalam bekerja membuat saya bereaksi lebih emosional dari biasanya.', 1, null, 'PB', 'FREQ4'],
+  ['FS_1', 'FINANCIAL', 'Saya mampu memenuhi biaya hidup setiap bulan tanpa merasa kesulitan.', 0, null, 'FS', 'AGREE4'],
+  ['FS_2', 'FINANCIAL', 'Kondisi keuangan saya tidak menjadi hambatan dalam mencapai tujuan hidup saya.', 0, null, 'FS', 'AGREE4'],
+  ['FS_3', 'FINANCIAL', 'Saya sudah memiliki perencanaan keuangan masa depan yang memadai.', 0, null, 'FS', 'AGREE4'],
+  ['FS_4', 'FINANCIAL', 'Saya mampu menghadapi pengeluaran tak terduga dalam jumlah besar.', 0, null, 'FS', 'AGREE4'],
+  ['FS_5', 'FINANCIAL', 'Saya memiliki dana darurat yang dapat digunakan saat menghadapi kondisi keuangan yang tidak terduga.', 0, null, 'FS', 'AGREE4'],
+  ['FS_7_R', 'FINANCIAL', 'Saya merasa terbebani oleh jumlah tanggungan keuangan yang saya miliki.', 1, null, 'FS', 'AGREE4'],
+  ['PH_1', 'PHYSIC', 'Kondisi kesehatan saya baik-baik saja.', 0, null, 'PH', 'AGREE4'],
+  ['PH_2', 'PHYSIC', 'Kondisi fisik saya memungkinkan saya menjalankan aktivitas sehari-hari dengan baik.', 0, null, 'PH', 'AGREE4'],
+  // Teks PH_3 & PS_1 terpotong di kamus piloting (111 karakter); bagian akhir dilengkapi — konfirmasi redaksi final dengan tim instrumen.
+  ['PH_3', 'PHYSIC', 'Saya rutin melakukan aktivitas untuk menunjang kesehatan saya (misalnya: menjaga pola makan, berolahraga, melakukan pemeriksaan kesehatan).', 0, null, 'PH', 'AGREE4'],
+  ['PH_4', 'PHYSIC', 'Saya yakin dapat mempertahankan kondisi kesehatan yang baik dalam jangka panjang.', 0, null, 'PH', 'AGREE4'],
+  ['PH_5', 'PHYSIC', 'Di malam hari saya mendapatkan durasi tidur yang cukup.', 0, null, 'PH', 'AGREE4'],
+  ['SC_1', 'SOCIAL', 'Saya memiliki orang-orang yang membuat saya merasa nyaman untuk meminta bantuan mereka kapan saja.', 0, null, 'SC', 'AGREE4'],
+  ['SC_2', 'SOCIAL', 'Saya merasa terhubung dengan lingkungan sosial yang ada di sekitar saya.', 0, null, 'SC', 'AGREE4'],
+  ['SC_3', 'SOCIAL', 'Saya merasa berada dalam lingkungan sosial yang saling mempercayai dan menghargai satu sama lain.', 0, null, 'SC', 'AGREE4'],
+  ['SC_4_R', 'SOCIAL', 'Saya merasa kesepian ketika berada di lingkungan kantor.', 1, null, 'SC', 'AGREE4'],
+  ['SC_5', 'SOCIAL', 'Saya memiliki hubungan yang baik dengan rekan kerja.', 0, null, 'SC', 'AGREE4'],
+  ['SC_6', 'SOCIAL', 'Saya dapat mengandalkan atasan untuk memberikan dukungan ketika saya membutuhkannya.', 0, null, 'SC', 'AGREE4'],
+  ['SC_7', 'SOCIAL', 'Saya dapat mengandalkan rekan kerja untuk memberikan dukungan ketika saya membutuhkannya.', 0, null, 'SC', 'AGREE4'],
+  ['PS_1', 'SOCIAL', 'Saya merasa aman untuk menyampaikan pendapat, termasuk pendapat yang berbeda, kepada atasan tanpa khawatir akan dampak negatif bagi saya.', 0, null, 'PS', 'AGREE4'],
+  ['PS_2', 'SOCIAL', 'Ide yang saya berikan di tempat kerja selalu dihargai dan didengarkan oleh tim.', 0, null, 'PS', 'AGREE4'],
+  ['WD_1_R', 'CONTEXT', 'Saya menghadapi tekanan waktu atau tenggat yang sulit dicapai.', 1, null, 'WDD', 'AGREE4'],
+  ['WD_2', 'CONTEXT', 'Saya memahami dengan jelas tugas dan tanggung jawab pekerjaan saya.', 0, null, 'WDR', 'AGREE4'],
+  ['WD_3_R', 'CONTEXT', 'Saya menghadapi pekerjaan yang menguras emosi.', 1, null, 'WDD', 'AGREE4'],
+  ['WD_4', 'CONTEXT', 'Saya merasa pekerjaan yang saya lakukan bermakna.', 0, null, 'WDR', 'AGREE4'],
+];
+// Mini assessment: 12 butir dengan loading CFA tertinggi per subdimensi (3 per pilar) — tetap mewakili 6 subdimensi pilar.
+const MINI_CODES = ['PH_2', 'PH_4', 'PH_1', 'EH_2', 'EH_1', 'PB_2_R', 'SC_3', 'SC_2', 'PS_2', 'FS_1', 'FS_5', 'FS_4'];
 const INSTRUMENTS = [
   {
-    code: 'WB-MINI', name: 'Mini Wellbeing Assessment', kind: 'MINI', version: '0.9-draft', status: 'PILOT',
-    description: 'Assessment singkat 12 item (Likert 1-5) saat pertama kali membuka aplikasi dan pada periode Mei & Oktober.',
-    items: [
-      ['MP1', 'PHYSIC', 'Dalam sebulan terakhir, saya berolahraga minimal 150 menit setiap minggu.'],
-      ['MP2', 'PHYSIC', 'Saya tidur cukup (sekitar 7 jam) dan bangun dengan badan segar.'],
-      ['MP3', 'PHYSIC', 'Saya menjaga pola makan sehat (sayur, buah, membatasi gula, garam, dan lemak).'],
-      ['MS1', 'SOUL', 'Saya mampu mengelola tekanan pekerjaan dengan baik.'],
-      ['MS2', 'SOUL', 'Saya merasa lelah secara emosional karena pekerjaan.', 1],
-      ['MS3', 'SOUL', 'Secara umum, saya merasa tenang dan bersemangat menjalani hari.'],
-      ['MC1', 'SOCIAL', 'Saya punya rekan kerja yang bisa saya andalkan saat membutuhkan bantuan.'],
-      ['MC2', 'SOCIAL', 'Saya merasa nyaman menyampaikan ide atau pendapat di tim saya.'],
-      ['MC3', 'SOCIAL', 'Saya aktif terlibat dalam komunitas atau kegiatan bersama di luar pekerjaan.'],
-      ['MF1', 'FINANCIAL', 'Saya memiliki dana darurat yang cukup untuk minimal 3 bulan pengeluaran.'],
-      ['MF2', 'FINANCIAL', 'Saya merasa khawatir dengan kondisi keuangan saya bulan ini.', 1],
-      ['MF3', 'FINANCIAL', 'Saya mencatat dan merencanakan pengeluaran bulanan saya.'],
-    ],
+    code: 'WB-MINI', name: 'Mini Wellbeing Assessment', kind: 'MINI', version: '1.0', status: 'FINAL', scale: 4, source: 'Piloting Des 2026 (N=915) — short form',
+    description: 'Assessment singkat 12 butir (skala 4 poin) untuk pengguna baru dan pengisian ulang sukarela. Butir dipilih dari loading CFA tertinggi tiap subdimensi hasil piloting.',
+    items: MINI_CODES.map((c) => PILOT_ITEMS.find((x) => x[0] === c)),
   },
   {
-    code: 'WB-SA30', name: 'Self Assessment Well-being (30 item)', kind: 'FULL', version: '0.9-draft', status: 'PILOT',
-    description: 'Self assessment lengkap 30 item. DRAF: butir, dimensi, dan item pemicu menunggu expert judgement & HSC.',
-    items: [
-      ['P1', 'PHYSIC', 'Dalam sebulan terakhir, saya berolahraga minimal 150 menit setiap minggu.'],
-      ['P2', 'PHYSIC', 'Saya tidur cukup (sekitar 7 jam) dan bangun dengan badan segar.'],
-      ['P3', 'PHYSIC', 'Saya menjaga pola makan sehat (sayur, buah, membatasi gula, garam, dan lemak).'],
-      ['P4', 'PHYSIC', 'Saya mengikuti medical check-up dan memahami hasilnya.'],
-      ['P5', 'PHYSIC', 'Saya sering merasakan keluhan fisik (pegal, sakit kepala, mata lelah) yang mengganggu pekerjaan.', 1],
-      ['P6', 'PHYSIC', 'Saya minum air putih yang cukup setiap hari.'],
-      ['P7', 'PHYSIC', 'Saya sering duduk lebih dari 2 jam tanpa jeda bergerak.', 1],
-      ['P8', 'PHYSIC', 'Energi fisik saya cukup untuk menjalani aktivitas sehari-hari.'],
-      ['S1', 'SOUL', 'Saya mampu mengelola tekanan pekerjaan dengan baik.'],
-      ['S2', 'SOUL', 'Saya merasa lelah secara emosional karena pekerjaan.', 1],
-      ['S3', 'SOUL', 'Saya mulai kehilangan semangat atau merasa sinis terhadap pekerjaan saya.', 1],
-      ['S4', 'SOUL', 'Saya merasa pekerjaan saya bermakna.'],
-      ['S5', 'SOUL', 'Saya bisa beristirahat dan melepaskan pikiran tentang pekerjaan di luar jam kerja.'],
-      ['S6', 'SOUL', 'Saya tahu ke mana harus mencari bantuan jika membutuhkan dukungan mental.'],
-      ['S7', 'SOUL', 'Secara umum, saya merasa tenang dan bersemangat menjalani hari.'],
-      ['S8', 'SOUL', 'Dalam dua minggu terakhir, saya merasa putus asa atau tidak ada harapan.', 1, 4],
-      ['C1', 'SOCIAL', 'Saya punya rekan kerja yang bisa saya andalkan saat membutuhkan bantuan.'],
-      ['C2', 'SOCIAL', 'Saya merasa nyaman menyampaikan ide atau pendapat di tim saya.'],
-      ['C3', 'SOCIAL', 'Atasan saya menghargai masukan dan pendapat saya.'],
-      ['C4', 'SOCIAL', 'Saya aktif terlibat dalam komunitas atau kegiatan bersama di luar pekerjaan.'],
-      ['C5', 'SOCIAL', 'Saya merasa sendirian atau terasing di tempat kerja.', 1],
-      ['C6', 'SOCIAL', 'Saya memiliki hubungan yang baik dengan keluarga dan teman di luar pekerjaan.'],
-      ['C7', 'SOCIAL', 'Saya ikut berkontribusi dalam kegiatan sosial atau kerelawanan.'],
-      ['F1', 'FINANCIAL', 'Saya memiliki dana darurat yang cukup untuk minimal 3 bulan pengeluaran.'],
-      ['F2', 'FINANCIAL', 'Saya merasa khawatir dengan kondisi keuangan saya bulan ini.', 1],
-      ['F3', 'FINANCIAL', 'Saya mencatat dan merencanakan pengeluaran bulanan saya.'],
-      ['F4', 'FINANCIAL', 'Total cicilan saya lebih dari 30% penghasilan bulanan.', 1],
-      ['F5', 'FINANCIAL', 'Saya memiliki rencana keuangan jangka panjang (pensiun, pendidikan anak).'],
-      ['F6', 'FINANCIAL', 'Saya memiliki proteksi (asuransi) yang memadai untuk diri dan keluarga.'],
-      ['F7', 'FINANCIAL', 'Saya rutin menyisihkan tabungan atau investasi setiap bulan.'],
-    ],
+    code: 'WBA-34', name: 'Wellbeing Assessment BRI (34 butir)', kind: 'FULL', version: '1.0', status: 'FINAL', scale: 4, source: 'Piloting Des 2026 (N=915) — model skoring M3',
+    description: 'Assessment triwulanan 34 butir, 8 subdimensi: Emotional Health & Burnout (Happy Soul), Financial Security (Happy Financial), Physical Health (Happy Physic), Social Connection & Psychological Safety (Happy Social), serta Konteks Kerja (Work Demands & Resources). Reliabilitas α 0,78–0,90 (WD dipisah 2 skor).',
+    items: PILOT_ITEMS,
   },
 ];
 
@@ -198,50 +197,53 @@ const IDEAS = {
 
 // Indikator per butir (untuk rincian hasil per pilar) + tips singkat yang suportif.
 const INDICATORS = {
-  PHYSIC: {
-    P1: ['Aktivitas fisik', 'Mulai dari jalan cepat 15 menit setelah makan siang, lalu tambah perlahan hingga 150 menit per minggu.'],
-    P2: ['Kualitas tidur', 'Coba tidur & bangun di jam yang sama, dan jauhkan gawai 30 menit sebelum tidur.'],
-    P3: ['Pola makan', 'Isi setengah piring dengan sayur & buah, kurangi minuman manis.'],
-    P4: ['Pemeriksaan kesehatan (MCU)', 'Daftar Mini MCU di kantormu dan konsultasikan hasilnya dengan dokter BRIMEDIKA.'],
-    P5: ['Keluhan fisik saat bekerja', 'Atur posisi layar sejajar mata dan lakukan peregangan 5 menit tiap 2 jam.'],
-    P6: ['Kecukupan minum air', 'Siapkan botol minum di meja; targetkan 8 gelas sehari.'],
-    P7: ['Kebiasaan duduk lama', 'Pasang pengingat untuk berdiri & bergerak sebentar setiap jam.'],
-    P8: ['Energi fisik', 'Energi tumbuh dari tidur cukup, makan teratur, dan gerak rutin — mulai dari satu kebiasaan.'],
-  },
   SOUL: {
-    S1: ['Manajemen stres', 'Teknik napas 4-7-8 selama 3 menit bisa membantu meredakan tekanan.'],
-    S2: ['Kelelahan emosional', 'Beri jeda singkat di sela pekerjaan dan ceritakan bebanmu pada orang yang kamu percaya.'],
-    S3: ['Semangat terhadap pekerjaan', 'Diskusikan beban dan harapanmu dengan atasan atau RHCBP; burnout bisa dipulihkan.'],
-    S4: ['Makna pekerjaan', 'Ingat kembali dampak pekerjaanmu bagi nasabah dan rekan — catat satu hal yang kamu syukuri.'],
-    S5: ['Batas kerja & waktu istirahat', 'Tetapkan jam berhenti memeriksa pesan kerja di luar jam kantor.'],
-    S6: ['Akses bantuan mental', 'Teman Cerita HSC siap mendengarkan secara rahasia — kamu bisa booking kapan saja.'],
-    S7: ['Ketenangan & semangat', 'Luangkan waktu untuk hal yang kamu nikmati, sekecil apa pun.'],
-    S8: ['Harapan & optimisme', 'Jika hari terasa sangat berat, kamu tidak sendiri. Hubungi Teman Cerita HSC atau kontak darurat 24 jam.'],
-  },
-  SOCIAL: {
-    C1: ['Dukungan rekan kerja', 'Mulai dari hal kecil: ajak rekan makan siang atau menawarkan bantuan.'],
-    C2: ['Keamanan psikologis di tim', 'Sampaikan ide dengan bertanya "bagaimana kalau…"; ruang aman tumbuh dari kebiasaan kecil.'],
-    C3: ['Dihargai atasan', 'Manfaatkan sesi one-on-one atau ngobrol dengan RHCBP untuk menyampaikan masukan.'],
-    C4: ['Keterlibatan komunitas', 'Pilih satu komunitas sesuai minatmu — kamu langsung tergabung di saluran chatnya.'],
-    C5: ['Rasa keterhubungan', 'Ikut kegiatan bersama atau BRILiaN Talks bisa membantu merasa lebih terhubung.'],
-    C6: ['Relasi keluarga & teman', 'Jadwalkan waktu berkualitas tanpa gawai bersama orang terdekat.'],
-    C7: ['Kontribusi sosial', 'Ikut Relawan Bakti BUMN atau aksi donor darah terdekat.'],
+    EH_1: ['Kepuasan hidup', 'Luangkan 5 menit di akhir pekan untuk mencatat hal yang berjalan baik — kecil pun berarti.'],
+    EH_2: ['Rasa bahagia', 'Sisipkan satu kegiatan yang kamu nikmati setiap hari, walau hanya 15 menit.'],
+    EH_3: ['Optimisme', 'Saat pikiran negatif muncul, tanyakan: "apa satu hal yang masih bisa aku kendalikan?"'],
+    EH_4_R: ['Suasana hati sehari-hari', 'Bila suasana hati menurun berhari-hari dan mengganggu aktivitas, ceritakan pada Teman Cerita HSC — rahasia & gratis.'],
+    EH_5_R: ['Rasa cemas & gelisah', 'Coba napas 4-7-8 selama 3 menit dan batasi konsumsi berita/kafein saat gelisah.'],
+    EH_6: ['Pengendalian emosi', 'Beri jeda 10 detik sebelum merespons situasi menekan; tarik napas, lalu pilih responsmu.'],
+    PB_1_R: ['Kelelahan mental', 'Ambil jeda singkat tiap 90 menit kerja; menjauh dari layar sejenak membantu pemulihan.'],
+    PB_2_R: ['Antusiasme kerja', 'Diskusikan harapan dan beban kerjamu dengan atasan atau RHCBP — burnout bisa dipulihkan.'],
+    PB_3_R: ['Konsentrasi', 'Kerjakan satu tugas penting di awal hari dengan notifikasi dimatikan (teknik fokus 25 menit).'],
+    PB_4_R: ['Reaksi emosional', 'Reaksi berlebihan sering tanda lelah; perhatikan tidur dan beri dirimu waktu jeda.'],
   },
   FINANCIAL: {
-    F1: ['Dana darurat', 'Hitung target dana darurat dengan kalkulator dan sisihkan otomatis di tanggal gajian.'],
-    F2: ['Rasa aman finansial', 'Mulai dari mencatat pemasukan & pengeluaran sebulan untuk melihat gambaran utuh.'],
-    F3: ['Perencanaan pengeluaran', 'Coba metode 50/30/20 untuk membagi penghasilan.'],
-    F4: ['Beban cicilan', 'Cek rasio cicilanmu; idealnya ≤ 30% penghasilan. Prioritaskan utang berbunga tinggi.'],
-    F5: ['Rencana jangka panjang', 'Tentukan satu tujuan (pensiun/pendidikan anak) dan hitung kebutuhannya.'],
-    F6: ['Proteksi & asuransi', 'Pastikan proteksi kesehatan dan jiwa memadai sebelum berinvestasi.'],
-    F7: ['Kebiasaan menabung/investasi', 'Mulai dengan nominal kecil tapi rutin setiap bulan.'],
+    FS_1: ['Kecukupan biaya hidup', 'Catat pemasukan & pengeluaran selama sebulan untuk melihat gambaran utuh.'],
+    FS_2: ['Keuangan & tujuan hidup', 'Tulis satu tujuan finansial dan pecah jadi target tabungan bulanan.'],
+    FS_3: ['Perencanaan masa depan', 'Mulai dari satu rencana (pensiun/pendidikan anak) dan hitung kebutuhannya dengan kalkulator.'],
+    FS_4: ['Siap pengeluaran tak terduga', 'Pisahkan rekening khusus untuk kebutuhan mendadak dan isi otomatis di tanggal gajian.'],
+    FS_5: ['Dana darurat', 'Targetkan dana darurat 3–6 kali pengeluaran bulanan; mulai dari nominal kecil tapi rutin.'],
+    FS_7_R: ['Beban tanggungan', 'Bicarakan pembagian tanggungan dengan keluarga dan konsultasikan dengan CFP bila terasa berat.'],
+  },
+  PHYSIC: {
+    PH_1: ['Kondisi kesehatan', 'Daftar Mini MCU di kantormu dan konsultasikan hasilnya dengan dokter BRIMEDIKA.'],
+    PH_2: ['Kebugaran untuk aktivitas', 'Mulai dari jalan cepat 15 menit setelah makan siang, lalu tambah perlahan.'],
+    PH_3: ['Kebiasaan hidup sehat', 'Pilih satu kebiasaan (minum air, sayur, atau olahraga) dan lakukan konsisten 2 minggu.'],
+    PH_4: ['Keyakinan sehat jangka panjang', 'Kesehatan jangka panjang dibangun dari kebiasaan kecil — pantau kemajuanmu di aplikasi.'],
+    PH_5: ['Kecukupan tidur', 'Tidur & bangun di jam yang sama, dan jauhkan gawai 30 menit sebelum tidur.'],
+  },
+  SOCIAL: {
+    SC_1: ['Tempat meminta bantuan', 'Kenali 2–3 orang yang bisa kamu hubungi saat butuh bantuan; jaga komunikasinya.'],
+    SC_2: ['Keterhubungan sosial', 'Pilih satu komunitas sesuai minatmu — kamu langsung tergabung di saluran chatnya.'],
+    SC_3: ['Saling percaya & menghargai', 'Apresiasi kecil (ucapan terima kasih yang spesifik) menumbuhkan rasa saling menghargai.'],
+    SC_4_R: ['Rasa kesepian di kantor', 'Ajak satu rekan makan siang atau ikut BRILiaN Talks; rasa terhubung tumbuh dari interaksi kecil.'],
+    SC_5: ['Hubungan dengan rekan', 'Tawarkan bantuan kecil atau sapa rekan yang jarang kamu ajak bicara.'],
+    SC_6: ['Dukungan atasan', 'Manfaatkan one-on-one untuk menyampaikan kebutuhan dukunganmu secara spesifik.'],
+    SC_7: ['Dukungan rekan kerja', 'Bangun kebiasaan saling bantu di tim; minta bantuan juga merupakan kekuatan.'],
+    PS_1: ['Aman menyampaikan pendapat', 'Sampaikan pendapat dengan data dan pertanyaan "bagaimana kalau…"; ruang aman tumbuh dari kebiasaan kecil.'],
+    PS_2: ['Ide dihargai tim', 'Ajukan ide di forum yang tepat dan ajak rekan memberi masukan sebelum rapat.'],
+  },
+  CONTEXT: {
+    WD_1_R: ['Tekanan tenggat', 'Petakan prioritas bersama atasan; sepakati tenggat yang realistis sejak awal.'],
+    WD_2: ['Kejelasan peran', 'Konfirmasi ekspektasi & tanggung jawab dengan atasan bila ada yang belum jelas.'],
+    WD_3_R: ['Pekerjaan menguras emosi', 'Setelah interaksi berat, beri dirimu jeda pemulihan singkat dan berbagi dengan rekan tepercaya.'],
+    WD_4: ['Makna pekerjaan', 'Ingat dampak pekerjaanmu bagi nasabah & rekan — catat satu hal yang kamu syukuri hari ini.'],
   },
 };
-// Butir Mini Assessment memakai indikator yang sama dengan butir 30-item.
-const MINI_TO_FULL = { MP1: 'P1', MP2: 'P2', MP3: 'P3', MS1: 'S1', MS2: 'S2', MS3: 'S7', MC1: 'C1', MC2: 'C2', MC3: 'C4', MF1: 'F1', MF2: 'F2', MF3: 'F3' };
 function indicatorOf(code) {
-  const c = MINI_TO_FULL[code] || code;
-  for (const d of Object.values(INDICATORS)) if (d[c]) return { indicator: d[c][0], tip: d[c][1] };
+  for (const d of Object.values(INDICATORS)) if (d[code]) return { indicator: d[code][0], tip: d[code][1] };
   return { indicator: null, tip: null };
 }
 

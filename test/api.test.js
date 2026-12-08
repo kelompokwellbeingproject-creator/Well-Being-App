@@ -54,7 +54,11 @@ test('Alur pegawai baru: consent → mini assessment → jawaban terkunci → re
   const s = await e.post(`/api/assessment/${a.id}/submit`); assert.equal(s.status, 200);
   assert.equal((await e.put(`/api/assessment/${a.id}/answers`, { answers })).status, 409, 'terkunci setelah dikirim (BR-17)');
   assert.equal((await e.post('/api/assessment/start')).status, 403, 'retake < 30 hari ditolak (BR-18)');
-  const res = await e.get('/api/results/latest'); assert.equal(res.body.dims.SOUL.score, 58.3, 'item reverse MS2 dibalik');
+  const res = await e.get('/api/results/latest');
+  // Mini (skala 4 poin): EH_1/EH_2 = 4 → EH 100; PB_2_R = 4 (Selalu) dibalik → PB 0; pilar Soul = rata-rata subdimensi = 50.
+  assert.equal(res.body.dims.SOUL.score, 50, 'butir reverse PB_2_R dibalik & pilar = rata-rata subdimensi');
+  assert.deepEqual(res.body.facets.filter((f) => f.pillar === 'SOUL').map((f) => [f.code, f.score]).sort(), [['EH', 100], ['PB', 0]]);
+  assert.ok(a.items.every((i) => i.options.length === 4), 'opsi jawaban 4 poin dikirim ke klien');
   assert.ok((await e.get('/api/home')).body.recommendations.items.length <= 5);
 });
 test('Tingkat 1: HSC hanya diberi tahu bila pegawai setuju; atasan tidak menerima notifikasi (BR-08, BR-10)', async () => {
@@ -63,7 +67,7 @@ test('Tingkat 1: HSC hanya diberi tahu bila pegawai setuju; atasan tidak menerim
   db.run("UPDATE assessments SET submitted_at='2026-01-01T00:00:00.000Z' WHERE user_id=?", u.id);
   const e = await login(u.pn);
   const a = (await e.post('/api/assessment/start', { code: 'WB-MINI' })).body;
-  const answers = Object.fromEntries(a.items.map((i) => [i.id, i.dimension === 'SOUL' ? (i.code === 'MS2' ? 5 : 1) : 4]));
+  const answers = Object.fromEntries(a.items.map((i) => [i.id, i.dimension === 'SOUL' ? (i.code === 'PB_2_R' ? 4 : 1) : 4]));
   await e.put(`/api/assessment/${a.id}/answers`, { answers });
   const s = (await e.post(`/api/assessment/${a.id}/submit`)).body; assert.equal(s.tier, 1);
   const before = db.get("SELECT count(*) c FROM notifications WHERE type='REFERRAL'").c;

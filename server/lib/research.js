@@ -28,19 +28,23 @@ function summary(code, period, { target } = {}) {
   if (!d) return null;
   const minN = params.num('anonymity_min_n');
   const periods = db.all("SELECT DISTINCT period_code p FROM assessments WHERE instrument_id=? AND status='SUBMITTED'", d.ins.id).map((r) => r.p).sort();
-  const dims = R.DIMENSIONS.map((dim) => {
-    const all = d.items.filter((i) => i.dimension === dim && i.is_active);
+  // Reliabilitas dihitung per skala: subdimensi (bila instrumen memakainya) atau pilar.
+  const scaleOf = (i) => i.facet || i.dimension;
+  const scales = [...new Set(d.items.filter((i) => i.is_active).map(scaleOf))];
+  const dims = scales.map((sc) => {
+    const all = d.items.filter((i) => scaleOf(i) === sc && i.is_active);
+    const dim = all[0].dimension; const pts = R.pointsOf(all[0].answer_type);
     // Butir baru yang belum pernah dijawab tidak ikut perhitungan reliabilitas (ditandai noData).
     const answered = (i) => d.rows.some((r) => r.answers[i.id] != null);
     const its = all.filter(answered); const fresh = all.filter((i) => !answered(i));
     const raw = d.rows.map((r) => its.map((i) => r.answers[i.id] ?? null));
-    const matrix = d.rows.map((r) => its.map((i) => (r.answers[i.id] == null ? null : i.reverse ? 6 - r.answers[i.id] : r.answers[i.id]))).filter((row) => row.every((v) => v != null));
+    const matrix = d.rows.map((r) => its.map((i) => (r.answers[i.id] == null ? null : R.itemValue(i, r.answers[i.id], R.pointsOf(i.answer_type))))).filter((row) => row.every((v) => v != null));
     const stats = matrix.length ? S.itemAnalysis(matrix) : [];
-    return { dimension: dim, n: matrix.length, k: its.length, alpha: S.r3(S.cronbachAlpha(matrix)),
+    return { dimension: dim, scale: sc, label: R.FACETS[sc]?.name || R.DIM_LABEL[sc] || sc, points: pts, n: matrix.length, k: its.length, alpha: S.r3(S.cronbachAlpha(matrix)),
       items: its.map((i, j) => {
         const col = raw.map((r) => r[j]).filter((v) => v != null);
         const pct = (v) => (col.length ? Math.round((col.filter((x) => x === v).length / col.length) * 1000) / 10 : null);
-        return { code: i.code, text: i.text, indicator: i.indicator, reverse: !!i.reverse, redFlag: i.red_flag_threshold != null, mean: S.r3(stats[j]?.mean), sd: S.r3(stats[j]?.sd), citc: S.r3(stats[j]?.citc), alphaIfDeleted: S.r3(stats[j]?.alphaIfDeleted), floor: pct(1), ceiling: pct(5) };
+        return { code: i.code, text: i.text, indicator: i.indicator, reverse: !!i.reverse, redFlag: i.red_flag_threshold != null, mean: S.r3(stats[j]?.mean), sd: S.r3(stats[j]?.sd), citc: S.r3(stats[j]?.citc), alphaIfDeleted: S.r3(stats[j]?.alphaIfDeleted), floor: pct(1), ceiling: pct(R.pointsOf(i.answer_type)) };
       }).concat(fresh.map((i) => ({ code: i.code, text: i.text, indicator: i.indicator, reverse: !!i.reverse, redFlag: i.red_flag_threshold != null, noData: true }))) };
   });
   // Cakupan sampel per kelompok (disupresi bila < n minimal)
@@ -54,12 +58,12 @@ function summary(code, period, { target } = {}) {
   };
   const k = d.items.filter((i) => i.is_active).length;
   const tgt = target || Math.max(100, k * 5);
-  const flagged = dims.flatMap((x) => x.items.filter((i) => (i.citc != null && i.citc < 0.3) || (i.alphaIfDeleted != null && x.alpha != null && i.alphaIfDeleted > x.alpha) || (i.floor != null && i.floor > 15) || (i.ceiling != null && i.ceiling > 15)).map((i) => ({ ...i, dimension: x.dimension })));
+  const flagged = dims.flatMap((x) => x.items.filter((i) => (i.citc != null && i.citc < 0.3) || (i.alphaIfDeleted != null && x.alpha != null && i.alphaIfDeleted > x.alpha) || (i.floor != null && i.floor > 15) || (i.ceiling != null && i.ceiling > 15)).map((i) => ({ ...i, dimension: x.dimension, scale: x.scale, scaleLabel: x.label })));
   const alphas = dims.filter((x) => x.alpha != null);
   const readiness = [
-    { key: 'items', label: 'Butir per dimensi cukup (≥ 3)', ok: dims.every((x) => x.k >= 3), detail: dims.map((x) => `${x.dimension} ${x.k}`).join(' · ') },
+    { key: 'items', label: 'Butir per (sub)dimensi cukup (≥ 3)', ok: dims.every((x) => x.k >= 3), detail: dims.map((x) => `${x.scale} ${x.k}`).join(' · ') },
     { key: 'sample', label: `Ukuran sampel mencapai target (${tgt})`, ok: d.rows.length >= tgt, detail: `${d.rows.length} dari ${tgt} responden (${Math.min(100, Math.round((d.rows.length / tgt) * 100))}%)`, progress: Math.min(100, Math.round((d.rows.length / tgt) * 100)) },
-    { key: 'alpha', label: 'Reliabilitas setiap dimensi α ≥ 0,70', ok: alphas.length === 4 && alphas.every((x) => x.alpha >= 0.7), detail: dims.map((x) => `${x.dimension} ${x.alpha ?? '-'}`).join(' · ') },
+    { key: 'alpha', label: 'Reliabilitas setiap (sub)dimensi α ≥ 0,70', ok: alphas.length === dims.length && alphas.every((x) => x.alpha >= 0.7), detail: dims.map((x) => `${x.scale} ${x.alpha ?? '-'}`).join(' · ') },
     { key: 'items-quality', label: 'Tidak ada butir bermasalah (r < 0,30, α naik bila dihapus, floor/ceiling > 15%)', ok: flagged.length === 0, detail: flagged.length ? `${flagged.length} butir kandidat revisi` : 'Semua butir memenuhi' },
     { key: 'coverage', label: 'Cakupan kelompok merata (semua kelompok ≥ n minimal)', ok: Object.values(coverage).every((g) => g.every((x) => x.n != null)), detail: 'Lihat tabel cakupan sampel' },
     { key: 'final', label: 'Instrumen dikunci FINAL setelah expert judgement', ok: d.ins.status === 'FINAL', detail: `Status saat ini ${d.ins.status}` },

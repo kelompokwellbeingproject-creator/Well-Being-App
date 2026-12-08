@@ -237,27 +237,39 @@ router.put('/instruments/:id', SUPER, (req, res) => {
   db.run('UPDATE instruments SET name=?, version=?, status=?, description=?, is_active=? WHERE id=?', b.name, b.version, b.status, b.description, b.is_active ? 1 : 0, i.id);
   audit(req, 'INSTRUMENT_UPDATE', null, { id: i.id, status: b.status, version: b.version }); res.json({ ok: true });
 });
+// Validasi pilar/subdimensi/skala butir (dipakai form ubah & tambah soal).
+function itemShape(b) {
+  const facet = b.facet ? String(b.facet).toUpperCase() : null;
+  if (facet && !R.FACETS[facet]) return { error: 'Subdimensi tidak valid.' };
+  const dimension = facet ? R.FACETS[facet].pillar : b.dimension;
+  if (![...R.DIMENSIONS, 'CONTEXT'].includes(dimension)) return { error: 'Dimensi tidak valid.' };
+  if (b.dimension && facet && b.dimension !== dimension) return { error: `Subdimensi ${facet} termasuk pilar ${dimension}.` };
+  if (dimension === 'CONTEXT' && !facet) return { error: 'Butir konteks kerja wajib memiliki subdimensi (WDD/WDR).' };
+  const answer_type = b.answer_type || 'LIKERT5';
+  if (!R.ANSWER_TYPES[answer_type]) return { error: 'Skala jawaban tidak valid.' };
+  const pts = R.pointsOf(answer_type); const raw = b.red_flag_threshold;
+  const rf = raw === '' || raw == null ? null : V.intIn(raw, 1, pts);
+  if (rf === null && !(raw === '' || raw == null)) return { error: `Ambang red flag harus bilangan bulat 1–${pts}.` };
+  return { facet, dimension, answer_type, rf };
+}
 router.put('/items/:id', SUPER, (req, res) => {
   const it = db.get('SELECT * FROM items WHERE id=?', req.params.id); if (!it) return res.status(404).json({ error: 'Tidak ditemukan.' });
   const ins = db.get('SELECT * FROM instruments WHERE id=?', it.instrument_id);
   if (ins.status === 'FINAL') return res.status(409).json({ error: 'Instrumen FINAL terkunci. Buat versi baru untuk mengubah butir agar riwayat tetap valid.' });
-  const b = { ...it, ...req.body };
-  if (!R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Dimensi tidak valid.' });
-  const rf = b.red_flag_threshold === '' || b.red_flag_threshold == null ? null : V.intIn(b.red_flag_threshold, 1, 5);
-  if (rf === null && !(b.red_flag_threshold === '' || b.red_flag_threshold == null)) return res.status(400).json({ error: 'Ambang red flag harus bilangan bulat 1–5.' });
+  const b = { ...it, ...req.body }; if (!('facet' in (req.body || {}))) b.facet = it.facet;
+  const sh = itemShape(b); if (sh.error) return res.status(400).json({ error: sh.error });
   if (!String(b.text || '').trim()) return res.status(400).json({ error: 'Teks butir wajib diisi.' });
-  db.run('UPDATE items SET text=?, dimension=?, reverse=?, red_flag_threshold=?, is_active=?, order_no=?, indicator=?, tip=? WHERE id=?', String(b.text).slice(0, 400), b.dimension, b.reverse ? 1 : 0, rf, b.is_active ? 1 : 0, Number(b.order_no) || it.order_no, String(b.indicator || '').slice(0, 120) || null, String(b.tip || '').slice(0, 300) || null, it.id);
+  db.run('UPDATE items SET text=?, dimension=?, facet=?, answer_type=?, reverse=?, red_flag_threshold=?, is_active=?, order_no=?, indicator=?, tip=? WHERE id=?', String(b.text).slice(0, 400), sh.dimension, sh.facet, sh.answer_type, b.reverse ? 1 : 0, sh.rf, b.is_active ? 1 : 0, Number(b.order_no) || it.order_no, String(b.indicator || '').slice(0, 120) || null, String(b.tip || '').slice(0, 300) || null, it.id);
   audit(req, 'ITEM_UPDATE', null, { id: it.id, code: it.code }); res.json({ ok: true });
 });
 router.post('/instruments/:id/items', SUPER, (req, res) => {
   const ins = db.get('SELECT * FROM instruments WHERE id=?', req.params.id); if (!ins) return res.status(404).json({ error: 'Tidak ditemukan.' });
   if (ins.status === 'FINAL') return res.status(409).json({ error: 'Instrumen FINAL terkunci.' });
   const b = req.body || {};
-  if (!b.code || !b.text || !R.DIMENSIONS.includes(b.dimension)) return res.status(400).json({ error: 'Kode, teks, dan dimensi wajib diisi.' });
+  if (!b.code || !String(b.text || '').trim() || !/^[A-Za-z0-9._-]{1,10}$/.test(String(b.code))) return res.status(400).json({ error: 'Kode (maks. 10 karakter huruf/angka), teks, dan dimensi wajib diisi.' });
+  const sh = itemShape(b); if (sh.error) return res.status(400).json({ error: sh.error });
   const order = db.get('SELECT coalesce(max(order_no),0)+1 n FROM items WHERE instrument_id=?', ins.id).n;
-  const rfNew = b.red_flag_threshold ? V.intIn(b.red_flag_threshold, 1, 5) : null;
-  if (b.red_flag_threshold && rfNew === null) return res.status(400).json({ error: 'Ambang red flag harus bilangan bulat 1–5.' });
-  try { db.run('INSERT INTO items(instrument_id,code,dimension,text,reverse,red_flag_threshold,order_no,indicator,tip) VALUES(?,?,?,?,?,?,?,?,?)', ins.id, String(b.code).slice(0, 10), b.dimension, String(b.text).slice(0, 400), b.reverse ? 1 : 0, rfNew, order, String(b.indicator || '').slice(0, 120) || null, String(b.tip || '').slice(0, 300) || null); }
+  try { db.run('INSERT INTO items(instrument_id,code,dimension,facet,answer_type,text,reverse,red_flag_threshold,order_no,indicator,tip) VALUES(?,?,?,?,?,?,?,?,?,?,?)', ins.id, String(b.code), sh.dimension, sh.facet, sh.answer_type, String(b.text).slice(0, 400), b.reverse ? 1 : 0, sh.rf, order, String(b.indicator || '').slice(0, 120) || null, String(b.tip || '').slice(0, 300) || null); }
   catch { return res.status(400).json({ error: 'Kode butir sudah ada.' }); }
   audit(req, 'ITEM_CREATE', null, { instrument: ins.code, code: b.code }); res.json({ ok: true });
 });
@@ -291,6 +303,7 @@ router.put('/params', SUPER, (req, res) => {
       if (v === '' || !Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ error: `Nilai "${row.label}" harus angka ${lo}–${hi}.` });
     }
     if (k === 'period_months' && !R.parseMonths(v).length) return res.status(400).json({ error: 'Bulan periode tidak valid (contoh: 5,10).' });
+    if (k === 'entrance_instrument' && !db.get("SELECT 1 FROM instruments WHERE code=? AND is_active=1 AND status IN ('PILOT','FINAL')", v)) return res.status(400).json({ error: 'Instrumen mini harus instrumen aktif berstatus PILOT/FINAL.' });
     if (k === 'periodic_instrument' && !db.get("SELECT 1 FROM instruments WHERE code=? AND is_active=1 AND status IN ('PILOT','FINAL')", v)) return res.status(400).json({ error: 'Instrumen periodik harus instrumen aktif berstatus PILOT/FINAL.' });
     if (k === 'demo_date' && v && !require('../lib/validate').isYmd(v)) return res.status(400).json({ error: 'Format tanggal simulasi YYYY-MM-DD.' });
     if (k === 'emergency_contact' && !v) return res.status(400).json({ error: 'Kontak darurat tidak boleh kosong.' });
@@ -402,13 +415,13 @@ router.post('/jobs/run', SUPER, (req, res) => { const r = jobs.runAll(); audit(r
 
 // ---------------- Mode piloting / riset ----------------
 router.get('/research/summary', SUPER, (req, res) => {
-  const out = RS.summary(req.query.instrument || 'WB-SA30', req.query.period || null, { target: Number(req.query.target) || null });
+  const out = RS.summary(req.query.instrument || 'WBA-34', req.query.period || null, { target: Number(req.query.target) || null });
   if (!out) return res.status(404).json({ error: 'Instrumen tidak ditemukan.' });
   audit(req, 'RESEARCH_SUMMARY', null, { instrument: out.instrument.code, period: req.query.period || 'ALL' });
   res.json(out);
 });
 router.get('/research/export.csv', SUPER, (req, res) => {
-  const d = RS.researchRows(req.query.instrument || 'WB-SA30', req.query.period || null);
+  const d = RS.researchRows(req.query.instrument || 'WBA-34', req.query.period || null);
   if (!d) return res.status(404).json({ error: 'Instrumen tidak ditemukan.' });
   if (d.rows.length < params.num('anonymity_min_n')) return res.status(400).json({ error: `Ekspor ditolak: responden kurang dari ${params.num('anonymity_min_n')} orang (risiko re-identifikasi).` });
   const now = params.now();

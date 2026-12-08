@@ -4,8 +4,8 @@ const db = require('../db');
 
 const DEFAULTS = [
   // key, value, label, unit, group, rule
-  ['cutoff_baik', '70', 'Batas bawah kategori Baik (skor 0-100)', 'skor', 'Skoring', 'Kategori'],
-  ['cutoff_penguatan', '50', 'Batas bawah kategori Perlu Penguatan (di bawahnya = Perlu Dukungan)', 'skor', 'Skoring', 'Kategori'],
+  ['cutoff_baik', '66.7', 'Batas bawah kategori Baik (skor 0-100; hasil piloting: rata-rata butir ≥ 3,00 dari 4)', 'skor', 'Skoring', 'Kategori'],
+  ['cutoff_penguatan', '33.3', 'Batas bawah kategori Perlu Penguatan / Cukup (di bawahnya = Perlu Dukungan; piloting: rata-rata < 2,00)', 'skor', 'Skoring', 'Kategori'],
   ['trend_delta', '5', 'Selisih skor minimal untuk disebut naik/turun', 'poin', 'Skoring', 'BR-02'],
   ['max_recommendations', '5', 'Maksimal rekomendasi di beranda', 'program', 'Rekomendasi', 'BR-06'],
   ['hsc_contact_workdays', '3', 'SLA HSC menghubungi pegawai (Tingkat 1)', 'hari kerja', 'Risiko tinggi', 'BR-08'],
@@ -16,8 +16,9 @@ const DEFAULTS = [
   ['nudge_max_per_month', '2', 'Maksimal pengingat app per bulan', 'kali', 'Partisipasi', 'BR-13'],
   ['draft_retention_days', '7', 'Masa simpan draf assessment', 'hari', 'Assessment', 'BR-17'],
   ['voluntary_retake_days', '30', 'Jeda minimal pengisian ulang sukarela', 'hari', 'Assessment', 'BR-18'],
-  ['period_months', '5,10', 'Bulan jendela pengisian periodik (Mei, Oktober)', 'bulan', 'Assessment', 'BR-15'],
-  ['periodic_instrument', 'WB-MINI', 'Instrumen untuk pengisian periodik', 'kode', 'Assessment', 'BR-15'],
+  ['period_months', '3,6,9,12', 'Bulan jendela assessment triwulanan (bulan terakhir tiap TW: Mar, Jun, Sep, Des)', 'bulan', 'Assessment', 'BR-15'],
+  ['periodic_instrument', 'WBA-34', 'Instrumen assessment triwulanan (lengkap)', 'kode', 'Assessment', 'BR-15'],
+  ['entrance_instrument', 'WB-MINI', 'Instrumen mini assessment (pertama kali & pengisian ulang sukarela)', 'kode', 'Assessment', 'BR-15'],
   ['anonymity_min_n', '5', 'Minimal responden agar data agregat ditampilkan', 'orang', 'Privasi', 'Anonimitas'],
   ['critical_pct', '30', 'Ambang % pekerja "Perlu Dukungan" pada satu aspek untuk notifikasi intervensi unit', '%', 'Monitoring', 'Notifikasi'],
   ['early_career_max_years', '4', 'Batas masa kerja Early Career', 'tahun', 'Financial', 'BR-05'],
@@ -72,7 +73,8 @@ const META = {
   nudge_max_per_month: { icon: 'bell', help: 'Batas pengingat per bulan agar pegawai tidak merasa terganggu.', type: 'number' },
   draft_retention_days: { icon: 'clock', help: 'Jawaban assessment yang belum dikirim akan dihapus otomatis setelah sekian hari.', type: 'number' },
   voluntary_retake_days: { icon: 'refresh', help: 'Jeda minimal sebelum pegawai boleh mengisi ulang assessment secara sukarela di luar periode.', type: 'number' },
-  period_months: { icon: 'calendar', help: 'Bulan dibukanya pengisian periodik (angka bulan dipisah koma). Contoh: 5,10 = Mei & Oktober.', type: 'months' },
+  period_months: { icon: 'calendar', help: 'Bulan dibukanya pengisian periodik (angka bulan dipisah koma). Contoh: 3,6,9,12 = akhir setiap triwulan; 5,10 = Mei & Oktober.', type: 'months' },
+  entrance_instrument: { icon: 'file', help: 'Mini assessment (12 butir terbaik hasil piloting) untuk pengguna baru dan pengisian ulang sukarela di luar jendela triwulan.', type: 'instrument' },
   periodic_instrument: { icon: 'file', help: 'Instrumen yang dipakai pada pengisian periodik. Hanya instrumen aktif berstatus PILOT/FINAL.', type: 'instrument' },
   anonymity_min_n: { icon: 'lock', help: 'Data agregat hanya tampil bila jumlah responden mencapai angka ini. Minimal 5 dan tidak dapat diturunkan (perlindungan privasi).', type: 'number' },
   critical_pct: { icon: 'activity', help: 'Bila persentase pegawai "Perlu Dukungan" pada satu aspek mencapai ambang ini, unit ditandai kritis dan pimpinan/RO diberi notifikasi.', type: 'slider' },

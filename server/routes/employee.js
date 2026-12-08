@@ -175,7 +175,7 @@ router.post('/assessment/start', (req, res) => {
   res.json({
     id: a.id, mode: e.mode, updated_at: a.updated_at,
     instrument: { code: ins.code, name: ins.name, version: ins.version, status: ins.status, description: ins.description },
-    items: ins.items.map((i) => ({ id: i.id, code: i.code, dimension: i.dimension, text: i.text })), // ambang red flag tidak dikirim ke klien
+    items: ins.items.map((i) => ({ id: i.id, code: i.code, dimension: i.dimension, facet: i.facet, text: i.text, answer_type: i.answer_type || 'LIKERT5', options: R.ANSWER_TYPES[i.answer_type || 'LIKERT5'].labels })), // ambang red flag tidak dikirim ke klien
     answers,
   });
 });
@@ -188,11 +188,11 @@ function ownDraft(req, res) {
 }
 router.put('/assessment/:id/answers', (req, res) => {
   const a = ownDraft(req, res); if (!a) return;
-  const valid = new Set(db.all('SELECT id FROM items WHERE instrument_id=?', a.instrument_id).map((r) => r.id));
+  const valid = new Map(db.all('SELECT id, answer_type FROM items WHERE instrument_id=?', a.instrument_id).map((r) => [r.id, R.pointsOf(r.answer_type)]));
   db.tx(() => {
     for (const [k, v] of Object.entries(req.body?.answers || {})) {
       const id = Number(k), val = Number(v);
-      if (!valid.has(id) || !(val >= 1 && val <= 5)) continue;
+      if (!valid.has(id) || !Number.isInteger(val) || val < 1 || val > valid.get(id)) continue;
       db.run('INSERT INTO answers VALUES(?,?,?) ON CONFLICT(assessment_id,item_id) DO UPDATE SET value=excluded.value', a.id, id, val);
     }
     db.run('UPDATE assessments SET updated_at=? WHERE id=?', iso(), a.id);
@@ -210,6 +210,12 @@ router.post('/assessment/:id/submit', (req, res) => {
 });
 
 // ---------------- Hasil (BR-01, BR-02, BR-16) ----------------
+/** Skor satu butir 0-100 + status (Kuat = setuju/positif, Cukup = satu tingkat di bawahnya, Perhatian = sisanya). */
+function itemScore(r) {
+  const pts = R.pointsOf(r.answer_type); const v = R.itemValue(r, r.value, pts);
+  return { score: Math.round(((v - 1) / (pts - 1)) * 1000) / 10, status: v >= pts - 1 ? 'KUAT' : v >= pts - 2 ? 'CUKUP' : 'PERHATIAN' };
+}
+const facetList = (fs, dim) => Object.entries(fs).filter(([, x]) => !dim || x.pillar === dim).map(([code, x]) => ({ code, name: R.FACETS[code]?.name || code, label: R.FACETS[code]?.label || code, ...x }));
 router.get('/results', (req, res) => {
   const list = W.submitted(req.user.id).map((a) => ({ id: a.id, instrument: a.instrument_name, period: a.period_code, periodLabel: R.periodLabel(a.period_code), at: a.submitted_at, voluntary: !!a.is_voluntary, overall: a.overall, dims: W.dimsOf(a.id) }));
   res.json(list);
@@ -224,7 +230,7 @@ router.get('/results/:id', (req, res) => {
   const cmp = prev ? R.compareScores(prev, dims, params.num('trend_delta')) : null;
   const referral = db.get('SELECT id, tier, status FROM referrals WHERE assessment_id=? AND user_id=?', a.id, req.user.id);
   res.json({ id: a.id, instrument: a.instrument_name, period: a.period_code, periodLabel: R.periodLabel(a.period_code), at: a.submitted_at, overall: a.overall,
-    dims, compare: cmp, prevPeriodLabel: list[idx + 1] ? R.periodLabel(list[idx + 1].period_code) : null, isLatest: idx === 0, referral,
+    dims, facets: facetList(W.facetsOf(a.id)), compare: cmp, prevPeriodLabel: list[idx + 1] ? R.periodLabel(list[idx + 1].period_code) : null, isLatest: idx === 0, referral,
     cutoffs: W.cutoffs() });
 });
 
@@ -237,19 +243,16 @@ router.get('/results/:id/dimension/:dim', (req, res) => {
   if (!a) return bad(res, 'Hasil tidak ditemukan.', 404);
   const dims = W.dimsOf(a.id);
   if (!dims[dim]) return bad(res, 'Pilar ini belum dinilai pada assessment tersebut.', 404);
-  const rows = db.all(`SELECT i.code, i.text, i.indicator, i.tip, i.reverse, an.value FROM answers an JOIN items i ON i.id=an.item_id
+  const rows = db.all(`SELECT i.code, i.text, i.indicator, i.tip, i.reverse, i.answer_type, i.facet, an.value FROM answers an JOIN items i ON i.id=an.item_id
     WHERE an.assessment_id=? AND i.dimension=? ORDER BY i.order_no`, a.id, dim);
-  const indicators = rows.map((r) => {
-    const v = r.reverse ? 6 - r.value : r.value;
-    const score = ((v - 1) / 4) * 100;
-    return { code: r.code, indicator: r.indicator || r.text, text: r.text, tip: r.tip, answer: r.value, score, status: score >= 75 ? 'KUAT' : score >= 50 ? 'CUKUP' : 'PERHATIAN' };
-  }).sort((x, y) => x.score - y.score);
+  const indicators = rows.map((r) => ({ code: r.code, indicator: r.indicator || r.text, text: r.text, tip: r.tip, facet: r.facet, answer: r.value,
+    answerLabel: R.ANSWER_TYPES[r.answer_type || 'LIKERT5'].labels[r.value - 1], ...itemScore(r) })).sort((x, y) => x.score - y.score);
   const idx = list.indexOf(a);
   const prev = list[idx + 1] ? W.dimsOf(list[idx + 1].id)[dim] : null;
   const recs = R.recommend({ dims: { [dim]: dims[dim] }, stage: W.careerStageOf(req.user), programs: W.programsFor(req.user), map: db.all('SELECT * FROM recommendation_map'),
     participated: W.participatedSet(req.user.id), max: 3, ongoing: W.ongoingPrograms(req.user).filter((p) => p.dimension === dim) });
   res.json({ id: a.id, dimension: dim, period: a.period_code, periodLabel: R.periodLabel(a.period_code), instrument: a.instrument_name, at: a.submitted_at,
-    score: dims[dim].score, category: dims[dim].category, prev: prev ? { score: prev.score, category: prev.category, periodLabel: R.periodLabel(list[idx + 1].period_code) } : null,
+    score: dims[dim].score, category: dims[dim].category, facets: facetList(W.facetsOf(a.id), dim), prev: prev ? { score: prev.score, category: prev.category, periodLabel: R.periodLabel(list[idx + 1].period_code) } : null,
     indicators, recommendations: recs });
 });
 
@@ -257,11 +260,8 @@ router.get('/results/:id/dimension/:dim', (req, res) => {
 // Ringkasan 4 aspek + makna + saran psikologis/kebiasaan + program & kegiatan BRI + rencana 30 hari + kontak dukungan.
 const ADVICE = require('../data/advice');
 function indicatorsOf(assessmentId, dim) {
-  return db.all(`SELECT i.code, i.text, i.indicator, i.tip, i.reverse, an.value FROM answers an JOIN items i ON i.id=an.item_id
-    WHERE an.assessment_id=? AND i.dimension=? ORDER BY i.order_no`, assessmentId, dim).map((r) => {
-    const v = r.reverse ? 6 - r.value : r.value; const score = ((v - 1) / 4) * 100;
-    return { indicator: r.indicator || r.text, tip: r.tip, score, status: score >= 75 ? 'KUAT' : score >= 50 ? 'CUKUP' : 'PERHATIAN' };
-  });
+  return db.all(`SELECT i.code, i.text, i.indicator, i.tip, i.reverse, i.answer_type, an.value FROM answers an JOIN items i ON i.id=an.item_id
+    WHERE an.assessment_id=? AND i.dimension=? ORDER BY i.order_no`, assessmentId, dim).map((r) => ({ indicator: r.indicator || r.text, tip: r.tip, ...itemScore(r) }));
 }
 router.get('/my-report', (req, res) => {
   const u = req.user;
@@ -278,7 +278,7 @@ router.get('/my-report', (req, res) => {
   const aspects = R.DIMENSIONS.map((dim) => {
     const d = dimsNow[dim]; if (!d) return { dimension: dim, assessed: false, label: ADVICE[dim].label };
     // indikator dari assessment terbaru yang menilai aspek ini (SA30 lebih rinci bila ada pada periode yang sama)
-    const src = list.find((a) => a.period_code === latest.period_code && a.instrument_code === 'WB-SA30') || latest;
+    const src = list.find((a) => a.period_code === latest.period_code && a.instrument_code === 'WBA-34') || latest;
     const ind = indicatorsOf(src.id, dim).sort((a, b) => a.score - b.score);
     const adv = ADVICE[dim][d.category];
     const recs = R.recommend({ dims: { [dim]: d }, stage, programs, map, participated: part, max: 3, ongoing: ongoing.filter((p) => p.dimension === dim) });
@@ -286,6 +286,7 @@ router.get('/my-report', (req, res) => {
     const events = upcoming.filter((e) => e.dimension === dim && (recIds.has(e.program_id) || d.category !== 'BAIK')).slice(0, 3).map(({ target, ...e }) => e);
     const prev = dimsPrev[dim];
     return { dimension: dim, assessed: true, label: ADVICE[dim].label, tag: ADVICE[dim].tag, score: d.score, category: d.category,
+      facets: facetList(W.facetsOf(src.id), dim),
       prev: prev ? { score: prev.score, category: prev.category } : null, makna: adv.makna, psikologis: adv.psikologis, kebiasaan: adv.kebiasaan,
       strengths: ind.filter((i) => i.status === 'KUAT').slice(-2).reverse().map((i) => i.indicator),
       focus: ind.filter((i) => i.status === 'PERHATIAN').slice(0, 3).map((i) => ({ indicator: i.indicator, tip: i.tip })),
@@ -307,6 +308,7 @@ router.get('/my-report', (req, res) => {
   res.json({
     user: { name: u.name, unit: u.unit_name, position: u.position, stage: R.STAGE_LABEL[stage] },
     period: latest.period_code, periodLabel: R.periodLabel(latest.period_code), instrument: latest.instrument_name, submittedAt: latest.submitted_at, cutoffs: W.cutoffs(),
+    context: facetList(W.facetsOf((list.find((x) => x.period_code === latest.period_code && x.instrument_code === 'WBA-34') || latest).id), 'CONTEXT'),
     prevPeriodLabel: prevA ? R.periodLabel(prevA.period_code) : null, aspects, priority: ranked.map((a) => a.dimension), plan, needSupport,
     support: { emergency: params.str('emergency_contact'), services: [
       { label: 'Teman Cerita — psikolog HSC (rahasia)', href: '#/booking/HSC' }, { label: 'Konsultasi keuangan dengan CFP', href: '#/booking/CFP' },

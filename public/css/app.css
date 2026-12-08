@@ -724,3 +724,6 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .admin-tile:hover { border-color: #0A7BD8; }
 @media (max-width: 720px) { .quad-legend { grid-template-columns: 1fr; } .admin-hero .admin-mascots { display: none; } .dash2 .card-head { flex-wrap: wrap; } }
 @media print { .dl-tools, .dash-filter button { display: none !important; } }
+.fct { padding: 6px 0; } .fct-ctx { background: #F4F6FB; border-radius: 12px; padding: 12px; }
+.bk-facets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin: 8px 0 12px; }
+.bk-fbar { height: 8px; border-radius: 99px; background: #EEF2F8; overflow: hidden; margin-top: 3px; } .bk-fbar i { display: block; height: 100%; border-radius: 99px; }

@@ -13,6 +13,7 @@ Satu sumber data: `GET /api/analytics/story?view=&unit=&tw=&groupBy=` (agregat, 
 |---|---|
 | Cerita dari data | Narasi otomatis: indeks & selisih TW, aspek terkuat/terlemah, perubahan terbesar, unit prioritas, partisipasi rendah, program teratas, tren mood. |
 | Hasil keseluruhan | Kartu per aspek: skor, keterangan Baik / Perlu Penguatan / Perlu Dukungan **di atas** batang bertumpuk, perbandingan vs TW sebelumnya **di bawah**. |
+| Subdimensi & konteks kerja | Tabel 8 subdimensi WBA-34 (skor, sebaran kategori, % Perlu Dukungan, selisih vs TW sebelumnya); hanya subdimensi dengan n ≥ minimal. |
 | Kuadran pencapaian unit | X = partisipasi assessment, Y = indeks. Garis = target partisipasi (dapat diubah, default 80%) & rata-rata indeks. 4 ruang: Teladan, Prioritas intervensi, Dorong partisipasi, Perhatian ganda. |
 | Tren aspek per TW | Hingga 6 TW; tiap TW memakai periode assessment yang berlaku di akhir TW. |
 | Rincian unit | Batang horizontal berwarna kategori. Filter: rincian per (wilayah/unit/UKO/jenis UKO/demografi*), metrik (indeks atau aspek), kategori, urutan, jumlah tampil, target partisipasi, pencarian. |
@@ -22,6 +23,8 @@ Satu sumber data: `GET /api/analytics/story?view=&unit=&tw=&groupBy=` (agregat, 
 \* Rincian demografis RO butuh izin CTR (BR-11); bila ditolak, filter kembali ke pilihan sebelumnya.
 
 **Unduh untuk bisnis:** setiap kartu punya tombol PNG (grafik + judul), CSV (aman dari formula injection), **Salin** (TSV → tempel ke Excel/PowerPoint), dan **Unduh dashboard (Excel)** berisi semua kartu + lembar Info. Unduhan dicatat di audit (`POST /api/analytics/export-log` → `EXPORT_AGGREGATE`).
+
+Dashboard **Hasil Piloting** (`#/ctr/pilot`, desain yang sama) dijelaskan di [14-hasil-piloting.md](14-hasil-piloting.md).
 
 ## Privasi
 - Kelompok/minggu/bulan dengan n < `anonymity_min_n` disembunyikan (termasuk supresi komplementer di rincian unit); program yang semua bulannya < n minimal tidak ditampilkan.

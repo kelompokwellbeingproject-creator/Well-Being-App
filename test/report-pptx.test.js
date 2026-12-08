@@ -72,7 +72,7 @@ test('Laporan TW tanpa siklus monitoring (TW III 2026) tetap tersusun', async ()
   const { buildReportPptx } = await import('../public/js/report-pptx.js');
   const get = await as('81000006');
   const d = await get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q3');
-  assert.equal(d.cycle, null); assert.equal(d.case, null); assert.equal(d.periodLabel, 'Mei 2026');
+  assert.equal(d.cycle, null); assert.equal(d.case, null); assert.equal(d.periodLabel, 'September 2026'); // assessment triwulanan: TW III memakai jendela September
   const out = await buildReportPptx(TEMPLATE, 'RO', d, ctx);
   assert.ok(out.slides >= 10);
   const n = await (await as('80000001'))('/api/monitoring/report?ro=NASIONAL&tw=2026-Q3');

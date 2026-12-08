@@ -19,6 +19,9 @@ const consentActive = (userId) => { const c = consentOf(userId); return !!(c && 
 function dimsOf(assessmentId) {
   return Object.fromEntries(db.all('SELECT dimension,score,category FROM scores WHERE assessment_id=?', assessmentId).map((r) => [r.dimension, { score: r.score, category: r.category }]));
 }
+function facetsOf(assessmentId) {
+  return Object.fromEntries(db.all('SELECT facet,pillar,score,category FROM facet_scores WHERE assessment_id=?', assessmentId).map((r) => [r.facet, { pillar: r.pillar, score: r.score, category: r.category }]));
+}
 function submitted(userId) {
   return db.all(`SELECT a.*, i.code instrument_code, i.name instrument_name FROM assessments a JOIN instruments i ON i.id=a.instrument_id
     WHERE a.user_id=? AND a.status='SUBMITTED' ORDER BY a.submitted_at DESC`, userId);
@@ -42,13 +45,14 @@ function eligibility(user) {
   const list = submitted(user.id);
   const curPeriod = R.periodOf(now, months());
   const windowOpen = R.isWindowOpen(now, months());
-  const periodic = params.str('periodic_instrument') || 'WB-MINI';
-  if (!list.length) return { allowed: true, mode: 'ENTRANCE', instrument: 'WB-MINI', message: 'Assessment awal untuk personalisasi aplikasimu.' };
+  const periodic = params.str('periodic_instrument') || 'WBA-34';
+  const mini = params.str('entrance_instrument') || 'WB-MINI';
+  if (!list.length) return { allowed: true, mode: 'ENTRANCE', instrument: mini, message: 'Assessment awal singkat untuk personalisasi aplikasimu.' };
   const last = list[0];
   if (windowOpen && !list.some((a) => a.period_code === curPeriod)) return { allowed: true, mode: 'PERIODIC', instrument: periodic, period: curPeriod, message: `Saatnya cek kondisi wellbeing periode ${R.periodLabel(curPeriod)}.` };
   const minDays = params.num('voluntary_retake_days');
   const since = daysBetween(last.submitted_at, now);
-  if (since >= minDays) return { allowed: true, mode: 'VOLUNTARY', instrument: periodic, message: 'Kamu boleh mengisi ulang secara sukarela, misalnya setelah ada perubahan besar dalam hidup.' };
+  if (since >= minDays) return { allowed: true, mode: 'VOLUNTARY', instrument: mini, message: 'Kamu boleh mengisi ulang secara sukarela, misalnya setelah ada perubahan besar dalam hidup.' };
   const next = new Date(+new Date(last.submitted_at) + minDays * 864e5);
   return { allowed: false, reason: 'TOO_SOON', nextAllowed: next.toISOString(), message: `Pengisian ulang sukarela bisa dilakukan minimal ${minDays} hari setelah pengisian terakhir.` };
 }
@@ -86,6 +90,7 @@ function submitAssessment(user, assessment) {
     db.run("UPDATE assessments SET status='SUBMITTED', period_code=?, is_voluntary=?, red_flag=?, overall=?, submitted_at=?, updated_at=? WHERE id=?",
       period, elig.mode === 'VOLUNTARY' ? 1 : 0, res.redFlag ? 1 : 0, res.overall, now.toISOString(), now.toISOString(), assessment.id);
     for (const [d, s] of Object.entries(res.dims)) db.run('INSERT OR REPLACE INTO scores VALUES(?,?,?,?)', assessment.id, d, s.score, s.category);
+    for (const [f, s] of Object.entries(res.facets)) db.run('INSERT OR REPLACE INTO facet_scores VALUES(?,?,?,?,?)', assessment.id, f, s.pillar, s.score, s.category);
     if (tier) referralId = openReferral(user, assessment.id, tier);
   });
   return { id: assessment.id, period, tier, referralId, ...res };
@@ -165,6 +170,6 @@ function recommendationsFor(user, result = latestResult(user.id)) {
 }
 
 module.exports = { PROGRAM_ORDER, programVisible,
-  cutoffs, months, consentOf, consentActive, dimsOf, submitted, latestResult, careerStageOf, eligibility, cleanupDrafts,
+  cutoffs, months, consentOf, consentActive, dimsOf, facetsOf, submitted, latestResult, careerStageOf, eligibility, cleanupDrafts,
   instrumentByCode, submitAssessment, respondTier1, participatedSet, programsFor, ongoingPrograms, recommendationsFor, leastBusyProvider, nowIso,
 };

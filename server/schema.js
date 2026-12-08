@@ -32,13 +32,13 @@ CREATE TABLE IF NOT EXISTS consents(
 
 CREATE TABLE IF NOT EXISTS instruments(
   id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL,
-  version TEXT NOT NULL, status TEXT NOT NULL, description TEXT, is_active INTEGER NOT NULL DEFAULT 1);
+  version TEXT NOT NULL, status TEXT NOT NULL, description TEXT, is_active INTEGER NOT NULL DEFAULT 1, source TEXT);
 
 CREATE TABLE IF NOT EXISTS items(
   id INTEGER PRIMARY KEY, instrument_id INTEGER NOT NULL REFERENCES instruments(id),
-  code TEXT NOT NULL, dimension TEXT NOT NULL CHECK(dimension IN ('PHYSIC','SOUL','SOCIAL','FINANCIAL')),
+  code TEXT NOT NULL, dimension TEXT NOT NULL CHECK(dimension IN ('PHYSIC','SOUL','SOCIAL','FINANCIAL','CONTEXT')),
   text TEXT NOT NULL, indicator TEXT, tip TEXT, reverse INTEGER NOT NULL DEFAULT 0, red_flag_threshold INTEGER,
-  order_no INTEGER NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, UNIQUE(instrument_id, code));
+  order_no INTEGER NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, facet TEXT, answer_type TEXT NOT NULL DEFAULT 'LIKERT5', UNIQUE(instrument_id, code));
 
 CREATE INDEX IF NOT EXISTS ix_consents_user ON consents(user_id, id);
 CREATE TABLE IF NOT EXISTS assessments(
@@ -58,6 +58,17 @@ CREATE TABLE IF NOT EXISTS scores(
   assessment_id INTEGER NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
   dimension TEXT NOT NULL, score REAL NOT NULL, category TEXT NOT NULL,
   PRIMARY KEY(assessment_id, dimension));
+
+-- Skor subdimensi (facet) — termasuk konteks kerja (CONTEXT) yang tidak masuk skor pilar.
+CREATE TABLE IF NOT EXISTS facet_scores(
+  assessment_id INTEGER NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
+  facet TEXT NOT NULL, pillar TEXT NOT NULL, score REAL NOT NULL, category TEXT NOT NULL,
+  PRIMARY KEY(assessment_id, facet));
+
+-- Dataset hasil piloting / studi eksternal: HANYA agregat (N >= batas anonimitas), tanpa data individu.
+CREATE TABLE IF NOT EXISTS pilot_datasets(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, period_label TEXT, n INTEGER NOT NULL, data TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1, created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS referrals(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

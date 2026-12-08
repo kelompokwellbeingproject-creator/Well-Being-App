@@ -32,9 +32,10 @@ let latestCache = { sig: null, rows: null };
 function allLatestRows() {
   const sig = Object.values(db.get("SELECT count(*) c, coalesce(max(id),0) m, coalesce(max(submitted_at),'') t FROM assessments WHERE status='SUBMITTED'")).join('|');
   if (latestCache.sig !== sig) {
-    latestCache = { sig, rows: db.all(`SELECT x.id, x.user_id, x.period_code, s.dimension, s.score, s.category FROM (
-      SELECT a.id, a.user_id, a.period_code, ROW_NUMBER() OVER (PARTITION BY a.user_id, a.period_code ORDER BY a.submitted_at DESC) rn
-      FROM assessments a WHERE a.status='SUBMITTED') x JOIN scores s ON s.assessment_id=x.id WHERE x.rn=1`) };
+    latestCache = { sig, rows: db.all(`WITH x AS (SELECT a.id, a.user_id, a.period_code, ROW_NUMBER() OVER (PARTITION BY a.user_id, a.period_code ORDER BY a.submitted_at DESC) rn
+      FROM assessments a WHERE a.status='SUBMITTED')
+      SELECT x.id, x.user_id, x.period_code, 'D' kind, s.dimension, s.score, s.category FROM x JOIN scores s ON s.assessment_id=x.id WHERE x.rn=1
+      UNION ALL SELECT x.id, x.user_id, x.period_code, 'F' kind, f.facet, f.score, f.category FROM x JOIN facet_scores f ON f.assessment_id=x.id WHERE x.rn=1`) };
   }
   return latestCache.rows;
 }
@@ -46,8 +47,8 @@ function latestPerPeriod(userIds) {
   for (const r of rows) {
     if (!set.has(r.user_id)) continue;
     const k = r.id;
-    if (!out.has(k)) out.set(k, { user_id: r.user_id, period: r.period_code, dims: {} });
-    out.get(k).dims[r.dimension] = { score: r.score, category: r.category };
+    if (!out.has(k)) out.set(k, { user_id: r.user_id, period: r.period_code, dims: {}, facets: {} });
+    out.get(k)[r.kind === 'F' ? 'facets' : 'dims'][r.dimension] = { score: r.score, category: r.category };
   }
   return [...out.values()];
 }
@@ -65,8 +66,17 @@ function summarize(results) {
       pct: Object.fromEntries(Object.entries(dist).map(([k, c]) => [k, Math.round((c / vals.length) * 1000) / 10])),
     };
   }
+  // Subdimensi (instrumen hasil piloting) termasuk konteks kerja; hanya dihitung dari responden yang memilikinya.
+  const facets = {};
+  for (const f of R.FACET_CODES) {
+    const vals = results.map((r) => r.facets?.[f]).filter(Boolean);
+    if (vals.length < params.num('anonymity_min_n')) continue; // subset (mis. pengisi mini) terlalu kecil → tidak ditampilkan
+    const dist = { BAIK: 0, PENGUATAN: 0, DUKUNGAN: 0 }; vals.forEach((v) => dist[v.category]++);
+    facets[f] = { n: vals.length, avg: Math.round((vals.reduce((a, v) => a + v.score, 0) / vals.length) * 10) / 10,
+      pct: Object.fromEntries(Object.entries(dist).map(([k, c]) => [k, Math.round((c / vals.length) * 1000) / 10])) };
+  }
   const avgs = Object.values(dims).map((d) => d.avg);
-  return { n, dims, overall: avgs.length ? Math.round((avgs.reduce((a, b) => a + b, 0) / avgs.length) * 10) / 10 : null };
+  return { n, dims, facets, overall: avgs.length ? Math.round((avgs.reduce((a, b) => a + b, 0) / avgs.length) * 10) / 10 : null };
 }
 
 function groupRows(pop, results, groupBy, rootUnit) {
@@ -99,7 +109,8 @@ function groupRows(pop, results, groupBy, rootUnit) {
     const rs = results.filter((r) => g.test(byUser.get(r.user_id)));
     const s = summarize(rs);
     return { id: g.id, name: g.name, n: s.n, population: pop.filter(g.test).length, overall: s.overall,
-      dims: Object.fromEntries(Object.entries(s.dims).map(([d, v]) => [d, { avg: v.avg, dukungan: v.pct.DUKUNGAN }])) };
+      dims: Object.fromEntries(Object.entries(s.dims).map(([d, v]) => [d, { avg: v.avg, dukungan: v.pct.DUKUNGAN }])),
+      facets: Object.fromEntries(Object.entries(s.facets).map(([f, v]) => [f, { avg: v.avg, dukungan: v.pct.DUKUNGAN }])) };
   }).filter((r) => r.population > 0);
   return R.suppress(rows, params.num('anonymity_min_n'));
 }
@@ -153,7 +164,7 @@ function overview(o) {
   if (s.n < minN) return { ...base, suppressed: true, n: null, trend, participation: pop.length >= minN ? participation(ids) : null };
   const alerts = Object.entries(s.dims).filter(([, v]) => v.pct.DUKUNGAN >= critical).map(([d, v]) => ({ dimension: d, pct: v.pct.DUKUNGAN, message: `${v.pct.DUKUNGAN}% pekerja berada pada kategori Perlu Dukungan di aspek ${R.DIM_LABEL[d]}.` }));
   return {
-    ...base, suppressed: false, n: s.n, responseRate: Math.round((s.n / pop.length) * 1000) / 10, overall: s.overall, dims: s.dims, trend, alerts,
+    ...base, suppressed: false, n: s.n, responseRate: Math.round((s.n / pop.length) * 1000) / 10, overall: s.overall, dims: s.dims, facets: s.facets, trend, alerts,
     breakdown: o.groupBy ? groupRows(pop, cur, o.groupBy, o.rootUnit) : [],
     mood: moodWeekly(ids), participation: participation(ids),
   };
@@ -255,7 +266,7 @@ function story(o) {
   // Tren aspek per TW (6 TW terakhir s.d. TW terpilih)
   const idx = tws.findIndex((t) => t.code === tw.code);
   const twTrend = tws.slice(idx, idx + 6).reverse().map((t) => { const p = periodForTw(t.code); const x = p ? sumOf(p) : null;
-    return { tw: t.label, code: t.code, period: p, periodLabel: R.periodLabel(p), suppressed: !x, overall: x?.overall ?? null, dims: x ? Object.fromEntries(Object.entries(x.dims).map(([d, v]) => [d, v.avg])) : {} }; });
+    return { tw: t.label, code: t.code, period: p, periodLabel: R.periodLabel(p), suppressed: !x, overall: x?.overall ?? null, dims: x ? Object.fromEntries(Object.entries(x.dims).map(([d, v]) => [d, v.avg])) : {}, facets: x ? Object.fromEntries(Object.entries(x.facets).map(([d, v]) => [d, v.avg])) : {} }; });
   // Tren program terpopuler per bulan (6 bulan terakhir, peserta unik; < minN → null)
   const set = new Set(ids); const now = params.now();
   const months = [...Array(6)].map((_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1); return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' }) }; });
@@ -266,7 +277,7 @@ function story(o) {
   const programs = [...byProg.values()].filter((g) => g.users.size >= minN).sort((a, b) => b.users.size - a.users.size).slice(0, 6)
     .map((g) => ({ name: g.name, dimension: g.dimension, total: g.users.size, series: months.map((m) => { const n = g.months.get(m.key)?.size || 0; return n >= minN ? n : null; }) })).filter((g) => g.series.some((v) => v != null));
   return { label: o.label, minN, tw, tws, period, periodLabel: R.periodLabel(period), current: cur,
-    compare: prev ? { tw: prevTw, period: prevPeriod, periodLabel: R.periodLabel(prevPeriod), overall: prev.overall, n: prev.n, dims: prev.dims } : null,
+    compare: prev ? { tw: prevTw, period: prevPeriod, periodLabel: R.periodLabel(prevPeriod), overall: prev.overall, n: prev.n, dims: prev.dims, facets: prev.facets } : null,
     twTrend, programTrend: { months: months.map((m) => m.label), programs }, mood: cur.suppressed ? moodWeekly(ids, 12) : moodWeekly(ids, 12),
     cutoffs: { baik: params.num('cutoff_baik'), penguatan: params.num('cutoff_penguatan') } };
 }

@@ -3,12 +3,14 @@
 Kode BR sesuai kertas kerja. Semua **[parameter]** ada di tabel `settings` dan dapat diubah di **Parameter & Aturan** (Super Admin).
 
 ## Rumus skoring & kategori
-1. Likert 1–5. Butir *reverse*: nilai' = 6 − nilai.
-2. Skor dimensi = rata-rata butir dimensi → 0–100: `(rata2 − 1) / 4 × 100`.
-3. Kategori: **Baik** ≥ `cutoff_baik` (70); **Perlu Penguatan** ≥ `cutoff_penguatan` (50); selain itu **Perlu Dukungan**.
-4. Indeks wellbeing = rata-rata 4 dimensi.
-5. Red flag: butir dengan `red_flag_threshold` terjawab ≥ ambang (nilai mentah). Daftar & ambang ditetapkan HSC (saat ini contoh: butir S8).
-Implementasi: `server/lib/rules.js › scoreAnswers()`. *Cut-off masih usulan; tetapkan setelah piloting (mis. norma persentil).*
+Instrumen ditetapkan dari hasil piloting Desember 2026 (n = 915) — lihat [14-hasil-piloting.md](14-hasil-piloting.md).
+1. Skala per butir (`items.answer_type`): **AGREE4** (Sangat Tidak Setuju–Sangat Setuju), **FREQ4** (Tidak Pernah–Selalu, butir kelelahan kerja), atau LIKERT5. Butir *reverse*: nilai' = (poin + 1) − nilai.
+2. Skor **subdimensi** (`items.facet`: EH, PB, FS, PH, SC, PS, WDD, WDR) = rata-rata butir → 0–100: `(rata2 − 1) / (poin − 1) × 100`. Butir tanpa subdimensi dihitung langsung ke pilar.
+3. Skor **pilar** (PHYSIC/SOUL/SOCIAL/FINANCIAL) = rata-rata subdimensinya, bobot setara. Subdimensi **Konteks Kerja** (WDD Tuntutan kerja terkelola, WDR Sumber daya kerja) disimpan di `facet_scores`, dilaporkan terpisah, **tidak** masuk pilar/indeks.
+4. Kategori: **Baik** ≥ `cutoff_baik` (66,7 ≙ rata-rata 3,00 skala 1–4); **Perlu Penguatan** ≥ `cutoff_penguatan` (33,3 ≙ 2,00); selain itu **Perlu Dukungan**.
+5. Indeks wellbeing = rata-rata 4 pilar — dipakai sebagai **ringkasan profil**. CFA piloting menolak skor total tunggal (CFI 1-faktor 0,63), sehingga KPI utama dashboard piloting adalah **jumlah dimensi Perlu Perhatian** per pegawai.
+6. Red flag: butir dengan `red_flag_threshold` terjawab ≥ ambang (nilai mentah). Instrumen piloting **tidak memiliki butir krisis**, sehingga WBA-34 & WB-MINI saat ini tidak memicu Tingkat 2 dari jawaban — HSC perlu menetapkan butir krisis (ditambahkan lewat versi baru instrumen). Tingkat 1 tetap dari pilar Soul = Perlu Dukungan.
+Implementasi: `server/lib/rules.js › scoreAnswers()`.
 
 | BR | Implementasi | Lokasi |
 |---|---|---|
@@ -26,7 +28,7 @@ Implementasi: `server/lib/rules.js › scoreAnswers()`. *Cut-off masih usulan; t
 | BR-12 Partisipasi | Tabel `participations` (challenge, check-in, MCU, Talks, kalkulator, konten, booking, komunitas) | `logPart()` |
 | BR-13 Nudge | ≥ `nudge_days` tanpa ikut program rekomendasi → 1 pengingat program teringan (`effort`); maks `nudge_max_per_month`/bulan | `jobs.nudges`, `notify.canRemind` |
 | BR-14 Umpan balik | 1–2 pertanyaan opsional setelah check-in; rekap anonim untuk topik Talks (REFLECT) | `/events/:id/feedback`, `/admin/feedback` |
-| BR-15 Periode | Periode berlaku dari bulan jendela sampai jendela berikutnya; Mei–Sep = `YYYY-MEI`, Okt–Apr = `YYYY-OKT`; rekomendasi memakai hasil terakhir dengan penanda "hasil periode lalu" | `rules.periodOf` |
+| BR-15 Periode | Assessment **triwulanan**: jendela di bulan terakhir tiap TW (`period_months` = 3,6,9,12 → `YYYY-MAR/JUN/SEP/DES`), instrumen `periodic_instrument` = WBA-34. Assessment awal & sukarela memakai `entrance_instrument` = WB-MINI (12 butir). Periode berlaku dari bulan jendela sampai jendela berikutnya; rekomendasi memakai hasil terakhir dengan penanda "hasil periode lalu" | `rules.periodOf` |
 | BR-16 Perubahan rekomendasi | Otomatis dari hasil terbaru; apresiasi dimensi naik; turun ke Perlu Dukungan → Tahap 3 | `home`, `result` |
 | BR-17 Perubahan jawaban | Draf autosave, kedaluwarsa `draft_retention_days`; setelah kirim terkunci (HTTP 409) | `ownDraft()` |
 | BR-18 Isi ulang sukarela | ≥ `voluntary_retake_days` sejak pengisian terakhir; dashboard memakai hasil terakhir per periode | `wellbeing.eligibility`, `analytics.latestPerPeriod` |

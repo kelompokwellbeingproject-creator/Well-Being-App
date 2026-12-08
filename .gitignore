@@ -1,3 +1,7 @@
 node_modules/
 /data/
 *.log
+
+# Workbook hasil piloting berisi data per responden — jangan di-commit (hanya agregat server/data/pilot-*.json)
+*Assessment_Dashboard_Data*.xlsx
+/pilot-data/

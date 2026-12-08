@@ -70,3 +70,5 @@ Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) u
 - [docs/10-akun-demo.md](docs/10-akun-demo.md) — daftar akun demo per role
 - [docs/11-program-builder.md](docs/11-program-builder.md) — Program Builder: menambah program dari template & blok tanpa koding
 - [docs/12-instrumen-riset.md](docs/12-instrumen-riset.md) — Instrumen & Riset: format Excel kuesioner, survei, piloting, parameter
+- [docs/13-dashboard-bercerita.md](docs/13-dashboard-bercerita.md) — dashboard bercerita & beranda admin
+- [docs/14-hasil-piloting.md](docs/14-hasil-piloting.md) — hasil piloting → instrumen WBA-34/WB-MINI & dashboard hasil piloting

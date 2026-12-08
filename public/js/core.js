@@ -130,7 +130,7 @@ export function download(url) { if (window.WB_DEMO) return window.WB_DEMO.downlo
 /** Simpan Blob yang dibuat di peramban sebagai file unduhan. */
 export function saveFile(blob, filename) {
   const url = URL.createObjectURL(blob); const a = document.createElement('a');
-  a.href = url; a.download = String(filename).replace(/[\\/:*?"<>|]+/g, '-'); document.body.append(a); a.click(); a.remove();
+  a.href = url; a.download = String(filename).replace(/[\\/:*?"<>|]+/g, '-').replace(/[—–]/g, '-'); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 

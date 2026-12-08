@@ -9,6 +9,7 @@ const V = require('../lib/validate');
 const AUD = require('../lib/audience');
 const { audit } = require('../lib/auth');
 const { notify } = require('../lib/notify');
+const PILOT = require('../lib/pilot');
 
 const router = express.Router();
 const iso = () => params.now().toISOString();
@@ -16,7 +17,14 @@ const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 
 // ---------- Normalisasi nilai dari Excel (toleran terhadap variasi penulisan) ----------
 const DIM_ALIAS = { PHYSIC: 'PHYSIC', PHYSICAL: 'PHYSIC', FISIK: 'PHYSIC', 'HAPPY PHYSIC': 'PHYSIC', SOUL: 'SOUL', JIWA: 'SOUL', MENTAL: 'SOUL', 'HAPPY SOUL': 'SOUL',
-  SOCIAL: 'SOCIAL', SOSIAL: 'SOCIAL', 'HAPPY SOCIAL': 'SOCIAL', FINANCIAL: 'FINANCIAL', FINANSIAL: 'FINANCIAL', KEUANGAN: 'FINANCIAL', 'HAPPY FINANCIAL': 'FINANCIAL' };
+  SOCIAL: 'SOCIAL', SOSIAL: 'SOCIAL', 'HAPPY SOCIAL': 'SOCIAL', FINANCIAL: 'FINANCIAL', FINANSIAL: 'FINANCIAL', KEUANGAN: 'FINANCIAL', 'HAPPY FINANCIAL': 'FINANCIAL',
+  CONTEXT: 'CONTEXT', 'KONTEKS KERJA': 'CONTEXT', KONTEKS: 'CONTEXT', 'WORK CONTEXT': 'CONTEXT' };
+// Subdimensi: kode (EH/PB/FS/PH/SC/PS/WDD/WDR), nama Inggris, atau kode dimensi skoring dari kamus piloting (mis. WD_Demands).
+const FACET_ALIAS = Object.fromEntries(Object.entries(R.FACETS).flatMap(([k, f]) => [[k, k], [f.name.toUpperCase(), k], [f.label.toUpperCase(), k]]).concat([['WD_DEMANDS', 'WDD'], ['WD-DEMANDS', 'WDD'], ['WD_RESOURCES', 'WDR'], ['WD-RESOURCES', 'WDR']]));
+const normFacet = (v) => { const s = String(v ?? '').trim().toUpperCase(); return !s || s === '—' || s === '-' ? '' : FACET_ALIAS[s] || null; };
+// Skala jawaban butir assessment: Likert 1-5, 4 poin setuju (STS–SS), 4 poin frekuensi (Tidak Pernah–Selalu).
+const normScale = (v) => { const s = String(v ?? '').trim().toUpperCase().replace(/\s+/g, ''); if (!s || ['LIKERT', 'LIKERT5', 'SKALA', 'SKALA5', '1-5'].includes(s)) return 'LIKERT5';
+  if (['AGREE4', 'SETUJU4', '4POIN', '1-4', 'SETUJU(STS–SS)', 'SETUJU(STS-SS)', 'SETUJU'].includes(s)) return 'AGREE4'; if (s.startsWith('FREQ') || s.startsWith('FREKUENSI')) return 'FREQ4'; return null; };
 const normDim = (v) => DIM_ALIAS[String(v ?? '').trim().toUpperCase()] || null;
 const yes = (v) => ['YA', 'Y', 'YES', 'TRUE', '1', 'AKTIF'].includes(String(v ?? '').trim().toUpperCase());
 const no = (v) => ['TIDAK', 'T', 'NO', 'N', 'FALSE', '0', 'NONAKTIF'].includes(String(v ?? '').trim().toUpperCase());
@@ -29,14 +37,19 @@ function itemRow(r, i) {
   const err = (m) => ({ error: `Baris ${r.__row || i + 2}: ${m}` });
   const code = String(r.code ?? '').trim();
   if (!/^[A-Za-z0-9._-]{1,10}$/.test(code)) return err('kode wajib diisi (maks. 10 karakter huruf/angka/titik/minus).');
-  const dimension = normDim(r.dimension); if (!dimension) return err(`dimensi "${r.dimension ?? ''}" tidak dikenal (PHYSIC/SOUL/SOCIAL/FINANCIAL).`);
+  const facet = normFacet(r.facet); if (facet === null) return err(`subdimensi "${r.facet}" tidak dikenal (${R.FACET_CODES.join('/')}) — kosongkan bila tidak dipakai.`);
+  const dimension = normDim(r.dimension) || (facet ? R.FACETS[facet].pillar : null); if (!dimension) return err(`dimensi "${r.dimension ?? ''}" tidak dikenal (PHYSIC/SOUL/SOCIAL/FINANCIAL/CONTEXT).`);
+  if (facet && R.FACETS[facet].pillar !== dimension) return err(`subdimensi ${facet} termasuk pilar ${R.FACETS[facet].pillar}, bukan ${dimension}.`);
+  if (dimension === 'CONTEXT' && !facet) return err('butir konteks kerja wajib memiliki subdimensi (WDD/WDR).');
+  const answer_type = normScale(r.scale); if (!answer_type) return err('skala harus LIKERT5, AGREE4 (setuju 4 poin), atau FREQ4 (frekuensi 4 poin).');
   const text = String(r.text ?? '').trim(); if (!text) return err('teks pertanyaan wajib diisi.'); if (text.length > 400) return err('teks pertanyaan maks. 400 karakter.');
   const reverse = normReverse(r.reverse); if (reverse === null) return err('arah harus POSITIF atau REVERSE.');
   const type = normType(r.type); if (type !== 'LIKERT5') return err('instrumen assessment hanya menerima tipe LIKERT5 (tipe PILIHAN/TEKS khusus survei).');
-  const rfRaw = String(r.red_flag_threshold ?? '').trim(); const rf = rfRaw ? V.intIn(rfRaw, 1, 5) : null;
-  if (rfRaw && rf === null) return err('ambang red flag harus 1–5 atau kosong.');
+  const pts = R.pointsOf(answer_type);
+  const rfRaw = String(r.red_flag_threshold ?? '').trim(); const rf = rfRaw ? V.intIn(rfRaw, 1, pts) : null;
+  if (rfRaw && rf === null) return err(`ambang red flag harus 1–${pts} atau kosong.`);
   const order = String(r.order_no ?? '').trim() ? V.intIn(r.order_no, 1, 9999) : null;
-  return { item: { code, dimension, text, reverse, red_flag_threshold: rf, indicator: String(r.indicator ?? '').trim().slice(0, 120) || null, tip: String(r.tip ?? '').trim().slice(0, 300) || null,
+  return { item: { code, dimension, facet: facet || null, answer_type, text, reverse, red_flag_threshold: rf, indicator: String(r.indicator ?? '').trim().slice(0, 120) || null, tip: String(r.tip ?? '').trim().slice(0, 300) || null,
     order_no: order, is_active: no(r.is_active) ? 0 : 1 } };
 }
 
@@ -59,8 +72,8 @@ router.post('/instruments/:id/items/import', (req, res) => {
     let order = db.get('SELECT coalesce(max(order_no),0) n FROM items WHERE instrument_id=?', ins.id).n;
     for (const it of items) {
       const ex = existing.get(it.code.toUpperCase());
-      if (ex) db.run('UPDATE items SET dimension=?, text=?, indicator=?, tip=?, reverse=?, red_flag_threshold=?, is_active=?, order_no=? WHERE id=?', it.dimension, it.text, it.indicator, it.tip, it.reverse, it.red_flag_threshold, it.is_active, it.order_no || ex.order_no, ex.id);
-      else db.run('INSERT INTO items(instrument_id,code,dimension,text,indicator,tip,reverse,red_flag_threshold,order_no,is_active) VALUES(?,?,?,?,?,?,?,?,?,?)', ins.id, it.code, it.dimension, it.text, it.indicator, it.tip, it.reverse, it.red_flag_threshold, it.order_no || ++order, it.is_active);
+      if (ex) db.run('UPDATE items SET dimension=?, facet=?, answer_type=?, text=?, indicator=?, tip=?, reverse=?, red_flag_threshold=?, is_active=?, order_no=? WHERE id=?', it.dimension, it.facet, it.answer_type, it.text, it.indicator, it.tip, it.reverse, it.red_flag_threshold, it.is_active, it.order_no || ex.order_no, ex.id);
+      else db.run('INSERT INTO items(instrument_id,code,dimension,facet,answer_type,text,indicator,tip,reverse,red_flag_threshold,order_no,is_active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', ins.id, it.code, it.dimension, it.facet, it.answer_type, it.text, it.indicator, it.tip, it.reverse, it.red_flag_threshold, it.order_no || ++order, it.is_active);
     }
   });
   audit(req, 'ITEMS_IMPORT', null, { instrument: ins.code, created, updated, mode });
@@ -78,7 +91,7 @@ router.post('/instruments/:id/version', (req, res) => {
   const id = db.tx(() => {
     const nid = Number(db.run('INSERT INTO instruments(code,name,kind,version,status,description,is_active) VALUES(?,?,?,?,?,?,1)', code, String(req.body?.name || ins.name).slice(0, 120), ins.kind, version, 'DRAFT', ins.description).lastInsertRowid);
     for (const it of db.all('SELECT * FROM items WHERE instrument_id=? ORDER BY order_no', ins.id))
-      db.run('INSERT INTO items(instrument_id,code,dimension,text,indicator,tip,reverse,red_flag_threshold,order_no,is_active) VALUES(?,?,?,?,?,?,?,?,?,?)', nid, it.code, it.dimension, it.text, it.indicator, it.tip, it.reverse, it.red_flag_threshold, it.order_no, it.is_active);
+      db.run('INSERT INTO items(instrument_id,code,dimension,facet,answer_type,text,indicator,tip,reverse,red_flag_threshold,order_no,is_active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', nid, it.code, it.dimension, it.facet, it.answer_type, it.text, it.indicator, it.tip, it.reverse, it.red_flag_threshold, it.order_no, it.is_active);
     return nid;
   });
   audit(req, 'INSTRUMENT_VERSION', null, { from: ins.code, to: code });
@@ -87,12 +100,13 @@ router.post('/instruments/:id/version', (req, res) => {
 
 // ---------- Codebook (kamus data) untuk riset lanjutan ----------
 router.get('/codebook.csv', (req, res) => {
-  const ins = db.get('SELECT * FROM instruments WHERE code=?', String(req.query.instrument || 'WB-SA30')); if (!ins) return bad(res, 'Instrumen tidak ditemukan.', 404);
-  const lines = [['variabel', 'pertanyaan', 'dimensi', 'indikator', 'skala', 'arah', 'red_flag_ambang', 'aktif'].join(',')];
+  const ins = db.get('SELECT * FROM instruments WHERE code=?', String(req.query.instrument || 'WBA-34')); if (!ins) return bad(res, 'Instrumen tidak ditemukan.', 404);
+  const lines = [['variabel', 'pertanyaan', 'dimensi', 'subdimensi', 'indikator', 'skala', 'arah', 'red_flag_ambang', 'aktif'].join(',')];
   for (const v of [['respondent_id', 'ID responden pseudonim (HMAC)'], ['period', 'Kode periode assessment'], ['instrument_version', 'Versi instrumen'], ['gender', 'L/P'], ['age_band', 'Kelompok usia'], ['tenure_band', 'Kelompok masa kerja'], ['region', 'KP/RO']])
-    lines.push([v[0], v[1], '', '', '', '', '', ''].map(V.csvCell).join(','));
+    lines.push([v[0], v[1], '', '', '', '', '', '', ''].map(V.csvCell).join(','));
   for (const it of db.all('SELECT * FROM items WHERE instrument_id=? ORDER BY order_no', ins.id))
-    lines.push([it.code + (it.reverse ? '_R' : ''), it.text, it.dimension, it.indicator || '', 'Likert 1-5', it.reverse ? 'REVERSE (skor = 6 - jawaban)' : 'POSITIF', it.red_flag_threshold ?? '', it.is_active ? 'YA' : 'TIDAK'].map(V.csvCell).join(','));
+  { const pts = R.pointsOf(it.answer_type); const lbl = R.ANSWER_TYPES[it.answer_type || 'LIKERT5'].labels;
+    lines.push([it.code + (it.reverse && !/_R$/i.test(it.code) ? '_R' : ''), it.text, it.dimension, it.facet || '', it.indicator || '', `${pts} poin: ${lbl.map((l, k) => `${k + 1}=${l}`).join('; ')}`, it.reverse ? `REVERSE (skor = ${pts + 1} - jawaban)` : 'POSITIF', it.red_flag_threshold ?? '', it.is_active ? 'YA' : 'TIDAK'].map(V.csvCell).join(',')); }
   audit(req, 'RESEARCH_CODEBOOK', null, { instrument: ins.code });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="codebook-${ins.code}.csv"`);
@@ -159,6 +173,40 @@ router.get('/surveys/:id/results', (req, res) => {
   const out = A.surveyResults({ ...s, questions: JSON.parse(s.questions) });
   audit(req, 'SURVEY_RESULTS', null, { id: s.id });
   res.json({ survey: surveyOut(s, AUD.unitMap()), ...out });
+});
+
+// ---------- Hasil piloting (agregat) ----------
+const pilotMeta = (r) => ({ id: r.id, title: r.title, periodLabel: r.period_label, n: r.n, isActive: !!r.is_active, createdAt: r.created_at, createdBy: r.created_by_name || null });
+router.get('/pilots', (req, res) => {
+  res.json({ minN: params.num('anonymity_min_n'), schema: PILOT.SCHEMA, datasets: db.all('SELECT p.id, p.title, p.period_label, p.n, p.is_active, p.created_at, u.name created_by_name FROM pilot_datasets p LEFT JOIN users u ON u.id=p.created_by ORDER BY p.created_at DESC, p.id DESC').map(pilotMeta) });
+});
+router.get('/pilots/:id', (req, res) => {
+  const id = V.intIn(req.params.id, 1, 1e9); if (!id) return bad(res, 'ID tidak valid.');
+  const r = db.get('SELECT * FROM pilot_datasets WHERE id=?', id); if (!r) return bad(res, 'Dataset tidak ditemukan.', 404);
+  let data; try { data = JSON.parse(r.data); } catch { return bad(res, 'Dataset rusak.', 422); }
+  // Tegakkan ulang ambang anonimitas yang berlaku saat ini (bisa lebih ketat dari saat unggah).
+  const minN = params.num('anonymity_min_n');
+  if (minN > (data.minN || 0)) { try { data = PILOT.sanitize({ ...data }, minN); } catch { return bad(res, `Dataset tidak memenuhi ambang anonimitas ${minN}.`, 422); } }
+  audit(req, 'PILOT_VIEW', null, { id });
+  res.json({ ...pilotMeta(r), data });
+});
+router.post('/pilots', (req, res) => {
+  let data; try { data = PILOT.sanitize(req.body, params.num('anonymity_min_n')); } catch (e) { if (e instanceof PILOT.PilotError) return bad(res, e.message); throw e; }
+  const id = Number(db.run('INSERT INTO pilot_datasets(title,period_label,n,data,created_by,created_at) VALUES(?,?,?,?,?,?)', data.title, data.periodLabel || null, data.n, JSON.stringify(data), req.user.id, iso()).lastInsertRowid);
+  audit(req, 'PILOT_UPLOAD', null, { id, n: data.n, units: data.units.length });
+  res.json({ ok: true, id, n: data.n, units: data.units.length, unitsHidden: data.unitsHidden });
+});
+const PILOT_CARDS = ['story', 'kpi', 'aspects', 'facets', 'kpidist', 'quad', 'units', 'groups', 'items', 'psy', 'xlsx'];
+router.post('/pilots/:id/export-log', (req, res) => {
+  const id = V.intIn(req.params.id, 1, 1e9); const card = String(req.body?.card || '');
+  if (!id || !PILOT_CARDS.includes(card)) return bad(res, 'Permintaan tidak valid.');
+  if (!db.get('SELECT id FROM pilot_datasets WHERE id=?', id)) return bad(res, 'Dataset tidak ditemukan.', 404);
+  audit(req, 'PILOT_EXPORT', null, { id, card }); res.json({ ok: true });
+});
+router.delete('/pilots/:id', (req, res) => {
+  const id = V.intIn(req.params.id, 1, 1e9); if (!id) return bad(res, 'ID tidak valid.');
+  const r = db.get('SELECT id, title FROM pilot_datasets WHERE id=?', id); if (!r) return bad(res, 'Dataset tidak ditemukan.', 404);
+  db.run('DELETE FROM pilot_datasets WHERE id=?', id); audit(req, 'PILOT_DELETE', null, { id, title: r.title }); res.json({ ok: true });
 });
 
 module.exports = router;

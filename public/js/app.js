@@ -46,6 +46,7 @@ const ROUTES = [
   { path: '/provider', page: P('admin', 'provider'), title: 'Klien & Jadwal Layanan', roles: ['PIHAK_KETIGA', 'ADMIN_RO'] },
   { path: '/ctr/dashboard', page: P('dash', 'ctrDash'), title: 'Dashboard HC — Monitoring Wellbeing', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/lab', page: P('lab', 'lab'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/pilot', page: P('pilot', 'pilotDash'), title: 'Dashboard Hasil Piloting', roles: ['SUPER_ADMIN'], back: '#/ctr/lab?tab=pilot' },
   { path: '/ctr/research', page: P('lab', 'labResearch'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/instrument', page: P('lab', 'labInstrument'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/rules', page: P('lab', 'labRules'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
@@ -72,7 +73,7 @@ function navGroups() {
   if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/ro/events', 'calendar', 'Kalender Wellbeing'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
   if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
-    ['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/lab', 'flask', 'Instrumen & Riset', ['#/ctr/research', '#/ctr/instrument', '#/ctr/rules']],
+    ['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/lab', 'flask', 'Instrumen & Riset', ['#/ctr/research', '#/ctr/instrument', '#/ctr/rules', '#/ctr/pilot']],
     ['#/ro/events', 'calendar', 'Kalender Nasional'], ['#/ro/programs', 'grid', 'Program'],
     ['#/ctr/content', 'book', 'Konten'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;

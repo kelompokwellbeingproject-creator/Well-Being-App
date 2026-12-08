@@ -75,45 +75,53 @@ export async function writeXlsx(sheets) {
 }
 
 // ---------- Format Kuesioner BRIVANA (berkelanjutan) ----------
-export const KUESIONER_VERSION = 'BRIVANA-KUESIONER v1';
+export const KUESIONER_VERSION = 'BRIVANA-KUESIONER v2';
 export const KUESIONER_COLUMNS = [
   ['kode', 'Kode unik butir/pertanyaan (maks. 10 karakter), mis. P1, S12, F3', 12],
-  ['dimensi', 'PHYSIC · SOUL · SOCIAL · FINANCIAL', 13],
+  ['dimensi', 'PHYSIC · SOUL · SOCIAL · FINANCIAL · CONTEXT (konteks kerja, tidak masuk indeks). Boleh kosong bila subdimensi diisi.', 13],
   ['indikator', 'Nama singkat indikator yang diukur (tampil di hasil pegawai)', 26],
   ['pertanyaan', 'Teks pertanyaan yang dibaca pegawai (maks. 400 karakter)', 60],
   ['arah', 'POSITIF (setuju = baik) atau REVERSE (setuju = kurang baik, skor dibalik)', 11],
-  ['ambang_red_flag', 'Kosongkan, atau 1–5: jawaban ≥ ambang memicu tindak lanjut HSC (ditetapkan HSC)', 15],
+  ['ambang_red_flag', 'Kosongkan, atau 1–jumlah poin skala: jawaban ≥ ambang memicu tindak lanjut HSC (ditetapkan HSC)', 15],
   ['tips', 'Saran singkat bila indikator ini perlu perhatian (tampil di hasil & laporan pribadi)', 40],
   ['tipe_jawaban', 'LIKERT5 (instrumen & survei) · PILIHAN · TEKS (khusus survei)', 14],
   ['pilihan_jawaban', 'Khusus PILIHAN: opsi dipisah tanda | (mis. Ya | Tidak | Ragu-ragu)', 30],
   ['urutan', 'Opsional: nomor urut tampil', 8],
   ['aktif', 'YA atau TIDAK (default YA)', 8],
+  ['subdimensi', 'Instrumen assessment: EH · PB · FS · PH · SC · PS · WDD · WDR (lihat sheet Referensi). Kosongkan bila butir langsung ke pilar.', 12],
+  ['skala', 'Instrumen assessment: AGREE4 (STS–SS, 4 poin) · FREQ4 (Tidak Pernah–Selalu) · LIKERT5. Kosong = LIKERT5.', 10],
 ];
 const HEADER_ALIAS = { kode: 'code', code: 'code', id: 'code', dimensi: 'dimension', aspek: 'dimension', dimension: 'dimension', pilar: 'dimension', indikator: 'indicator', indicator: 'indicator',
   pertanyaan: 'text', butir: 'text', item: 'text', teks: 'text', question: 'text', arah: 'reverse', reverse: 'reverse', ambangredflag: 'red_flag_threshold', redflag: 'red_flag_threshold',
-  tips: 'tip', tip: 'tip', saran: 'tip', tipejawaban: 'type', tipe: 'type', type: 'type', pilihanjawaban: 'options', pilihan: 'options', opsi: 'options', options: 'options', urutan: 'order_no', no: 'order_no', aktif: 'is_active', status: 'is_active' };
+  tips: 'tip', tip: 'tip', saran: 'tip', tipejawaban: 'type', tipe: 'type', type: 'type', pilihanjawaban: 'options', pilihan: 'options', opsi: 'options', options: 'options', urutan: 'order_no', no: 'order_no', aktif: 'is_active', status: 'is_active', subdimensi: 'facet', facet: 'facet', subdimension: 'facet', skala: 'scale', scale: 'scale', skalajawaban: 'scale' };
 
 /** Template .xlsx: sheet Butir (contoh), Petunjuk, Referensi. */
 export async function kuesionerTemplate(exampleRows = []) {
   const head = KUESIONER_COLUMNS.map((c) => c[0]);
   const sample = exampleRows.length ? exampleRows : [
-    ['P1', 'PHYSIC', 'Aktivitas fisik', 'Dalam seminggu terakhir, saya berolahraga minimal 30 menit sebanyak 3 kali atau lebih.', 'POSITIF', '', 'Mulai dari jalan cepat 15 menit setelah makan siang.', 'LIKERT5', '', 1, 'YA'],
-    ['S1', 'SOUL', 'Ketenangan', 'Saya merasa cemas atau gelisah tanpa alasan yang jelas.', 'REVERSE', '', 'Latih teknik napas 4-7-8 saat merasa tegang.', 'LIKERT5', '', 2, 'YA'],
-    ['S9', 'SOUL', 'Pikiran menyakiti diri', 'Saya memiliki pikiran untuk menyakiti diri sendiri.', 'REVERSE', 3, 'Segera hubungi Teman Cerita HSC atau kontak darurat 24 jam.', 'LIKERT5', '', 3, 'YA'],
+    ['PH_1', 'PHYSIC', 'Kondisi fisik', 'Saya merasa kondisi fisik saya cukup baik untuk menjalani pekerjaan sehari-hari.', 'POSITIF', '', 'Jaga ritme tidur dan sempatkan bergerak 15 menit setiap hari.', 'LIKERT5', '', 1, 'YA', 'PH', 'AGREE4'],
+    ['PB_1_R', 'SOUL', 'Kelelahan kerja', 'Saya merasa terkuras secara emosional karena pekerjaan.', 'REVERSE', '', 'Ambil jeda singkat di sela pekerjaan dan bicarakan beban kerja dengan atasan.', 'LIKERT5', '', 2, 'YA', 'PB', 'FREQ4'],
+    ['WDD_1', 'CONTEXT', 'Tuntutan kerja', 'Saya memiliki waktu yang cukup untuk menyelesaikan pekerjaan saya.', 'POSITIF', '', '', 'LIKERT5', '', 3, 'YA', 'WDD', 'AGREE4'],
   ];
   return writeXlsx([
     { name: 'Butir', header: true, rows: [head, ...sample], widths: KUESIONER_COLUMNS.map((c) => c[2]),
-      validations: [{ col: 1, list: ['PHYSIC', 'SOUL', 'SOCIAL', 'FINANCIAL'] }, { col: 4, list: ['POSITIF', 'REVERSE'] }, { col: 7, list: ['LIKERT5', 'PILIHAN', 'TEKS'] }, { col: 10, list: ['YA', 'TIDAK'] }] },
+      validations: [{ col: 1, list: ['PHYSIC', 'SOUL', 'SOCIAL', 'FINANCIAL', 'CONTEXT'] }, { col: 4, list: ['POSITIF', 'REVERSE'] }, { col: 7, list: ['LIKERT5', 'PILIHAN', 'TEKS'] }, { col: 10, list: ['YA', 'TIDAK'] }, { col: 11, list: ['EH', 'PB', 'FS', 'PH', 'SC', 'PS', 'WDD', 'WDR'] }, { col: 12, list: ['AGREE4', 'FREQ4', 'LIKERT5'] }] },
     { name: 'Petunjuk', titleRows: [0, 4], widths: [24, 90], rows: [
       ['Format Kuesioner BRIVANA'], ['Versi format', KUESIONER_VERSION], ['Kegunaan', 'Satu format untuk menambah/memperbarui butir instrumen assessment dan pertanyaan survei. Simpan file ini sebagai master; unggah ulang kapan saja.'],
+      ['Skala AGREE4', '1 = Sangat Tidak Setuju · 2 = Tidak Setuju · 3 = Setuju · 4 = Sangat Setuju (instrumen WBA-34 & WB-MINI)'],
+      ['Skala FREQ4', '1 = Tidak Pernah · 2 = Pernah · 3 = Sering · 4 = Selalu (butir kelelahan kerja/PB)'],
       ['Skala LIKERT5', '1 = Sangat tidak setuju · 2 = Tidak setuju · 3 = Netral · 4 = Setuju · 5 = Sangat setuju'],
       ['Kolom', 'Penjelasan'], ...KUESIONER_COLUMNS.map((c) => [c[0], c[1]]),
       [''], ['Aturan', '• Isi mulai baris 2 pada sheet "Butir"; jangan mengubah nama kolom baris 1 (urutan kolom boleh berbeda).'],
       ['', '• Kode yang sama dengan butir yang sudah ada dapat diperbarui (pilih mode "Perbarui" saat unggah).'],
       ['', '• Instrumen berstatus FINAL terkunci — buat versi baru terlebih dahulu.'],
       ['', '• Kolom tambahan di luar daftar di atas akan diabaikan, sehingga format tetap kompatibel bila kelak ada kolom baru.'],
-      ['', '• Butir REVERSE dibalik saat penilaian: skor = 6 − jawaban. Skor dimensi = rata-rata butir, ditransformasi ke 0–100.'] ] },
-    { name: 'Referensi', header: true, widths: [18, 22, 18, 14], rows: [['dimensi', 'arah', 'tipe_jawaban', 'aktif'], ['PHYSIC', 'POSITIF', 'LIKERT5', 'YA'], ['SOUL', 'REVERSE', 'PILIHAN', 'TIDAK'], ['SOCIAL', '', 'TEKS', ''], ['FINANCIAL', '', '', '']] },
+      ['', '• Butir REVERSE dibalik saat penilaian: skor = (jumlah poin + 1) − jawaban. Skor subdimensi = rata-rata butir (0–100); skor pilar = rata-rata subdimensinya.'],
+      ['', '• Subdimensi CONTEXT (WDD/WDR) dilaporkan sebagai konteks kerja dan tidak masuk indeks wellbeing.'] ] },
+    { name: 'Referensi', header: true, widths: [18, 22, 18, 14, 12, 36, 12], rows: [['dimensi', 'arah', 'tipe_jawaban', 'aktif', 'subdimensi', 'nama subdimensi (pilar)', 'skala'],
+      ['PHYSIC', 'POSITIF', 'LIKERT5', 'YA', 'PH', 'Kesehatan Fisik (PHYSIC)', 'AGREE4'], ['SOUL', 'REVERSE', 'PILIHAN', 'TIDAK', 'EH', 'Kesejahteraan Emosional (SOUL)', 'FREQ4'], ['SOCIAL', '', 'TEKS', '', 'PB', 'Kelelahan Kerja (SOUL)', 'LIKERT5'],
+      ['FINANCIAL', '', '', '', 'FS', 'Keamanan Finansial (FINANCIAL)', ''], ['CONTEXT', '', '', '', 'SC', 'Koneksi Sosial (SOCIAL)', ''], ['', '', '', '', 'PS', 'Rasa Aman Psikologis (SOCIAL)', ''],
+      ['', '', '', '', 'WDD', 'Tuntutan Kerja (CONTEXT)', ''], ['', '', '', '', 'WDR', 'Sumber Daya Kerja (CONTEXT)', '']] },
   ]);
 }
 

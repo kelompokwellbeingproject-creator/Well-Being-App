@@ -8,6 +8,7 @@ const params = require('./lib/params');
 const R = require('./lib/rules');
 const { hashPassword, encrypt } = require('./lib/security');
 const C = require('./catalog');
+const PILOT = require('./data/pilot-2026-12.json'); // agregat hasil piloting (tanpa data individu)
 
 const DEMO_PASSWORD = 'Wellbeing@2026';
 let seedState = 20261129;
@@ -19,6 +20,8 @@ function rnd() { // mulberry32 deterministik
 const pick = (a) => a[Math.floor(rnd() * a.length)];
 const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+// Φ(x) — CDF normal baku (Abramowitz–Stegun 7.1.26), untuk memetakan skor laten ke sebaran jawaban piloting.
+const normCdf = (x) => { const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2); const e = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2); return x >= 0 ? (1 + e) / 2 : (1 - e) / 2; };
 const iso = (d) => new Date(d).toISOString();
 const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 const at = (dateStr, hm) => new Date(`${dateStr}T${hm}:00`);
@@ -105,12 +108,12 @@ function seed() {
     // ---------- Instrumen ----------
     const itemsByInst = {};
     for (const ins of C.INSTRUMENTS) {
-      const { lastInsertRowid: iid } = db.run('INSERT INTO instruments(code,name,kind,version,status,description) VALUES(?,?,?,?,?,?)', ins.code, ins.name, ins.kind, ins.version, ins.status, ins.description);
+      const { lastInsertRowid: iid } = db.run('INSERT INTO instruments(code,name,kind,version,status,description,source) VALUES(?,?,?,?,?,?,?)', ins.code, ins.name, ins.kind, ins.version, ins.status, ins.description, ins.source || null);
       itemsByInst[ins.code] = { id: Number(iid), items: [] };
-      ins.items.forEach(([code, dim, text, rev, rf], i) => {
+      ins.items.forEach(([code, dim, text, rev, rf, facet, type], i) => {
         const ind = C.indicatorOf(code);
-        const { lastInsertRowid } = db.run('INSERT INTO items(instrument_id,code,dimension,text,indicator,tip,reverse,red_flag_threshold,order_no) VALUES(?,?,?,?,?,?,?,?,?)', iid, code, dim, text, ind.indicator, ind.tip, rev ? 1 : 0, rf ?? null, i + 1);
-        itemsByInst[ins.code].items.push({ id: Number(lastInsertRowid), code, dimension: dim, reverse: rev ? 1 : 0, red_flag_threshold: rf ?? null });
+        const { lastInsertRowid } = db.run('INSERT INTO items(instrument_id,code,dimension,facet,answer_type,text,indicator,tip,reverse,red_flag_threshold,order_no) VALUES(?,?,?,?,?,?,?,?,?,?,?)', iid, code, dim, facet || null, type || 'LIKERT5', text, ind.indicator, ind.tip, rev ? 1 : 0, rf ?? null, i + 1);
+        itemsByInst[ins.code].items.push({ id: Number(lastInsertRowid), code, dimension: dim, facet: facet || null, answer_type: type || 'LIKERT5', reverse: rev ? 1 : 0, red_flag_threshold: rf ?? null });
       });
     }
 
@@ -233,25 +236,40 @@ function seed() {
       db.run('UPDATE users SET leads_unit_id=?, position=? WHERE id=?', g, 'Group Head', u.id); db.run('INSERT INTO user_roles VALUES(?,?)', u.id, 'ATASAN');
     }
 
-    // ---------- Assessment historis (DUMMY) ----------
+    // ---------- Hasil piloting (agregat) ----------
+    db.run('INSERT INTO pilot_datasets(title,period_label,n,data,created_at) VALUES(?,?,?,?,?)', PILOT.title, PILOT.periodLabel, PILOT.n, JSON.stringify(PILOT), iso(new Date(now - 2 * 864e5)));
+
+    // ---------- Assessment historis (DUMMY) — triwulanan, dikalibrasi ke sebaran jawaban piloting ----------
+    // Mini assessment saat peluncuran (Des 2025), lalu assessment lengkap 34 butir setiap akhir triwulan.
+    const curMonth = now.getMonth() + 1; const curYear = now.getFullYear();
     const periods = [
-      { code: '2025-OKT', inst: 'WB-MINI', date: '2025-10-', rate: 0.78, drift: { PHYSIC: -0.15 } },
-      { code: '2026-MEI', inst: 'WB-MINI', date: '2026-05-', rate: 0.82, drift: { PHYSIC: 0 } },
-      { code: '2026-OKT', inst: 'WB-SA30', date: '2026-10-', rate: 0.86, drift: { PHYSIC: 0.15, SOCIAL: 0.05 } },
+      { code: `${curYear - 1}-DES`, inst: 'WB-MINI', date: `${curYear - 1}-12-`, rate: 0.72, drift: { PHYSIC: -0.15 } },
+      { code: `${curYear}-MAR`, inst: 'WBA-34', date: `${curYear}-03-`, rate: 0.78, drift: { PHYSIC: -0.1, SOUL: 0.05 } },
+      { code: `${curYear}-JUN`, inst: 'WBA-34', date: `${curYear}-06-`, rate: 0.82, drift: { PHYSIC: 0, SOUL: 0.1 } },
+      { code: `${curYear}-SEP`, inst: 'WBA-34', date: `${curYear}-09-`, rate: 0.85, drift: { PHYSIC: 0.1, SOCIAL: 0.05, SOUL: 0.05 } },
     ];
+    // Jendela triwulan berjalan sedang dibuka: sebagian pegawai sudah mengisi (tanggal 1 s.d. kemarin).
+    if (months.includes(curMonth) && now.getDate() > 2) periods.push({ code: R.periodOf(now, months), inst: 'WBA-34', date: `${curYear}-${String(curMonth).padStart(2, '0')}-`, rate: 0.64, drift: { PHYSIC: 0.15, SOCIAL: 0.05, SOUL: 0 }, maxDay: now.getDate() - 1 });
     const hsc = [demo.hsc.id, demo.hsc2.id];
+    // Sebaran jawaban & loading per butir dari piloting (skor sudah searah: makin tinggi makin baik).
+    const PI = Object.fromEntries(PILOT.items.map((x) => [x.code, x]));
+    const cumOf = (code) => { const d = PI[code]?.dist || [5, 20, 55, 20]; const t = d.reduce((a, b) => a + b, 0) || 1; let c = 0; return d.map((x) => (c += x / t)); };
+    const CUM = {}; for (const x of Object.keys(PI)) CUM[x] = cumOf(x);
+    const facetOf = (it) => it.facet || it.dimension;
     const insertAssessment = (u, per, latent, extraDays = 0) => {
       const inst = itemsByInst[per.inst];
-      const day = String(clamp(2 + Math.floor(rnd() * 26) + extraDays, 1, 28)).padStart(2, '0');
+      const day = String(clamp(2 + Math.floor(rnd() * 26) + extraDays, 1, per.maxDay || 28)).padStart(2, '0');
       const ts = at(per.date + day, `${String(8 + Math.floor(rnd() * 10)).padStart(2, '0')}:${String(Math.floor(rnd() * 59)).padStart(2, '0')}`);
-      if (new Date(u.join_date) > ts) return null;
+      if (new Date(u.join_date) > ts || ts > now) return null;
       const answers = {};
       for (const it of inst.items) {
-        let v = latent[it.dimension] + (per.drift[it.dimension] || 0) + gauss() * 0.55;
-        v = clamp(Math.round(v), 1, 5);
-        if (it.red_flag_threshold != null) v = latent.SOUL < 2.3 && rnd() < 0.35 ? 4 : clamp(Math.round(1.6 + gauss() * 0.5), 1, 3);
-        else if (it.reverse) v = 6 - v;
-        answers[it.id] = v;
+        const pts = R.pointsOf(it.answer_type);
+        const lam = PI[it.code]?.loading || 0.7;
+        const z = latent[facetOf(it)] + (per.drift[it.dimension] || 0) / 0.65;
+        const q = normCdf(lam * z + Math.sqrt(1 - lam * lam) * gauss());
+        const cum = CUM[it.code] || cumOf(it.code);
+        let v = 1; while (v < pts && q > cum[v - 1]) v++;
+        answers[it.id] = it.reverse ? pts + 1 - v : v; // simpan nilai mentah (sebelum dibalik)
       }
       const res = R.scoreAnswers(inst.items, answers, cut);
       const a = db.run('INSERT INTO assessments(user_id,instrument_id,status,period_code,is_voluntary,red_flag,overall,started_at,updated_at,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
@@ -259,22 +277,28 @@ function seed() {
       const aid = Number(a.lastInsertRowid);
       for (const [iid, v] of Object.entries(answers)) db.run('INSERT INTO answers VALUES(?,?,?)', aid, Number(iid), v);
       for (const [d, s] of Object.entries(res.dims)) db.run('INSERT INTO scores VALUES(?,?,?,?)', aid, d, s.score, s.category);
+      for (const [f, s] of Object.entries(res.facets)) db.run('INSERT INTO facet_scores VALUES(?,?,?,?,?)', aid, f, s.pillar, s.score, s.category);
       return { aid, res, ts };
     };
-    const latentOf = (u) => {
+    // Skor laten (z) per subdimensi: faktor umum + pilar + subdimensi; efek unit (skala Likert lama) dikonversi ke SD.
+    const latentOf = (u, fixed) => {
       const e = { ...(EFFECT[u.ro_id] || {}), ...(EFFECT[u.unit_id] || {}) };
-      const base = 3.45 + gauss() * 0.35;
-      return Object.fromEntries(R.DIMENSIONS.map((d) => [d, clamp(base + (e[d] || 0) + gauss() * 0.55, 1.3, 4.9)]));
+      const g = gauss();
+      const pz = Object.fromEntries(R.DIMENSIONS.map((d) => [d, fixed ? (fixed[d] - 3.45) / 0.65 : 0.75 * g + 0.66 * gauss() + (e[d] || 0) / 0.65]));
+      const fz = {};
+      for (const [f, x] of Object.entries(R.FACETS)) fz[f] = x.pillar === 'CONTEXT' ? (f === 'WDD' ? 0.7 * pz.SOUL : 0.7 * pz.SOCIAL) + 0.71 * gauss() : 0.85 * pz[x.pillar] + 0.53 * gauss();
+      return { ...pz, ...fz };
     };
     const latentMap = new Map();
     for (const u of users) {
       if (u.id === demo.newbie.id) continue;
-      const latent = u.id === demo.emp.id ? { PHYSIC: 3.0, SOUL: 2.95, SOCIAL: 3.75, FINANCIAL: 2.35 } : latentOf(u);
+      const latent = u.id === demo.emp.id ? latentOf(u, { PHYSIC: 3.0, SOUL: 2.95, SOCIAL: 3.75, FINANCIAL: 2.35 }) : latentOf(u);
       latentMap.set(u.id, latent);
       const allowT2 = rnd() < 0.75 ? 1 : 0;
       let consented = false;
       periods.forEach((per, pi) => {
         if (u.id !== demo.emp.id && rnd() > per.rate) return;
+        if (u.id === demo.emp.id && per.maxDay) return; // akun demo Rina belum mengisi TW berjalan → dapat mencoba assessment 34 butir
         const r = insertAssessment(u, per, latent);
         if (!r) return;
         if (!consented) { db.run('INSERT INTO consents(user_id,version,purposes,allow_tier2,given_at) VALUES(?,?,?,?,?)', u.id, '1.0', 'ALL', allowT2, iso(r.ts - 700e3)); consented = true; }
@@ -305,7 +329,7 @@ function seed() {
       for (let d = 30; d >= 1; d--) {
         if (rnd() > 0.55) continue;
         const day = new Date(now - d * 864e5);
-        const val = clamp(Math.round(5 - lat.SOUL + gauss() * 0.9), 0, 4);
+        const val = clamp(Math.round(5 - (3.45 + 0.65 * lat.SOUL) + gauss() * 0.9), 0, 4); // lat.SOUL = skor laten (z)
         db.run('INSERT INTO moods(user_id,date,mood,created_at) VALUES(?,?,?,?)', u.id, ymd(day), MOODS[val], iso(day));
       }
     }
@@ -446,15 +470,15 @@ function seed() {
 
     // ---------- Siklus monitoring wellbeing (contoh alur CTR → RO → UKO) ----------
     const cyc = Number(db.run('INSERT INTO monitoring_cycles(period_code,title,start_date,end_date,tw_plan,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)',
-      '2026-OKT', 'Siklus Monitoring Wellbeing Semester II 2026', '2026-10-01', '2027-03-31', JSON.stringify([
-        { tw: 'TW IV 2026', date: '2026-10-31', activity: 'Pengumpulan data assessment periode Oktober & konsolidasi awal' },
+      `${curYear}-SEP`, 'Siklus Monitoring Wellbeing Semester II 2026', '2026-10-01', '2027-03-31', JSON.stringify([
+        { tw: 'TW IV 2026', date: '2026-10-31', activity: 'Pengumpulan data assessment TW III (September) & konsolidasi awal' },
         { tw: 'TW IV 2026', date: '2026-11-30', activity: 'Analisis, validasi, dan penetapan RO perhatian khusus' },
         { tw: 'TW I 2027', date: '2027-01-31', activity: 'Pelaksanaan action plan regional & UKO' },
         { tw: 'TW I 2027', date: '2027-03-31', activity: 'Monitoring progres, evaluasi efektivitas, rencana next cycle' },
       ]), 'AKTIF', demo.ctr.id, iso(new Date('2026-10-01'))).lastInsertRowid);
     const CASES = {
-      'RO-JKT1': { stage: 4, val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Kondisi umum cukup baik. Isu utama: aspek Soul pada salah satu BRI Unit di bawah KC Jakarta Kelapa Gading (beban target akhir tahun) dan partisipasi Kantor Kas masih rendah.', review: 'Analisis sesuai data konsolidasi. Fokuskan intervensi Soul di BRI Unit terkait.', directive: 'Jalankan sesi Teman Cerita on-site dan review beban kerja bersama pimpinan UKO.', target: 'Penurunan % Perlu Dukungan aspek Soul minimal 10 poin pada periode Mei 2027; partisipasi ≥ 80%.', standard: 'Laporan progres bulanan dari UKO; seluruh kegiatan bersifat sukarela & rahasia.' },
-      'RO-MDN': { stage: 4, priority: 1, reason: 'Proporsi Perlu Dukungan aspek Soul tertinggi nasional (indikasi burnout).', val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Indikasi burnout tinggi di hampir seluruh UKO, terutama setelah migrasi sistem dan target triwulan IV.', review: 'Valid. RO Medan ditetapkan dalam perhatian khusus.', directive: 'Prioritaskan intervensi Soul: konseling on-site, coffee morning RHCBP, dan kesepakatan batas jam pesan kerja.', target: '% Perlu Dukungan Soul turun ≥ 15 poin pada Mei 2027.', standard: 'Laporan dua mingguan ke CTR selama masa perhatian khusus.' },
+      'RO-JKT1': { stage: 4, val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Kondisi umum cukup baik. Isu utama: aspek Soul pada salah satu BRI Unit di bawah KC Jakarta Kelapa Gading (beban target akhir tahun) dan partisipasi Kantor Kas masih rendah.', review: 'Analisis sesuai data konsolidasi. Fokuskan intervensi Soul di BRI Unit terkait.', directive: 'Jalankan sesi Teman Cerita on-site dan review beban kerja bersama pimpinan UKO.', target: 'Penurunan % Perlu Dukungan aspek Soul minimal 10 poin pada assessment TW I 2027; partisipasi ≥ 80%.', standard: 'Laporan progres bulanan dari UKO; seluruh kegiatan bersifat sukarela & rahasia.' },
+      'RO-MDN': { stage: 4, priority: 1, reason: 'Proporsi Perlu Dukungan aspek Soul tertinggi nasional (indikasi burnout).', val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Indikasi burnout tinggi di hampir seluruh UKO, terutama setelah migrasi sistem dan target triwulan IV.', review: 'Valid. RO Medan ditetapkan dalam perhatian khusus.', directive: 'Prioritaskan intervensi Soul: konseling on-site, coffee morning RHCBP, dan kesepakatan batas jam pesan kerja.', target: '% Perlu Dukungan Soul turun ≥ 15 poin pada TW I 2027.', standard: 'Laporan dua mingguan ke CTR selama masa perhatian khusus.' },
       'RO-SBY': { stage: 3, priority: 1, reason: 'Aspek Financial terendah nasional.', conf: 'DIKONFIRMASI', analysis: 'Banyak pegawai early career dengan cicilan > 30% penghasilan; aspek Financial menjadi isu utama di KC dan KCP.' },
       'RO-MKS': { stage: 3, analysis: 'Aspek Physic perlu penguatan; akses Mini MCU terbatas untuk BRI Unit di luar kota.' },
       'RO-BDG': { stage: 2, analysis: '' }, 'RO-YOG': { stage: 2 },

@@ -54,6 +54,23 @@ function migrate() {
   // Migrasi ringan untuk database yang dibuat versi sebelumnya.
   const cols = all('PRAGMA table_info(items)').map((c) => c.name);
   if (!cols.includes('indicator')) exec('ALTER TABLE items ADD COLUMN indicator TEXT; ALTER TABLE items ADD COLUMN tip TEXT;');
+  // Instrumen 4 poin + subdimensi (hasil piloting): kolom baru & dimensi CONTEXT (bangun ulang tabel items bila CHECK lama).
+  if (!all('PRAGMA table_info(instruments)').some((c) => c.name === 'source')) exec('ALTER TABLE instruments ADD COLUMN source TEXT');
+  if (!all('PRAGMA table_info(items)').some((c) => c.name === 'facet')) exec("ALTER TABLE items ADD COLUMN facet TEXT; ALTER TABLE items ADD COLUMN answer_type TEXT NOT NULL DEFAULT 'LIKERT5';");
+  const itemsSql = get("SELECT sql FROM sqlite_master WHERE type='table' AND name='items'")?.sql || '';
+  if (!itemsSql.includes("'CONTEXT'")) {
+    exec('PRAGMA foreign_keys = OFF');
+    try {
+      tx(() => {
+        exec(`CREATE TABLE items_new(id INTEGER PRIMARY KEY, instrument_id INTEGER NOT NULL REFERENCES instruments(id), code TEXT NOT NULL,
+          dimension TEXT NOT NULL CHECK(dimension IN ('PHYSIC','SOUL','SOCIAL','FINANCIAL','CONTEXT')), text TEXT NOT NULL, indicator TEXT, tip TEXT,
+          reverse INTEGER NOT NULL DEFAULT 0, red_flag_threshold INTEGER, order_no INTEGER NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
+          facet TEXT, answer_type TEXT NOT NULL DEFAULT 'LIKERT5', UNIQUE(instrument_id, code))`);
+        exec('INSERT INTO items_new(id,instrument_id,code,dimension,text,indicator,tip,reverse,red_flag_threshold,order_no,is_active,facet,answer_type) SELECT id,instrument_id,code,dimension,text,indicator,tip,reverse,red_flag_threshold,order_no,is_active,facet,answer_type FROM items');
+        exec('DROP TABLE items'); exec('ALTER TABLE items_new RENAME TO items');
+      });
+    } finally { exec('PRAGMA foreign_keys = ON'); }
+  }
   if (!all('PRAGMA table_info(users)').some((c) => c.name === 'account_type')) exec("ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'PERSONAL'");
   const pcols = all('PRAGMA table_info(programs)').map((c) => c.name);
   if (!pcols.includes('sort_order')) exec('ALTER TABLE programs ADD COLUMN sort_order INTEGER');
