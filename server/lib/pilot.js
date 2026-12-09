@@ -86,4 +86,14 @@ function latestSummary() {
   return { id: r.id, title: r.title, periodLabel: r.period_label, n: r.n, index: o.index ?? null, pillars: sc(o.pillars), facets: sc(o.facets), noPerhatianPct: d.kpi?.perhatian?.k0 ?? null };
 }
 
-module.exports = { SCHEMA, sanitize, PilotError, suppress, latestSummary };
+/** Muat dataset dan tegakkan ulang ambang anonimitas yang berlaku saat ini. @returns {{row, data}|{error, status}} */
+function loadDataset(id, minN) {
+  const db = require('../db');
+  const row = db.get('SELECT * FROM pilot_datasets WHERE id=?', id); if (!row) return { error: 'Dataset tidak ditemukan.', status: 404 };
+  let data; try { data = JSON.parse(row.data); } catch { return { error: 'Dataset rusak.', status: 422 }; }
+  if (minN > (data.minN || 0)) { try { data = sanitize({ ...data }, minN); } catch { return { error: `Dataset tidak memenuhi ambang anonimitas ${minN}.`, status: 422 }; } }
+  return { row, data };
+}
+const listDatasets = () => require('../db').all('SELECT id, title, period_label periodLabel, n FROM pilot_datasets ORDER BY created_at DESC, id DESC');
+
+module.exports = { SCHEMA, sanitize, PilotError, suppress, latestSummary, loadDataset, listDatasets };

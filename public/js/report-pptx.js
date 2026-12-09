@@ -103,30 +103,92 @@ function longText(deck, title, text, { size = 16, subtitle } = {}) {
   return { s, bottom: Y0 + Math.min(YMAX - Y0, Math.max(1.6, used + 0.5)) };
 }
 
-function tablePages(deck, title, cols, head, rows, { perPage = 12, rowH = 0.34, size = 11, subtitle, footer } = {}) {
-  chunk(rows, perPage).forEach((part, i) => {
+/** Seperti tablePages, tetapi setiap blok (mis. satu variabel demografis) tidak dipotong antar-slide. */
+function blockPages(deck, title, cols, head, blocks, opts) {
+  const pages = []; let cur = [];
+  for (const b of blocks) { if (cur.length && cur.length + b.length > opts.perPage) { pages.push(cur); cur = []; } cur.push(...b); }
+  if (cur.length) pages.push(cur);
+  tablePages(deck, title, cols, head, null, { ...opts, pages });
+}
+function tablePages(deck, title, cols, head, rows, { perPage = 12, rowH = 0.34, size = 11, subtitle, footer, pages } = {}) {
+  (pages || chunk(rows, perPage)).forEach((part, i) => {
     const s = deck.content(title, subtitle, { cont: i > 0 });
     s.table(cols, [head, ...part], { x: X0, y: Y0, rowH, size, zebra: 'F6F8FB', name: 'Tabel' });
-    if (footer) note(s, footer, { y: Math.min(YMAX - 0.3, Y0 + (rowH + 0.02) * (part.length + 1) + 0.2), h: 0.3 });
+    if (footer) note(s, footer, { y: Math.min(YMAX - 0.3, Y0 + (Math.max(rowH, 0.3) + 0.03) * (part.length + 1) + 0.15), h: 0.3 });
   });
 }
 
-function pilotSlide(deck, o, d, ctx) {
-  const rows = ctx.pilotRows ? ctx.pilotRows(o, d.pilot) : [];
+/** Rincian per aspek: aspek lalu subdimensinya (indented), sebaran kategori, dan pembanding hasil piloting bila ada. */
+function detailSlide(deck, o, d, ctx) {
+  const rows = ctx.aspectRows ? ctx.aspectRows(o, d.pilot) : [];
   if (!rows.length) return;
-  const { fmtNum } = ctx; const num = { align: 'right' };
-  tablePages(deck, 'Subdimensi & Pembanding Hasil Piloting', [{ w: 5.6 }, { w: 2.2, ...num }, { w: 2.2, ...num }, { w: 2.17, ...num }],
-    ['Aspek', { text: d.tw.label, align: 'right' }, { text: `Piloting ${d.pilot.periodLabel || ''}`, align: 'right' }, { text: 'Selisih', align: 'right' }],
-    rows.map((r) => [{ text: r.sub ? `   ${r.label}` : r.label, bold: !r.sub }, { text: fmtNum(r.now, 1), bold: true, color: scoreColor(r.now) }, fmtNum(r.base, 1),
-      { text: r.diff == null ? '–' : `${r.diff > 0 ? '+' : ''}${fmtNum(r.diff, 1)}`, color: r.diff == null || Math.abs(r.diff) < 0.5 ? C.muted : r.diff > 0 ? C.ok : C.low }]),
-    { perPage: 14, rowH: 0.3, footer: `Baseline piloting ${d.pilot.periodLabel || ''} (n = ${fmtNum(d.pilot.n, 0)}, nasional).` });
+  const { fmtNum } = ctx; const num = { align: 'right' }; const p = d.pilot;
+  const pc = (v) => (v == null ? '–' : `${fmtNum(v, 1)}%`);
+  const cols = p ? [{ w: 4.1 }, { w: 1.2, ...num }, { w: 1.2, ...num }, { w: 1.35, ...num }, { w: 1.35, ...num }, { w: 1.55, ...num }, { w: 1.37, ...num }]
+    : [{ w: 5.0 }, { w: 1.7, ...num }, { w: 1.8, ...num }, { w: 1.8, ...num }, { w: 1.82, ...num }];
+  const head = ['Aspek / rincian', { text: 'Skor', align: 'right' }, { text: 'Baik', align: 'right' }, { text: 'Penguatan', align: 'right' }, { text: 'Dukungan', align: 'right' }, ...(p ? [{ text: `Piloting (n=${fmtNum(p.n, 0)})`, align: 'right' }, { text: 'Selisih', align: 'right' }] : [])];
+  const body = rows.map((r) => (r.head ? [{ text: r.label, bold: true, color: C.muted, span: cols.length }, ...Array(cols.length - 1).fill('')]
+    : [{ text: r.level ? `    ${r.label}` : r.label, bold: !r.level }, { text: fmtNum(r.now, 1), bold: true, color: scoreColor(r.now) }, pc(r.pct?.BAIK), pc(r.pct?.PENGUATAN), pc(r.pct?.DUKUNGAN),
+      ...(p ? [fmtNum(r.base, 1), { text: r.diff == null ? '–' : `${r.diff > 0 ? '+' : ''}${fmtNum(r.diff, 1)}`, color: r.diff == null || Math.abs(r.diff) < 0.5 ? C.muted : r.diff > 0 ? C.ok : C.low }] : [])]));
+  tablePages(deck, 'Rincian per Aspek Wellbeing', cols, head, body, { perPage: 16, rowH: 0.27, size: 10 });
+}
+
+// ---------- Laporan dari hasil piloting (data riil, agregat nasional) ----------
+/** Hanya bagian kesimpulan yang penting untuk pimpinan: putusan & rekomendasi (rincian teknis ada di Dashboard). */
+export const keyConclusion = (cs) => { const k = cs.filter((c) => /putusan|rekomendasi/i.test(c.title)); return k.length ? k : cs.slice(0, 1); };
+function pilotSlides(deck, r, ctx) {
+  const { DIM, DIMS, fmtNum } = ctx; const d = r.data; const o = ctx.pilotView(d);
+  let s = deck.content('Ringkasan Eksekutif');
+  let y = kpis(s, [
+    { value: fmtNum(d.n, 0), label: 'Responden piloting' },
+    { value: fmtNum(d.overall.index, 1), label: 'Indeks profil wellbeing', color: scoreColor(d.overall.index) },
+    { value: `${fmtNum(d.kpi.perhatian.k0, 1)}%`, label: 'Tanpa dimensi Perlu Perhatian', color: C.ok },
+    { value: `${fmtNum(d.overall.allBaikPct, 1)}%`, label: 'Baik di semua dimensi' },
+  ]);
+  y += 0.3;
+  const facts = (ctx.pilotFacts || []).map((t) => `• ${t}`).join('\n');
+  const t = clip(facts, W0 - 0.5, 13, 12);
+  s.box(t, { x: X0, y, w: W0, h: Math.min(YMAX - y, textHeight(t, W0 - 0.5, 13, false, 1.3) + 0.4), fill: C.grayBg, radius: 0.04, pad: 0.25, size: 13, color: C.ink, lineSpacing: 110, name: 'Ringkasan' });
+
+  s = deck.content('Kondisi per Aspek Wellbeing');
+  aspectBars(s, o, ctx);
+  const ent = DIMS.filter((k) => o.dims[k]).map((k) => [k, o.dims[k]]).sort((a, b) => b[1].avg - a[1].avg);
+  if (ent.length) {
+    const best = ent[0]; const worst = ent[ent.length - 1];
+    sidePanel(s, 'Sorotan', [
+      { text: 'Aspek terkuat', size: 11, color: C.muted, gap: 0 }, { text: `${DIM[best[0]].happy} · ${fmtNum(best[1].avg, 1)}`, size: 14, bold: true, color: C.ok },
+      { text: 'Paling perlu perhatian', size: 11, color: C.muted, gap: 0 }, { text: `${DIM[worst[0]].happy} · ${fmtNum(worst[1].avg, 1)}`, size: 14, bold: true, color: C.low },
+      { text: `${fmtNum(worst[1].pct.DUKUNGAN, 1)}% pegawai Perlu Dukungan di aspek ${DIM[worst[0]].label}.`, size: 12 },
+    ], { x: 8.75, y: Y0, w: 3.98, h: 3.95 });
+  }
+  note(s, `${catNote()} Responden ${fmtNum(d.n, 0)} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
+  detailSlide(deck, o, {}, ctx);
+
+  const num = { align: 'right' };
+  tablePages(deck, 'Jumlah Dimensi Perlu Perhatian', [{ w: 4.12 }, { w: 4, ...num }, { w: 4, ...num }],
+    ['Jumlah dimensi', { text: '% Perlu Dukungan', align: 'right' }, { text: '% belum Baik', align: 'right' }],
+    [['0 dimensi', d.kpi.perhatian.k0, d.kpi.belumBaik.k0], ['1 dimensi', d.kpi.perhatian.k1, d.kpi.belumBaik.k1], ['2 dimensi', d.kpi.perhatian.k2, d.kpi.belumBaik.k2], ['3 dimensi atau lebih', null, d.kpi.belumBaik.k3]]
+      .map(([l, a, b]) => [l, a == null ? '–' : `${fmtNum(a, 1)}%`, `${fmtNum(b, 1)}%`]), { footer: 'Persentase pegawai menurut jumlah dimensi yang Perlu Dukungan / belum Baik.' });
+
+  const keys = DIMS.filter((k) => d.overall.pillars[k]);
+  const scoreCells = (p) => [{ text: fmtNum(p.index, 1), bold: true, color: scoreColor(p.index), fill: scoreBg(p.index) }, ...keys.map((k) => { const v = p.pillars?.[k]?.score; return { text: fmtNum(v, 1), color: scoreColor(v), fill: scoreBg(v) }; })];
+  const gcols = [{ w: 4.1 }, { w: 1.2, ...num }, { w: 1.3, ...num }, ...keys.map(() => ({ w: (W0 - 6.6) / keys.length, ...num }))];
+  const ghead = ['Kelompok', { text: 'n', align: 'right' }, { text: 'Indeks', align: 'right' }, ...keys.map((k) => ({ text: DIM[k].label, align: 'right' }))];
+  const blocks = d.groups.map((g) => [[{ text: g.variable, bold: true, color: C.navy, span: gcols.length }, ...Array(gcols.length - 1).fill('')], ...g.rows.map((x) => [`    ${x.group}`, fmtNum(x.n, 0), ...scoreCells(x)])]);
+  if (blocks.length) blockPages(deck, 'Perbandingan Kelompok Demografis', gcols, ghead, blocks, { perPage: 12, rowH: 0.27, size: 10, footer: `Kelompok dengan responden < ${d.minN} orang disembunyikan (termasuk supresi komplementer).` });
+  const urows = [...d.units].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((u) => [u.name, fmtNum(u.n, 0), ...scoreCells(u)]);
+  if (urows.length) tablePages(deck, 'Kondisi per Unit Kerja', [{ w: 4.1 }, { w: 1.2, ...num }, { w: 1.3, ...num }, ...keys.map(() => ({ w: (W0 - 6.6) / keys.length, ...num }))],
+    ['Unit kerja', { text: 'n', align: 'right' }, { text: 'Indeks', align: 'right' }, ...keys.map((k) => ({ text: DIM[k].label, align: 'right' }))], urows,
+    { perPage: 12, rowH: 0.27, size: 10, footer: `Diurutkan dari indeks terendah. Hanya unit dengan ≥ ${d.minN} responden.` });
+  const concl = keyConclusion(d.conclusion).map((c) => `${c.title}\n${c.points.map((p) => `• ${p}`).join('\n')}`).join('\n');
+  if (concl) longText(deck, 'Kesimpulan & Rekomendasi Tim Psikometri', concl, { size: 13 });
 }
 
 // ---------- Cover, daftar isi, penutup ----------
 function cover(ctx, title) {
   return new Slide('cover')
     .ph('title', title)
-    .ph('subTitle', `${ctx.tw.label} (${ctx.fmtDate(ctx.tw.start)} – ${ctx.fmtDate(ctx.tw.end)})${ctx.tw.partial ? ' · berjalan' : ''} · Periode assessment ${ctx.periodLabel}`)
+    .ph('subTitle', ctx.coverSub || `${ctx.tw.label} (${ctx.fmtDate(ctx.tw.start)} – ${ctx.fmtDate(ctx.tw.end)})${ctx.tw.partial ? ' · berjalan' : ''} · Periode assessment ${ctx.periodLabel}`)
     .ph('body', `Disusun oleh ${ctx.printedBy}${ctx.printedUnit ? ` · ${ctx.printedUnit}` : ''}`, { idx: 14 })
     .ph('body', new Date(ctx.now).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), { idx: 13 })
     .ph('body', 'Rahasia · Data Agregat Wellbeing', { idx: 15 });
@@ -222,7 +284,7 @@ function roSlides(deck, d, ctx) {
     note(s, `${catNote()} Responden ${o.n} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
   }
 
-  pilotSlide(deck, o, d, ctx);
+  detailSlide(deck, o, d, ctx);
   activitySlide(deck, d, ctx);
 
   // 3. Per unit kerja (UKO)
@@ -352,7 +414,7 @@ function nasionalSlides(deck, b, ctx) {
     note(s, `${catNote()} Responden ${fmtNum(o.n, 0)} pegawai.`, { y: YMAX - 0.35, h: 0.3 });
   }
 
-  pilotSlide(deck, o, b, ctx);
+  detailSlide(deck, o, b, ctx);
   activitySlide(deck, b, ctx);
 
   const stageLabel = (n) => (n == null ? '–' : n >= 6 ? 'Selesai' : STAGE_SHORT[n - 1] || '-');
@@ -406,6 +468,17 @@ function nasionalSlides(deck, b, ctx) {
  */
 export async function buildReportPptx(template, kind, data, ctx0) {
   const ctx = { ...ctx0, cycle: data.cycle, tw: data.tw, periodLabel: data.periodLabel, now: ctx0.now || new Date() };
+  if (data.cutoffs) CUT = data.cutoffs;
+  if (kind === 'PILOT') {
+    const title = `Laporan Hasil Piloting Wellbeing ${data.periodLabel || ''}`.trim();
+    ctx.subtitle = `Hasil piloting ${data.periodLabel || data.title} · n = ${ctx.fmtNum(data.data.n, 0)} · data riil (agregat)`;
+    ctx.coverSub = `${data.title} · ${ctx.fmtNum(data.data.n, 0)} responden`;
+    const deck = new Deck(ctx); pilotSlides(deck, data, ctx);
+    const slides = [cover(ctx, title), agenda(deck.toc), ...deck.slides, closing()];
+    const bytes = await buildDeck(template, slides, { title, subject: ctx.subtitle });
+    const ymd = new Date(ctx.now).toISOString().slice(0, 10);
+    return { bytes, filename: `Laporan-Hasil-Piloting-${String(data.periodLabel || data.id).replace(/[^A-Za-z0-9]+/g, '-')}-${ymd}.pptx`, slides: slides.length, slideModels: slides };
+  }
   const title = kind === 'NASIONAL' ? `Laporan Wellbeing Nasional ${data.tw.label}` : `Laporan Wellbeing ${data.tw.label} ${data.ro.name}`;
   ctx.subtitle = `${kind === 'NASIONAL' ? 'Konsolidasi Nasional' : data.ro.name} · ${data.tw.label}${data.tw.partial ? ' (berjalan)' : ''} · Periode assessment ${data.periodLabel}`;
   if (data.cutoffs) CUT = data.cutoffs;

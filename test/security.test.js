@@ -464,3 +464,25 @@ test('[PILOT BASELINE & HEATMAP] Cut-off dinamis, pembanding piloting hanya agre
   assert.equal((await ctr.post(`/api/admin/lab/pilots/${id}/export-log`, { card: 'heatg' })).status, 200);
   assert.equal((await ctr.post(`/api/admin/lab/pilots/${id}/export-log`, { card: 'heatu' })).status, 200);
 });
+
+test('[SUMBER DATA] Laporan hasil piloting: hanya CTR, hanya agregat, tercatat di audit; opsi sumber data hanya untuk CTR', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('12345678');
+  const optC = (await ctr.get('/api/monitoring/report-options')).body;
+  assert.ok(optC.pilots.length >= 1 && optC.pilots.every((p) => p.id && p.n >= 5));
+  assert.deepEqual((await ro.get('/api/monitoring/report-options')).body.pilots, [], 'RO tidak mendapat pilihan data piloting');
+  const id = optC.pilots[0].id;
+  const r = await ctr.get(`/api/monitoring/pilot-report?id=${id}`);
+  assert.equal(r.status, 200); assert.equal(r.body.kind, 'PILOT');
+  for (const u of r.body.data.units) assert.ok(u.n >= r.body.data.minN);
+  for (const g of r.body.data.groups) for (const x of g.rows) assert.ok(x.n >= r.body.data.minN);
+  assert.ok(!/"pn"|"answers"|user_id|Data_Responden/.test(JSON.stringify(r.body)), 'tanpa data individu');
+  assert.equal((await ro.get(`/api/monitoring/pilot-report?id=${id}`)).status, 403);
+  assert.equal((await emp.get(`/api/monitoring/pilot-report?id=${id}`)).status, 403);
+  assert.equal((await ctr.get('/api/monitoring/pilot-report?id=abc')).status, 400);
+  assert.equal((await ctr.get('/api/monitoring/pilot-report?id=99999')).status, 404);
+  assert.equal((await ctr.post('/api/monitoring/report-export', { format: 'PPTX', pilot: id })).status, 200);
+  assert.equal((await ro.post('/api/monitoring/report-export', { format: 'PPTX', pilot: id })).status, 403);
+  assert.equal((await ctr.post('/api/monitoring/report-export', { format: 'PPTX', pilot: 'x' })).status, 400);
+  const audit = JSON.stringify((await ctr.get('/api/admin/audit?limit=100')).body);
+  assert.ok(/REPORT_GENERATE[^}]*PILOT|PILOT[^}]*REPORT_GENERATE/.test(audit) || audit.includes('"source":"PILOT"'), 'pembuatan laporan piloting tercatat');
+});

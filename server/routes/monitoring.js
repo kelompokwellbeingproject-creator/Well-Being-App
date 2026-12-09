@@ -214,12 +214,27 @@ router.get('/report-options', (req, res) => {
     scopes = ro && reportAccess(u, ro) ? [db.get('SELECT id, name, type FROM units WHERE id=?', ro)] : [];
   }
   if (!scopes.length) return bad(res, 'Laporan wilayah tersedia untuk Admin CTR, Admin RO/RAO, dan pimpinan RO/RAO.', 403);
-  res.json({ scopes, tws: twOptions(), stamp: dataStamp() });
+  res.json({ scopes, tws: twOptions(), stamp: dataStamp(), pilots: has(u, 'SUPER_ADMIN') ? PILOT.listDatasets() : [] });
 });
 
 router.get('/report-stamp', (req, res) => {
   if (!has(req.user, 'SUPER_ADMIN') && !has(req.user, 'ADMIN_RO') && !has(req.user, 'ATASAN')) return bad(res, 'Tidak berwenang.', 403);
   res.json({ stamp: dataStamp(), at: iso() });
+});
+
+// ---------- Laporan dari hasil piloting (data riil, agregat nasional) — hanya CTR ----------
+router.get('/pilot-report', (req, res) => {
+  if (!has(req.user, 'SUPER_ADMIN')) return bad(res, 'Hanya CTR yang dapat menyusun laporan hasil piloting.', 403);
+  const id = Number(req.query.id); if (!Number.isInteger(id) || id < 1 || id > 1e9) return bad(res, 'ID dataset tidak valid.');
+  try {
+    const t0 = Date.now(); let last = t0; const steps = [];
+    const step = (key, label) => { const n = Date.now(); steps.push({ key, label, ms: n - last }); last = n; };
+    const L = PILOT.loadDataset(id, params.num('anonymity_min_n')); if (L.error) return bad(res, L.error, L.status);
+    step('data', 'Memuat dataset hasil piloting (agregat)');
+    step('calc', 'Menegakkan ulang ambang anonimitas & supresi komplementer');
+    audit(req, 'REPORT_GENERATE', null, { source: 'PILOT', id });
+    res.json({ kind: 'PILOT', id, title: L.row.title, periodLabel: L.row.period_label, generatedAt: iso(), cutoffs: { baik: L.data.scale.baik, penguatan: L.data.scale.penguatan }, data: L.data, steps });
+  } catch (e) { console.error(e); bad(res, 'Terjadi kesalahan pada server.', 500); }
 });
 
 router.get('/report', (req, res) => {
@@ -292,6 +307,13 @@ router.post('/report-export', (req, res) => {
   const b = req.body || {};
   const format = ['PPTX', 'PDF'].includes(b.format) ? b.format : null;
   if (!format) return bad(res, 'Format laporan tidak valid.');
+  if (b.pilot != null) {
+    if (!has(req.user, 'SUPER_ADMIN')) return bad(res, 'Hanya CTR.', 403);
+    const id = Number(b.pilot); if (!Number.isInteger(id) || id < 1 || id > 1e9) return bad(res, 'ID dataset tidak valid.');
+    if (!db.get('SELECT 1 FROM pilot_datasets WHERE id=?', id)) return bad(res, 'Dataset tidak ditemukan.', 404);
+    audit(req, 'REPORT_EXPORT', null, { source: 'PILOT', id, format });
+    return res.json({ ok: true });
+  }
   const tw = b.tw == null ? null : R.twInfo(String(b.tw));
   if (b.tw != null && !tw) return bad(res, 'Triwulan tidak valid.');
   const role = reportAccess(req.user, b.ro);

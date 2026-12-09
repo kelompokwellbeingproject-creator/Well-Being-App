@@ -12,10 +12,9 @@ Satu sumber data: `GET /api/analytics/story?view=&unit=&tw=&groupBy=` (agregat, 
 | Bagian | Isi |
 |---|---|
 | Cerita dari data | Narasi otomatis: indeks & selisih TW, aspek terkuat/terlemah, perubahan terbesar, unit prioritas, partisipasi rendah, program teratas, tren mood. |
-| Hasil keseluruhan | Kartu per aspek: skor, keterangan Baik / Perlu Penguatan / Perlu Dukungan **di atas** batang bertumpuk, perbandingan vs TW sebelumnya **di bawah**. |
-| Subdimensi & konteks kerja | Tabel 8 subdimensi WBA-34 (skor, sebaran kategori, % Perlu Dukungan, selisih vs TW sebelumnya); hanya subdimensi dengan n ≥ minimal. |
+| Hasil keseluruhan | Kartu per aspek: skor, keterangan Baik / Perlu Penguatan / Perlu Dukungan **di atas** batang bertumpuk, perbandingan vs TW sebelumnya **di bawah**, lalu **Rincian** (subdimensi aspek tsb., mis. Soul → Kesehatan emosi (EH) & Bebas burnout (PB)) dengan skor, sebaran & selisih. Konteks kerja (WDD, WDR) tampil sebagai baris tersendiri di bawah keempat kartu karena tidak masuk indeks. |
 | Kuadran pencapaian unit | X = partisipasi assessment, Y = indeks. Garis = target partisipasi (dapat diubah, default 80%) & rata-rata indeks. 4 ruang: Teladan, Prioritas intervensi, Dorong partisipasi, Perhatian ganda. |
-| Heatmap unit × dimensi | Baris = rincian aktif (wilayah/unit/UKO/demografi), baris pertama "Seluruh responden". Kolom = indeks, 4 pilar, 8 subdimensi "(KODE)". Warna hijau/merah menurut selisih dari rata-rata keseluruhan; baris n < minimal tampil "—". |
+| Heatmap aspek | Baris = rincian aktif (wilayah/unit/UKO/demografi), baris pertama = seluruh cakupan. Kolom dikelompokkan per aspek: skor aspek lalu rinciannya "(KODE)"; aspek dengan satu rincian cukup satu kolom. Warna hijau/merah menurut selisih dari rata-rata; baris n < minimal tampil "—". |
 | Tren aspek per TW | Hingga 6 TW; tiap TW memakai periode assessment yang berlaku di akhir TW. |
 | Rincian unit | Batang horizontal berwarna kategori. Filter: rincian per (wilayah/unit/UKO/jenis UKO/demografi*), metrik (indeks atau aspek), kategori, urutan, jumlah tampil, target partisipasi, pencarian. |
 | Tren program | Peserta unik per bulan, 6 program teratas, 6 bulan. |
@@ -26,6 +25,13 @@ Satu sumber data: `GET /api/analytics/story?view=&unit=&tw=&groupBy=` (agregat, 
 **Unduh untuk bisnis:** setiap kartu punya tombol PNG (grafik + judul), CSV (aman dari formula injection), **Salin** (TSV → tempel ke Excel/PowerPoint), dan **Unduh dashboard (Excel)** berisi semua kartu + lembar Info. Unduhan dicatat di audit (`POST /api/analytics/export-log` → `EXPORT_AGGREGATE`).
 
 Dashboard **Hasil Piloting** (`#/ctr/pilot`, desain yang sama) dijelaskan di [14-hasil-piloting.md](14-hasil-piloting.md).
+
+## Sumber data (CTR)
+Pilihan **Sumber data** di bilah filter memisahkan:
+- **Assessment triwulan (data dummy)** — data sistem/seed untuk uji coba.
+- **Hasil piloting (data riil)** — dataset agregat hasil piloting; menampilkan dashboard piloting lengkap (`#/ctr/dashboard?src=pilot&id=…`).
+
+Metrik "Rincian unit" juga dapat memilih rincian aspek (dikelompokkan per aspek).
 
 ## Privasi
 - Kelompok/minggu/bulan dengan n < `anonymity_min_n` disembunyikan (termasuk supresi komplementer di rincian unit); program yang semua bulannya < n minimal tidak ditampilkan.

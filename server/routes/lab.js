@@ -182,11 +182,9 @@ router.get('/pilots', (req, res) => {
 });
 router.get('/pilots/:id', (req, res) => {
   const id = V.intIn(req.params.id, 1, 1e9); if (!id) return bad(res, 'ID tidak valid.');
-  const r = db.get('SELECT * FROM pilot_datasets WHERE id=?', id); if (!r) return bad(res, 'Dataset tidak ditemukan.', 404);
-  let data; try { data = JSON.parse(r.data); } catch { return bad(res, 'Dataset rusak.', 422); }
   // Tegakkan ulang ambang anonimitas yang berlaku saat ini (bisa lebih ketat dari saat unggah).
-  const minN = params.num('anonymity_min_n');
-  if (minN > (data.minN || 0)) { try { data = PILOT.sanitize({ ...data }, minN); } catch { return bad(res, `Dataset tidak memenuhi ambang anonimitas ${minN}.`, 422); } }
+  const L = PILOT.loadDataset(id, params.num('anonymity_min_n')); if (L.error) return bad(res, L.error, L.status);
+  const r = L.row; const data = L.data;
   audit(req, 'PILOT_VIEW', null, { id });
   res.json({ ...pilotMeta(r), data });
 });

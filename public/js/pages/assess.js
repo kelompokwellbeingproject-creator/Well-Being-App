@@ -132,11 +132,11 @@ export async function result(view, params) {
       <div class="grid g2">${ordered.map((d) => html`<a class="dim-card dim-link" href="#/result/${r.id}/${d}" style="background:${DIM[d].soft}" aria-label="Lihat rincian ${DIM[d].happy}">
         ${ring(r.dims[d].score, DIM[d].color)}
         <div style="min-width:0"><div class="row"><h3 class="mb0" style="color:${DIM[d].color}">${DIM[d].happy}</h3>${catBadge(r.dims[d].category)}</div>
-          <p class="small mb0 mt" style="margin-top:6px">${SUPPORTIVE[d][r.dims[d].category]}</p>${r.compare ? html`<div class="xs mt" style="margin-top:6px">vs ${r.prevPeriodLabel}: ${trendTxt(r.compare[d])}</div>` : ''}<span class="cond-more" style="color:${DIM[d].color}">Lihat rincian indikator ›</span></div></a>`)}</div>
+          <p class="small mb0 mt" style="margin-top:6px">${SUPPORTIVE[d][r.dims[d].category]}</p>${r.compare ? html`<div class="xs mt" style="margin-top:6px">vs ${r.prevPeriodLabel}: ${trendTxt(r.compare[d])}</div>` : ''}${dimFacets((r.facets || []).filter((f) => f.pillar === d))}<span class="cond-more" style="color:${DIM[d].color}">Lihat rincian indikator ›</span></div></a>`)}</div>
       <div class="card"><h3>Peta keseimbangan</h3><div class="chart-box"><canvas id="radar" aria-label="Grafik radar skor per dimensi"></canvas></div>
-        <p class="xs muted mb0">Skor 0–100 · Baik ≥ ${r.cutoffs.baik} · Perlu Penguatan ${r.cutoffs.penguatan}–${Math.round((r.cutoffs.baik - 0.1) * 10) / 10} · Perlu Dukungan &lt; ${r.cutoffs.penguatan}</p></div>
+        <p class="xs muted mb0">Skor 0–100 · Baik ≥ ${fmtNum(r.cutoffs.baik, 1)} · Perlu Penguatan ${fmtNum(r.cutoffs.penguatan, 1)}–${fmtNum(r.cutoffs.baik - 0.1, 1)} · Perlu Dukungan &lt; ${fmtNum(r.cutoffs.penguatan, 1)}</p></div>
     </div>
-    ${(r.facets || []).length > 1 ? facetCard(r.facets, r.cutoffs) : ''}
+    ${ctxCard((r.facets || []).filter((f) => f.pillar === 'CONTEXT'))}
     <div class="card"><div class="row gap nowrap">${icon('lock', 28)}<p class="small mb0"><b>Hasil ini hanya bisa dilihat olehmu.</b> Atasan, pimpinan unit, dan CTR hanya melihat data agregat (minimal 5 orang) tanpa identitas. Data wellbeing tidak digunakan untuk penilaian kinerja.</p></div></div>
     <div class="row gap"><a class="btn primary" href="#/home">Lihat program untukmu</a><a class="btn" href="#/my-report">${icon('download', 16)} Unduh laporan pribadi</a><a class="btn ghost" href="#/history">Riwayat hasil</a><a class="btn ghost" href="#/explore">Jelajahi semua program</a></div>
   </div>`;
@@ -151,14 +151,15 @@ function facetRow(f) {
   return html`<div class="fct"><div class="row between nowrap"><span class="small"><b>${f.label}</b></span><b>${Math.round(f.score)}</b></div>
     <div class="progress" style="margin:4px 0 2px"><i style="width:${Math.max(3, f.score)}%;background:${FCOL[f.category]}"></i></div>${CTX_NOTE[f.code] ? html`<div class="xs muted">${CTX_NOTE[f.code]}</div>` : ''}</div>`;
 }
-function facetCard(facets, cut) {
-  const pill = DIMS.filter((d) => facets.some((f) => f.pillar === d));
-  const ctx = facets.filter((f) => f.pillar === 'CONTEXT');
-  return html`<section class="card"><h3>Subdimensi wellbeing-mu</h3>
-    <div class="grid g4">${pill.map((d) => html`<div><b class="small" style="color:${DIM[d].color}">${DIM[d].happy}</b>${facets.filter((f) => f.pillar === d).map(facetRow)}</div>`)}</div>
-    ${ctx.length ? html`<div class="fct-ctx mt"><div class="row gap nowrap">${icon('briefcase', 22)}<div class="grow"><b class="small">Konteks kerja</b><p class="xs muted mb0">Tidak memengaruhi skor pilar.</p></div></div>
-      <div class="grid g2 mt">${ctx.map(facetRow)}</div></div>` : ''}
-    <p class="xs muted mb0 mt">Baik ≥ ${cut.baik} · Perlu Penguatan ${cut.penguatan}–${Math.round((cut.baik - 0.1) * 10) / 10} · Perlu Dukungan &lt; ${cut.penguatan}</p></section>`;
+// Rincian aspek ditampilkan di dalam kartu aspeknya (bukan kartu terpisah).
+function dimFacets(fs) {
+  if (fs.length < 2) return '';
+  return html`<div class="dim-facets"><div class="xs muted bold">Rincian</div>${fs.map((f) => html`<div class="dim-facet"><span>${f.label}</span><b>${Math.round(f.score)}</b><div class="progress"><i style="width:${Math.max(3, f.score)}%;background:${FCOL[f.category]}"></i></div></div>`)}</div>`;
+}
+function ctxCard(ctx) {
+  if (!ctx.length) return '';
+  return html`<section class="card"><div class="row gap nowrap">${icon('briefcase', 22)}<div class="grow"><h3 class="mb0">Konteks kerjamu</h3><p class="xs muted mb0">Tidak memengaruhi skor aspek.</p></div></div>
+    <div class="grid g2 mt">${ctx.map(facetRow)}</div></section>`;
 }
 
 export async function history(view) {
@@ -234,7 +235,7 @@ export async function dimDetail(view, params) {
         <div class="row" style="margin-top:6px">${catBadge(d.category)}${d.prev ? html`<span class="trend ${diff >= 5 ? 'naik' : diff <= -5 ? 'turun' : 'tetap'}">${diff > 0 ? '▲ +' : diff < 0 ? '▼ ' : '● '}${fmtNum(diff, 1)} vs ${d.prev.periodLabel}</span>` : ''}</div>
         <p class="small mb0" style="margin-top:8px">${SUPPORTIVE[k][d.category]}</p></div>
       <div class="score-ring" style="--v:${d.score};--c:${DIM[k].color};width:96px;height:96px"><span style="width:78px;height:78px;font-size:1.5rem">${Math.round(d.score)}</span></div></div></div>
-    ${(d.facets || []).length > 1 ? html`<div class="card"><h3>Subdimensi ${DIM[k].label}</h3><div class="grid g2">${d.facets.map(facetRow)}</div></div>` : ''}
+    ${(d.facets || []).length > 1 ? html`<div class="card"><h3>Rincian ${DIM[k].label}</h3><div class="grid g2">${d.facets.map(facetRow)}</div></div>` : ''}
     <div class="grid g3">${['KUAT', 'CUKUP', 'PERHATIAN'].map((st) => html`<div class="card stat"><div class="v">${count(st)}</div><div class="l"><span class="badge ${IND_STATUS[st][1]}">${IND_STATUS[st][0]}</span></div></div>`)}</div>
     <section class="card"><h3>Indikator ${DIM[k].label}</h3><p class="small muted">Diurutkan dari yang paling perlu perhatian. Skor indikator 0–100 dari jawabanmu.</p>
       <div class="list">${d.indicators.map((i) => html`<div class="ind ind-${i.status.toLowerCase()}">
@@ -328,7 +329,7 @@ export async function myReport(view) {
       .map(([c, r, t]) => html`<div class="bk-rule"><span class="bk-cat" style="color:${CATC[c][0]};background:${CATC[c][1]}">${CATL[c]}</span><b class="small">${r}</b><span class="small">${t}</span></div>`)}
     ${(d.context || []).length ? html`<h2 class="bk-pill mt">Konteks kerjamu</h2><div class="bk-two tight">${d.context.map((f) => html`<div class="bk-box"><b>${f.label}</b><div class="bk-fbar"><i style="width:${Math.max(3, f.score)}%;background:${CATC[f.category][0]}"></i></div><span class="small">${Math.round(f.score)} · ${CATL[f.category]}</span></div>`)}</div>
       <p class="xs muted">Konteks kerja tidak dihitung ke skor aspek; ini membantu memahami sumber tekanan & dukungan di pekerjaanmu (model Job Demands–Resources).</p>` : ''}
-    <p class="small muted mt">Skor 0–100 dihitung dari rata-rata jawabanmu pada setiap aspek (rata-rata subdimensinya). Hasil adalah potret saat ini — bukan label permanen — dan bisa berubah seiring kebiasaan yang kamu bangun.</p>`));
+    <p class="small muted mt">Skor 0–100 dihitung dari rata-rata jawabanmu pada setiap aspek (rata-rata rinciannya). Hasil adalah potret saat ini — bukan label permanen — dan bisa berubah seiring kebiasaan yang kamu bangun.</p>`));
 
   // 4–7. Satu halaman per aspek (urut prioritas)
   ordered.filter((a) => a.assessed).forEach((a, i) => pages.push(page(`${a.label} · prioritas ${i + 1}`, html`<div class="bk-aspect" style="--c:${DIM[a.dimension].color};--s:${DIM[a.dimension].soft}">

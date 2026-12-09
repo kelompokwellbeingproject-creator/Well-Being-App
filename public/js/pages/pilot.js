@@ -3,7 +3,7 @@
 import { api, html, $, on, chart, toast, DIM, DIMS, fmtNum, fmtDate, empty, saveFile } from '../core.js';
 import { icon } from '../art.js';
 import { writeXlsx } from '../xlsx.js';
-import { CATL, CATC, f1, txt, tsv, csv, tools, heatmap, heatRows } from './dash.js';
+import { CATL, CATC, f1, txt, tsv, csv, tools, heatmap, heatRows, heatCols, facetRows, ASPECT_FACETS, CONTEXT, aspectOf, sourceSelect } from './dash.js';
 
 const CTX = { label: 'Konteks Kerja', happy: 'Konteks Kerja', color: '#64748B' };
 const DX = (k) => DIM[k] || CTX;
@@ -41,7 +41,8 @@ export function pilotFacts(d, facetName, quadRows = []) {
   return out;
 }
 
-export async function pilotDash(view, params, query) {
+/** Dashboard hasil piloting. opts.embed = tampil di Dashboard HC (pilihan "Sumber data"). */
+export async function pilotDash(view, params, query, opts = {}) {
   const meta = await api.get('/api/admin/lab/pilots');
   if (!meta.datasets.length) { view.innerHTML = html`<div class="card">${empty('Belum ada dataset hasil piloting. Unggah workbook di menu Instrumen & Riset → Hasil Piloting.')}<div class="center"><a class="btn primary" href="#/ctr/lab?tab=pilot">${icon('download', 16)} Unggah hasil piloting</a></div></div>`; return; }
   const id = Number(query.id) || meta.datasets[0].id;
@@ -49,8 +50,11 @@ export async function pilotDash(view, params, query) {
   const d = r.data; const c = { baik: d.scale.baik, penguatan: d.scale.penguatan };
   const FN = Object.fromEntries(d.facets.map((x) => [x.code, x]));
   const facetName = (k) => FN[k]?.label || DIM[k]?.happy || k;
-  const facetKeys = d.facets.map((x) => x.code).filter((k) => d.overall.facets[k]);
+  const facetKeys = Object.values(ASPECT_FACETS).flat().filter((k) => FN[k] && d.overall.facets[k]);
   const metricOpts = [['index', 'Indeks profil'], ...DIMS.map((k) => [`P:${k}`, DIM[k].happy]), ...facetKeys.map((k) => [`F:${k}`, `${facetName(k)} (${k})`])];
+  // Pilihan metrik dikelompokkan per aspek: aspek lalu rinciannya.
+  const metricSelect = (name, val, withIndex = true) => html`<select data-f="${name}" style="width:auto">${withIndex ? html`<option value="index" ${val === 'index' ? 'selected' : ''}>Indeks profil</option>` : ''}
+    ${[...DIMS, 'CONTEXT'].map((k) => html`<optgroup label="${aspectOf(k).happy}">${k !== 'CONTEXT' && d.overall.pillars[k] ? html`<option value="P:${k}" ${val === 'P:' + k ? 'selected' : ''}>${DIM[k].happy}</option>` : ''}${ASPECT_FACETS[k].filter((x) => facetKeys.includes(x)).map((x) => html`<option value="F:${x}" ${val === 'F:' + x ? 'selected' : ''}>— ${facetName(x)} (${x})</option>`)}</optgroup>`)}</select>`;
   const metricLabel = (m) => metricOpts.find((x) => x[0] === m)?.[1] || m;
   const valOf = (p, m) => (m === 'index' ? p.index : m.startsWith('P:') ? p.pillars?.[m.slice(2)]?.score : p.facets?.[m.slice(2)]?.score) ?? null;
   const types = [...new Set(d.units.map((u) => u.type))];
@@ -67,8 +71,8 @@ export async function pilotDash(view, params, query) {
     const recItems = d.items.filter((it) => !/^baik$/i.test(it.rec) || !it.used);
     view.innerHTML = html`<div class="stack dash2">
       <div class="card pad-sm dash-filter"><div class="row gap wrap">
-        <div><div class="xs muted bold">HASIL PILOTING</div><b>${d.title}</b></div><span class="spacer"></span>
-        <label class="small">Dataset <select data-ds style="width:auto;max-width:280px">${meta.datasets.map((x) => html`<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${x.title} · n=${fmtNum(x.n, 0)}</option>`)}</select></label>
+        <div><div class="xs muted bold">HASIL PILOTING · DATA RIIL</div><b>${d.title}</b></div><span class="spacer"></span>
+        ${opts.embed ? sourceSelect(meta.datasets, id) : html`<label class="small">Dataset <select data-ds style="width:auto;max-width:280px">${meta.datasets.map((x) => html`<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${x.title} · n=${fmtNum(x.n, 0)}</option>`)}</select></label>`}
         <a class="btn sm ghost" href="#/ctr/lab?tab=pilot">${icon('settings', 16)} Kelola dataset</a>
         <button class="btn sm primary" data-xlsx>${icon('download', 16)} Unduh dashboard (Excel)</button></div>
         <p class="xs muted mb0 mt">Baik ≥ ${f1(c.baik)} · Perlu Penguatan ${f1(c.penguatan)}–${f1(c.baik)} · Perlu Dukungan &lt; ${f1(c.penguatan)} · kelompok &lt; ${d.minN} orang disembunyikan.</p></div>
@@ -79,23 +83,21 @@ export async function pilotDash(view, params, query) {
       <div class="grid g4 kpi4" data-cardid="kpi">${[['Responden piloting', fmtNum(d.n, 0), `${d.units.length} unit ditampilkan`], ['Indeks profil wellbeing', f1(o.index), 'Ringkasan, bukan skor total'], ['Tanpa dimensi Perlu Perhatian', `${f1(d.kpi.perhatian.k0)}%`, 'KPI utama yang direkomendasikan'], ['Baik di semua dimensi', `${f1(o.allBaikPct)}%`, `${f1(d.kpi.belumBaik.k3)}% belum Baik di ≥ 3 dimensi`]]
         .map(([l, v, s]) => html`<div class="card stat"><div class="l">${l}</div><div class="v">${v}</div><div class="xs muted">${s}</div></div>`)}</div>
 
-      <section class="card" data-cardid="aspects"><div class="card-head"><div><h3 class="mb0">Hasil per pilar wellbeing</h3></div>${tools('aspects', false)}</div>
-        <div class="grid g4">${DIMS.filter((k) => o.pillars[k]).map((k) => aspCard(DIM[k].happy, DIM[k].color, o.pillars[k], d.facets.filter((x) => x.pillar === k).map((x) => x.code).join(' + ')))}</div></section>
-
-      <section class="card" data-cardid="facets"><div class="card-head"><div><h3 class="mb0">Subdimensi & konteks kerja</h3><p class="xs muted mb0">Konteks Kerja tidak masuk indeks.</p></div>${tools('facets', false)}</div>
-        <div class="grid g4">${facetKeys.map((k) => aspCard(html`${facetName(k)} <span class="xs muted">(${k})</span>`, DX(FN[k].pillar).color, o.facets[k], html`${DX(FN[k].pillar).label} · ${FN[k].items.length} butir${relBy[k]?.alpha != null ? html` · α ${fmtNum(relBy[k].alpha, 2)}` : ''}`))}</div></section>
+      <section class="card" data-cardid="aspects"><div class="card-head"><div><h3 class="mb0">Hasil per aspek wellbeing</h3><p class="xs muted mb0">Skor 0–100 dan sebaran kategori per aspek, beserta rinciannya.</p></div>${tools('aspects', false)}</div>
+        <div class="grid g4">${DIMS.filter((k) => o.pillars[k]).map((k) => aspCard(DIM[k].happy, DIM[k].color, o.pillars[k], facetRows(ASPECT_FACETS[k].filter((x) => facetKeys.includes(x)), (x) => o.facets[x])))}</div>
+        ${ASPECT_FACETS.CONTEXT.some((x) => o.facets[x]) ? html`<div class="asp-ctx"><div><b style="color:${CONTEXT.color}">${CONTEXT.label}</b><div class="xs muted">Tidak masuk indeks · menjelaskan kondisi kerja</div></div>${facetRows(ASPECT_FACETS.CONTEXT, (x) => o.facets[x])}</div>` : ''}</section>
 
       <div class="grid g2">
         <section class="card" data-cardid="kpidist"><div class="card-head"><div><h3 class="mb0">Jumlah dimensi Perlu Perhatian</h3><p class="xs muted mb0">Persentase pegawai menurut jumlah dimensi yang Perlu Dukungan / belum Baik.</p></div>${tools('kpidist')}</div>
           <div class="chart-box lg"><canvas id="p-kpi"></canvas></div></section>
-        <section class="card" data-cardid="quad"><div class="card-head"><div><h3 class="mb0">Kuadran unit kerja</h3><p class="xs muted mb0">Y: indeks profil · X: <select data-f="qx" style="width:auto;padding:2px 6px;font-size:.8rem">${metricOpts.filter(([m]) => m !== 'index').map(([m, l]) => html`<option value="${m}" ${f.qx === m ? 'selected' : ''}>${l}</option>`)}</select> · garis = rata-rata piloting.</p></div>${tools('quad')}</div>
+        <section class="card" data-cardid="quad"><div class="card-head"><div><h3 class="mb0">Kuadran unit kerja</h3><p class="xs muted mb0">Y: indeks profil · X: ${metricSelect('qx', f.qx, false)} · garis = rata-rata piloting.</p></div>${tools('quad')}</div>
           <div class="chart-box lg"><canvas id="p-quad"></canvas></div>
           <div class="quad-legend">${Object.entries(QUAD).map(([k, [t, x, col]]) => html`<div><b style="color:${col}">${t} · ${qr.filter((u) => u.quad === k).length}</b><span class="xs muted">${x}</span></div>`)}</div></section></div>
 
       <section class="card" data-cardid="units"><div class="card-head"><div><h3 class="mb0">Rincian unit kerja</h3><p class="xs muted mb0">Unit dengan ≥ ${d.minN} responden.</p></div>${tools('units')}</div>
         <div class="row gap wrap mb unit-filter">
           <label class="small">Tipe unit <select data-f="type" style="width:auto"><option value="">Semua</option>${types.map((t) => html`<option ${f.type === t ? 'selected' : ''}>${t}</option>`)}</select></label>
-          <label class="small">Metrik <select data-f="metric" style="width:auto">${metricOpts.map(([m, l]) => html`<option value="${m}" ${f.metric === m ? 'selected' : ''}>${l}</option>`)}</select></label>
+          <label class="small">Metrik ${metricSelect('metric', f.metric)}</label>
           <label class="small">Kategori <select data-f="cat" style="width:auto">${[['ALL', 'Semua'], ['BAIK', 'Baik'], ['PENGUATAN', 'Perlu Penguatan'], ['DUKUNGAN', 'Perlu Dukungan']].map(([v, l]) => html`<option value="${v}" ${f.cat === v ? 'selected' : ''}>${l}</option>`)}</select></label>
           <label class="small">Urutkan <select data-f="sort" style="width:auto">${[['asc', 'Terendah'], ['desc', 'Tertinggi'], ['n', 'Responden'], ['name', 'Nama']].map(([v, l]) => html`<option value="${v}" ${f.sort === v ? 'selected' : ''}>${l}</option>`)}</select></label>
           <label class="small">Tampilkan <select data-f="limit" style="width:auto">${[10, 15, 25, 50].map((n) => html`<option ${f.limit === n ? 'selected' : ''}>${n}</option>`)}</select></label>
@@ -106,18 +108,18 @@ export async function pilotDash(view, params, query) {
       <section class="card" data-cardid="groups"><div class="card-head"><div><h3 class="mb0">Perbandingan kelompok demografis</h3></div>${tools('groups')}</div>
         <div class="row gap wrap mb unit-filter">
           <label class="small">Variabel <select data-f="gvar" style="width:auto">${d.groups.map((g) => html`<option ${f.gvar === g.variable ? 'selected' : ''}>${g.variable}</option>`)}</select></label>
-          <label class="small">Metrik <select data-f="gmetric" style="width:auto">${metricOpts.map(([m, l]) => html`<option value="${m}" ${f.gmetric === m ? 'selected' : ''}>${l}</option>`)}</select></label></div>
+          <label class="small">Metrik ${metricSelect('gmetric', f.gmetric)}</label></div>
         <div data-groupchart></div></section>
 
-      <section class="card" data-cardid="heatg"><div class="card-head"><div><h3 class="mb0">Heatmap kelompok × dimensi</h3><p class="xs muted mb0">Hijau = di atas rata-rata, merah = di bawah rata-rata.</p></div>${tools('heatg', false)}</div>
+      <section class="card" data-cardid="heatg"><div class="card-head"><div><h3 class="mb0">Heatmap aspek per kelompok</h3><p class="xs muted mb0">Setiap aspek diikuti rinciannya. Hijau = di atas rata-rata, merah = di bawah.</p></div>${tools('heatg', false)}</div>
         <div class="row gap wrap mb unit-filter"><label class="small">Kelompokkan menurut <select data-f="hvar" style="width:auto">${d.groups.map((g) => html`<option ${f.hvar === g.variable ? 'selected' : ''}>${g.variable}</option>`)}</select></label></div>
         <div data-heatg></div></section>
 
-      <section class="card" data-cardid="heatu"><div class="card-head"><div><h3 class="mb0">Heatmap unit kerja × dimensi</h3><p class="xs muted mb0">Unit dengan ≥ ${d.minN} responden, urut dari responden terbanyak.</p></div>${tools('heatu', false)}</div>
+      <section class="card" data-cardid="heatu"><div class="card-head"><div><h3 class="mb0">Heatmap aspek per unit kerja</h3><p class="xs muted mb0">Unit dengan ≥ ${d.minN} responden, urut dari responden terbanyak.</p></div>${tools('heatu', false)}</div>
         <div data-heatu></div></section>
 
       <section class="card" data-cardid="items"><div class="card-head"><div><h3 class="mb0">Sebaran jawaban per butir</h3><p class="xs muted mb0"><span class="leaf">R</span> = butir reverse · bergaris = tidak dipakai.</p></div>${tools('items')}</div>
-        <div class="row gap wrap mb unit-filter"><label class="small">Subdimensi <select data-f="ifacet" style="width:auto">${d.facets.map((x) => html`<option value="${x.code}" ${f.ifacet === x.code ? 'selected' : ''}>${x.label} (${x.code})</option>`)}<option value="__OUT" ${f.ifacet === '__OUT' ? 'selected' : ''}>Butir yang dikeluarkan</option></select></label></div>
+        <div class="row gap wrap mb unit-filter"><label class="small">Rincian aspek <select data-f="ifacet" style="width:auto">${[...DIMS, 'CONTEXT'].map((k) => html`<optgroup label="${aspectOf(k).happy}">${d.facets.filter((x) => (k === 'CONTEXT' ? x.pillar === 'CONTEXT' : x.pillar === k)).map((x) => html`<option value="${x.code}" ${f.ifacet === x.code ? 'selected' : ''}>${x.label} (${x.code})</option>`)}</optgroup>`)}<option value="__OUT" ${f.ifacet === '__OUT' ? 'selected' : ''}>Butir yang dikeluarkan</option></select></label></div>
         <div data-itemchart></div></section>
 
       <section class="card" data-cardid="psy"><div class="card-head"><div><h3 class="mb0">Kualitas instrumen (psikometri)</h3></div>${tools('psy', false)}</div>
@@ -137,8 +139,10 @@ export async function pilotDash(view, params, query) {
     drawCharts(qr); drawUnits(); drawGroups(); drawItems(); drawHeatG(); drawHeatU();
     reg.story = { title: 'Cerita piloting', rows: [['Cerita'], ...facts.map(([, t]) => [txt(t)])] };
     reg.kpi = { title: 'KPI piloting', rows: [['Indikator', 'Nilai'], ['Responden', d.n], ['Indeks profil', o.index], ['% tanpa dimensi Perlu Perhatian', d.kpi.perhatian.k0], ['% 1 dimensi Perlu Perhatian', d.kpi.perhatian.k1], ['% ≥ 2 dimensi Perlu Perhatian', d.kpi.perhatian.k2], ['% Baik di semua dimensi', o.allBaikPct]] };
-    reg.aspects = { title: 'Pilar', rows: [['Pilar', 'Skor', 'Rata-rata (1-4)', '% Baik', '% Perlu Penguatan', '% Perlu Dukungan'], ...DIMS.filter((k) => o.pillars[k]).map((k) => [DIM[k].happy, o.pillars[k].score, o.pillars[k].mean, ...['BAIK', 'PENGUATAN', 'DUKUNGAN'].map((x) => o.pillars[k].pct[x])])] };
-    reg.facets = { title: 'Subdimensi', rows: [['Kode', 'Subdimensi', 'Pilar', 'Skor', 'Rata-rata (1-4)', '% Baik', '% Perlu Penguatan', '% Perlu Dukungan', 'α'], ...facetKeys.map((k) => [k, facetName(k), DX(FN[k].pillar).label, o.facets[k].score, o.facets[k].mean, ...['BAIK', 'PENGUATAN', 'DUKUNGAN'].map((x) => o.facets[k].pct[x]), relBy[k]?.alpha ?? ''])] };
+    const pRow = (name, kind, x, alpha = '') => [name, kind, x.score, x.mean, ...['BAIK', 'PENGUATAN', 'DUKUNGAN'].map((q) => x.pct[q]), alpha];
+    reg.aspects = { title: 'Aspek & rincian', rows: [['Aspek / rincian', 'Jenis', 'Skor', 'Rata-rata (1-4)', '% Baik', '% Perlu Penguatan', '% Perlu Dukungan', 'α'],
+      ...[...DIMS, 'CONTEXT'].flatMap((k) => [...(k !== 'CONTEXT' && o.pillars[k] ? [pRow(DIM[k].happy, 'Aspek', o.pillars[k])] : []),
+        ...ASPECT_FACETS[k].filter((x) => o.facets[x]).map((x) => pRow(`${k === 'CONTEXT' ? 'Konteks kerja › ' : '   '}${facetName(x)} (${x})`, k === 'CONTEXT' ? 'Konteks kerja' : 'Rincian', o.facets[x], relBy[x]?.alpha ?? ''))])] };
     reg.kpidist = { title: 'Jumlah dimensi perhatian', canvas: 'p-kpi', rows: [['Jumlah dimensi', '% Perlu Perhatian', '% belum Baik'], ['0', d.kpi.perhatian.k0, d.kpi.belumBaik.k0], ['1', d.kpi.perhatian.k1, d.kpi.belumBaik.k1], ['2', d.kpi.perhatian.k2, d.kpi.belumBaik.k2], ['3 atau lebih', '', d.kpi.belumBaik.k3]] };
     reg.quad = { title: 'Kuadran unit', canvas: 'p-quad', rows: [['Unit', 'Tipe', 'Responden', 'Indeks', metricLabel(f.qx), 'Kuadran'], ...qr.filter((u) => u.quad).map((u) => [u.name, u.type, u.n, u.index, u.x, QUAD[u.quad][0]])] };
     reg.psy = { title: 'Psikometri', rows: [['Bagian', 'Nama', 'Nilai 1', 'Nilai 2', 'Nilai 3', 'Nilai 4'], ...rel.map((x) => ['Reliabilitas (α, α ordinal, ω, AVE)', x.facet, x.alpha, x.alphaOrdinal, x.omega, x.ave]), ...d.cfa.map((x) => ['CFA (CFI, TLI, RMSEA, SRMR)', x.model, x.cfi, x.tli, x.rmsea, x.srmr]), ...recItems.map((it) => ['Catatan butir', it.code, it.citc ?? '', it.loading ?? '', it.used ? 'dipakai' : 'tidak dipakai', it.rec])] };
@@ -148,7 +152,7 @@ export async function pilotDash(view, params, query) {
     return html`<div class="asp-card"><div class="row between nowrap"><b style="color:${color}">${title}</b><span class="asp-score">${f1(x.score)}</span></div>
       <div class="asp-legend"><span><i style="background:${CATC.BAIK}"></i>Baik ${f1(x.pct.BAIK)}%</span><span><i style="background:${CATC.PENGUATAN}"></i>Penguatan ${f1(x.pct.PENGUATAN)}%</span><span><i style="background:${CATC.DUKUNGAN}"></i>Dukungan ${f1(x.pct.DUKUNGAN)}%</span></div>
       <div class="asp-bar" role="img" aria-label="Sebaran kategori"><i style="width:${x.pct.BAIK}%;background:${CATC.BAIK}"></i><i style="width:${x.pct.PENGUATAN}%;background:${CATC.PENGUATAN}"></i><i style="width:${x.pct.DUKUNGAN}%;background:${CATC.DUKUNGAN}"></i></div>
-      <div class="asp-cmp"><span class="muted">${sub}</span></div></div>`;
+      ${sub}</div>`;
   }
 
   const hbar = (canvas, labels, vals, colors, tip) => chart(canvas, { type: 'bar', data: { labels, datasets: [{ data: vals, backgroundColor: colors, borderRadius: 6, barThickness: 18 }] },
@@ -184,17 +188,17 @@ export async function pilotDash(view, params, query) {
     hbar(cv, rows.map((x) => `${x.group} (n=${x.n})`), rows.map((x) => x.val), rows.map((x) => CATC[catOf(x.val, c)]), (ctx) => `${metricLabel(f.gmetric)}: ${f1(rows[ctx.dataIndex].val)} · rata-rata piloting ${f1(ref)}`);
   }
 
-  const heatCols = () => [{ key: 'index', label: 'Indeks' }, ...facetKeys.map((k) => ({ key: k, label: `(${k})`, title: `${facetName(k)} (${k})` }))];
-  const heatVals = (p) => ({ index: p.index, ...Object.fromEntries(facetKeys.map((k) => [k, p.facets?.[k]?.score ?? null])) });
+  const hCols = () => heatCols((k) => d.overall.pillars[k], (k) => facetKeys.includes(k));
+  const heatVals = (p) => ({ overall: p.index, ...Object.fromEntries(DIMS.map((k) => [k, p.pillars?.[k]?.score ?? null])), ...Object.fromEntries(facetKeys.map((k) => [`f:${k}`, p.facets?.[k]?.score ?? null])) });
   function drawHeatG() {
     const g = d.groups.find((x) => x.variable === f.hvar) || d.groups[0]; const box = $('[data-heatg]', view);
     if (!g) { box.innerHTML = empty('Tidak ada data kelompok.'); return; }
-    const spec = { cols: heatCols(), base: heatVals(d.overall), baseN: d.n, rowHead: g.variable, rows: g.rows.map((x) => ({ label: x.group, n: x.n, vals: heatVals(x) })) };
+    const spec = { cols: hCols(), base: heatVals(d.overall), baseN: d.n, rowHead: g.variable, rows: g.rows.map((x) => ({ label: x.group, n: x.n, vals: heatVals(x) })) };
     box.innerHTML = heatmap(spec);
     reg.heatg = { title: `Heatmap ${g.variable}`.slice(0, 31), rows: heatRows(spec) };
   }
   function drawHeatU() {
-    const spec = { cols: heatCols(), base: heatVals(d.overall), baseN: d.n, rowHead: 'Unit kerja', rows: [...d.units].sort((a, b) => b.n - a.n).map((u) => ({ label: u.name, n: u.n, vals: heatVals(u) })) };
+    const spec = { cols: hCols(), base: heatVals(d.overall), baseN: d.n, rowHead: 'Unit kerja', rows: [...d.units].sort((a, b) => b.n - a.n).map((u) => ({ label: u.name, n: u.n, vals: heatVals(u) })) };
     $('[data-heatu]', view).innerHTML = d.units.length ? heatmap(spec) : empty('Tidak ada unit dengan responden cukup.');
     reg.heatu = { title: 'Heatmap unit', rows: heatRows(spec) };
   }
@@ -234,6 +238,7 @@ export async function pilotDash(view, params, query) {
   }
 
   on(view, 'change', '[data-ds]', (e, s) => { location.hash = `#/ctr/pilot?id=${Number(s.value)}`; });
+  on(view, 'change', '[data-src]', (e, s) => { location.hash = s.value === 'sys' ? '#/ctr/dashboard' : `#/ctr/dashboard?src=pilot&id=${Number(s.value)}`; });
   on(view, 'change', '[data-f]', (e, s) => {
     const k = s.dataset.f; f[k] = k === 'limit' ? Number(s.value) || f.limit : s.value;
     if (k === 'qx') { render(); return; }
