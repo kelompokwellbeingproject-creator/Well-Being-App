@@ -23,12 +23,12 @@ module.exports = {
   SOUL: {
     label: 'Happy Soul', tag: 'Pikiran tenang, hati yang lebih kuat',
     BAIK: {
-      makna: 'Kamu cukup mampu mengelola emosi dan tekanan kerja. Kemampuan ini adalah modal penting — jaga dengan memberi ruang untuk diri sendiri.',
+      makna: 'Suasana hatimu cukup terjaga dan kamu mampu mengelola emosi serta kelelahan kerja. Kemampuan ini adalah modal penting — jaga dengan memberi ruang untuk diri sendiri.',
       psikologis: ['Kenali tanda awal stres pada dirimu (mis. sulit tidur, mudah tersinggung) agar bisa ditangani lebih awal.', 'Bagikan cara kamu mengelola stres kepada rekan — dukungan sosial memperkuat ketahanan bersama.'],
       kebiasaan: ['Sisihkan 5–10 menit sehari untuk jeda tenang: napas dalam, doa, atau jalan santai.', 'Tetapkan batas waktu membalas pesan kerja di luar jam kerja.'],
     },
     PENGUATAN: {
-      makna: 'Ada beban pikiran atau tekanan yang cukup terasa, namun masih bisa kamu kelola. Memperkuat strategi coping sekarang akan mencegah kelelahan berkepanjangan.',
+      makna: 'Ada beban pikiran, rasa cemas, atau kelelahan kerja yang cukup terasa, namun masih bisa kamu kelola. Memperkuat strategi coping sekarang akan mencegah kelelahan berkepanjangan (burnout).',
       psikologis: ['Tuliskan 3 hal yang kamu syukuri setiap malam — membantu otak fokus pada hal yang berjalan baik.', 'Bedakan hal yang bisa dan tidak bisa kamu kendalikan; curahkan energi pada yang bisa.', 'Teknik napas 4-7-8: tarik napas 4 detik, tahan 7, embuskan 8 — ulangi 4 kali saat tegang.'],
       kebiasaan: ['Bicarakan beban kerja secara terbuka dengan atasan atau RHCBP.', 'Ikuti konten Mental Health Education atau kelas Art Journaling.', 'Kurangi paparan layar 1 jam sebelum tidur.'],
     },
@@ -41,12 +41,12 @@ module.exports = {
   SOCIAL: {
     label: 'Happy Social', tag: 'Bersama, kita ciptakan dampak lebih luas',
     BAIK: {
-      makna: 'Relasi dengan rekan, atasan, dan lingkunganmu terasa suportif. Kamu berpotensi menjadi penggerak suasana positif di unitmu.',
+      makna: 'Relasi dengan rekan, atasan, dan lingkunganmu terasa suportif, dan kamu merasa aman menyampaikan pendapat. Kamu berpotensi menjadi penggerak suasana positif di unitmu.',
       psikologis: ['Apresiasi rekan secara spesifik ("terima kasih sudah membantu laporan tadi") memperkuat budaya saling mendukung.', 'Jaga keseimbangan antara memberi dukungan dan menjaga energimu sendiri.'],
       kebiasaan: ['Ajak rekan baru bergabung di komunitas BRILiaN.', 'Ikuti kegiatan Relawan Bakti BUMN untuk memperluas makna kerja.'],
     },
     PENGUATAN: {
-      makna: 'Hubungan sosialmu cukup baik, namun ada ruang untuk merasa lebih terhubung dan didukung — di tempat kerja maupun di luar.',
+      makna: 'Hubungan sosialmu cukup baik, namun ada ruang untuk merasa lebih terhubung, didukung, dan leluasa menyampaikan pendapat — di tempat kerja maupun di luar.',
       psikologis: ['Mulai dari satu percakapan bermakna per minggu dengan rekan, di luar urusan pekerjaan.', 'Sampaikan kebutuhan atau ide di forum tim — suaramu berharga.'],
       kebiasaan: ['Gabung satu komunitas BRILiaN sesuai minat (olahraga, buku, seni).', 'Hadiri BRILiaN Talks dan diskusikan insight-nya bersama tim.'],
     },
@@ -64,7 +64,7 @@ module.exports = {
       kebiasaan: ['Tinjau kembali dana darurat (ideal 3–6× pengeluaran bulanan).', 'Pelajari diversifikasi investasi sesuai profil risiko.', 'Simulasikan kebutuhan dana pensiun dengan kalkulator.'],
     },
     PENGUATAN: {
-      makna: 'Keuanganmu cukup terkendali, namun ada area yang perlu diperkuat — misalnya dana darurat, rasio cicilan, atau perencanaan jangka panjang.',
+      makna: 'Keuanganmu cukup terkendali, namun ada area yang perlu diperkuat — misalnya dana darurat, kesiapan menghadapi pengeluaran tak terduga, atau perencanaan jangka panjang.',
       psikologis: ['Kecemasan finansial wajar; menuliskan angka nyata membantu mengubah kecemasan menjadi rencana.'],
       kebiasaan: ['Catat pengeluaran selama 30 hari untuk melihat pola.', 'Pastikan total cicilan maksimal 30% dari penghasilan.', 'Mulai menabung otomatis di awal bulan, walau kecil.'],
     },

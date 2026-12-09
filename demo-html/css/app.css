@@ -757,6 +757,10 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .dim-facets { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .dim-facet { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: .78rem; color: #33415F; }
 .dim-facet .progress { grid-column: 1 / -1; height: 5px; margin: 0; }
+.bk-fnotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 18px; margin: 6px 0 12px; }
+.bk-fnote { display: flex; flex-direction: column; gap: 4px; }
+.bk-fnote p { line-height: 1.45; }
+@media (max-width: 640px) { .bk-fnotes { grid-template-columns: 1fr; } }
 
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }

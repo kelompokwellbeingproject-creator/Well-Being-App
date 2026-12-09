@@ -259,6 +259,9 @@ router.get('/results/:id/dimension/:dim', (req, res) => {
 // ---------------- Laporan Wellbeing Pribadi (hanya untuk pegawai ybs.) ----------------
 // Ringkasan 4 aspek + makna + saran psikologis/kebiasaan + program & kegiatan BRI + rencana 30 hari + kontak dukungan.
 const ADVICE = require('../data/advice');
+const FACET_ADVICE = require('../data/facet-advice');
+// Rincian aspek + makna & satu langkah sesuai kategorinya (instrumen WBA-34 / WB-MINI).
+const withAdvice = (fs) => fs.map((f) => { const a = FACET_ADVICE[f.code]?.[f.category]; return { ...f, note: a?.[0] || null, step: a?.[1] || null }; });
 function indicatorsOf(assessmentId, dim) {
   return db.all(`SELECT i.code, i.text, i.indicator, i.tip, i.reverse, i.answer_type, an.value FROM answers an JOIN items i ON i.id=an.item_id
     WHERE an.assessment_id=? AND i.dimension=? ORDER BY i.order_no`, assessmentId, dim).map((r) => ({ indicator: r.indicator || r.text, tip: r.tip, ...itemScore(r) }));
@@ -277,7 +280,7 @@ router.get('/my-report', (req, res) => {
     .filter((e) => R.audienceMatch(e, me, (id) => amap.get(id)));
   const aspects = R.DIMENSIONS.map((dim) => {
     const d = dimsNow[dim]; if (!d) return { dimension: dim, assessed: false, label: ADVICE[dim].label };
-    // indikator dari assessment terbaru yang menilai aspek ini (SA30 lebih rinci bila ada pada periode yang sama)
+    // indikator dari assessment terbaru pada periode yang sama; WBA-34 (triwulan) lebih rinci daripada WB-MINI
     const src = list.find((a) => a.period_code === latest.period_code && a.instrument_code === 'WBA-34') || latest;
     const ind = indicatorsOf(src.id, dim).sort((a, b) => a.score - b.score);
     const adv = ADVICE[dim][d.category];
@@ -286,10 +289,11 @@ router.get('/my-report', (req, res) => {
     const events = upcoming.filter((e) => e.dimension === dim && (recIds.has(e.program_id) || d.category !== 'BAIK')).slice(0, 3).map(({ target, ...e }) => e);
     const prev = dimsPrev[dim];
     return { dimension: dim, assessed: true, label: ADVICE[dim].label, tag: ADVICE[dim].tag, score: d.score, category: d.category,
-      facets: facetList(W.facetsOf(src.id), dim),
+      facets: withAdvice(facetList(W.facetsOf(src.id), dim)),
       prev: prev ? { score: prev.score, category: prev.category } : null, makna: adv.makna, psikologis: adv.psikologis, kebiasaan: adv.kebiasaan,
       strengths: ind.filter((i) => i.status === 'KUAT').slice(-2).reverse().map((i) => i.indicator),
-      focus: ind.filter((i) => i.status === 'PERHATIAN').slice(0, 3).map((i) => ({ indicator: i.indicator, tip: i.tip })),
+      // Butir yang perlu dirawat: jawaban kategori "perlu perhatian"; bila tidak ada tetapi aspek belum Baik, butir "cukup" terendah.
+      focus: (ind.some((i) => i.status === 'PERHATIAN') ? ind.filter((i) => i.status === 'PERHATIAN') : d.category !== 'BAIK' ? ind.filter((i) => i.status === 'CUKUP') : []).slice(0, 3).map((i) => ({ indicator: i.indicator, tip: i.tip })),
       programs: recs.map((p) => ({ code: p.code, name: p.name, kind: p.kind, description: p.description, reason: p.reason, action: V.safeLink(p.action, `#/program/${p.code}`) })), events };
   });
   // Prioritas: aspek dengan skor terendah lebih dulu
@@ -308,7 +312,7 @@ router.get('/my-report', (req, res) => {
   res.json({
     user: { name: u.name, unit: u.unit_name, position: u.position, stage: R.STAGE_LABEL[stage] },
     period: latest.period_code, periodLabel: R.periodLabel(latest.period_code), instrument: latest.instrument_name, submittedAt: latest.submitted_at, cutoffs: W.cutoffs(),
-    context: facetList(W.facetsOf((list.find((x) => x.period_code === latest.period_code && x.instrument_code === 'WBA-34') || latest).id), 'CONTEXT'),
+    context: withAdvice(facetList(W.facetsOf((list.find((x) => x.period_code === latest.period_code && x.instrument_code === 'WBA-34') || latest).id), 'CONTEXT')),
     prevPeriodLabel: prevA ? R.periodLabel(prevA.period_code) : null, aspects, priority: ranked.map((a) => a.dimension), plan, needSupport,
     support: { emergency: params.str('emergency_contact'), services: [
       { label: 'Teman Cerita — psikolog HSC (rahasia)', href: '#/booking/HSC' }, { label: 'Konsultasi keuangan dengan CFP', href: '#/booking/CFP' },

@@ -123,6 +123,6 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 ### Pegawai
 | Metode | Path | Keterangan |
 |---|---|---|
-| GET | /api/my-report | Laporan wellbeing pribadi: 4 aspek, makna, saran psikologis & kebiasaan, program & kegiatan, rencana 30 hari, kontak dukungan (audit `SELF_REPORT_VIEW`) |
+| GET | /api/my-report | Laporan wellbeing pribadi: 4 aspek + rincian aspek (subdimensi WBA-34/WB-MINI) & konteks kerja, masing-masing dengan makna & satu langkah (`server/data/facet-advice.js`), saran psikologis & kebiasaan, program & kegiatan, rencana 30 hari, kontak dukungan (audit `SELF_REPORT_VIEW`) |
 | GET | /api/surveys, /api/surveys/:id | Survei terbit sesuai target |
 | POST | /api/surveys/:id/respond | Satu kali jawab |

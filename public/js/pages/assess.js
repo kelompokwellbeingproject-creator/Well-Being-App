@@ -287,6 +287,8 @@ export async function myReport(view) {
   const ordered = d.priority.map((k) => d.aspects.find((a) => a.dimension === k));
   const [tag, tagText, tagColor] = overallTag(d);
   const strongest = [...assessed].sort((a, b) => b.score - a.score)[0];
+  const rinc = assessed.flatMap((a) => a.facets || []);
+  const facetNote = (f) => html`<div class="bk-fnote"><div class="row between nowrap"><span class="small"><b>${f.label}</b></span><span class="bk-cat" style="color:${CATC[f.category][0]};background:${CATC[f.category][1]}">${CATL[f.category]} · ${Math.round(f.score)}</span></div><div class="bk-fbar"><i style="width:${Math.max(3, f.score)}%;background:${CATC[f.category][0]}"></i></div>${f.note ? html`<p class="small mb0">${f.note}${f.step ? html` <b>Langkah:</b> ${f.step}` : ''}</p>` : ''}</div>`;
   const moodCount = mood.reduce((m, x) => ((m[x.mood] = (m[x.mood] || 0) + 1), m), {});
   const today = new Date(d.generatedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   let pageNo = 0;
@@ -302,7 +304,7 @@ export async function myReport(view) {
     <div class="bk-cover-art" aria-hidden="true"><span class="bk-blob b1"></span><span class="bk-blob b2"></span>
       <div class="bk-frame"><div class="bk-frame-grid">${DIMS.map((k) => html`<div style="--s:${DIM[k].soft};--c:${DIM[k].color}">${mascot(k, 104)}<b>${DIM[k].happy}</b></div>`)}</div></div></div>
     <div class="bk-cover-text"><h1>Halo,<br>${first}!</h1>
-      <p>Terima kasih sudah meluangkan waktu untuk mengisi <b>Wellbeing Check-in</b> periode ${d.periodLabel}. Langkah kecil ini adalah bentuk kepedulianmu pada diri sendiri — dan laporan ini disusun untuk menemanimu memahami kondisimu dengan lebih jernih.</p>
+      <p>Terima kasih sudah meluangkan waktu untuk mengisi <b>${d.instrument || 'Wellbeing Assessment'}</b> periode ${d.periodLabel}. Langkah kecil ini adalah bentuk kepedulianmu pada diri sendiri — dan laporan ini disusun untuk menemanimu memahami kondisimu dengan lebih jernih.</p>
       <div class="bk-meta"><span>${d.user.name}</span><span>${d.user.unit || ''}</span><span>${d.user.stage} · ${today}</span></div></div>
     <footer class="bk-foot light"><span>Rahasia · hanya untukmu</span><span class="bk-no">1</span></footer></section>`);
 
@@ -311,6 +313,7 @@ export async function myReport(view) {
       <div><p class="bk-lead">Berdasarkan jawabanmu, inilah gambaran kondisimu saat ini:</p>
         <p>${strongest ? html`Kekuatan utamamu ada di <b>${strongest.label}</b> (skor ${Math.round(strongest.score)}). ` : ''}${ordered[0] ? html`Aspek yang paling layak kamu beri perhatian lebih dulu adalah <b>${ordered[0].label}</b> (${CATL[ordered[0].category].toLowerCase()}).` : ''}</p>
         <p>${tagText}</p>
+        ${rinc.length ? html`<p class="small"><b>${rinc.filter((f) => f.category === 'BAIK').length} dari ${rinc.length}</b> rincian aspek sudah Baik${rinc.some((f) => f.category === 'DUKUNGAN') ? html`; <b>${rinc.filter((f) => f.category === 'DUKUNGAN').length}</b> rincian perlu dukungan` : ''}.</p>` : ''}
         ${mood.length ? html`<div class="bk-box"><b class="small">Cuaca hatimu 30 hari terakhir</b><div class="bk-weather">${['CERAH', 'BERAWAN', 'BERANGIN', 'HUJAN', 'BADAI'].filter((k) => moodCount[k]).map((k) => html`<span>${weather(k, 34, false)}<b>${moodCount[k]}×</b></span>`)}</div><span class="xs muted">${mood.length} kali check-in suasana hati</span></div>` : ''}</div>
       <div class="bk-tag" style="--t:${tagColor}"><span class="bk-tag-hole"></span><b>${tag}</b></div></div>
     <div class="bk-dials">${d.aspects.map((a) => (a.assessed ? html`<div class="bk-dial">${ring(a, 112)}<b style="color:${DIM[a.dimension].color}">${a.label}</b><span class="bk-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]}</span><span class="xs muted">${trend(a)}</span></div>` : html`<div class="bk-dial">${mascot(a.dimension, 70)}<b>${a.label}</b><span class="xs muted">belum dinilai</span></div>`))}</div>
@@ -324,19 +327,23 @@ export async function myReport(view) {
     ${d.prevPeriodLabel ? html`<h2 class="bk-pill mt">Perkembanganmu</h2><div class="bk-bars">${assessed.map((a) => html`<div class="bk-bar-g"><div class="bk-bar-pair"><span class="prev" style="height:${a.prev ? a.prev.score : 0}%"><i>${a.prev ? Math.round(a.prev.score) : '–'}</i></span><span class="now" style="height:${a.score}%;background:${DIM[a.dimension].color}"><i>${Math.round(a.score)}</i></span></div><b class="small">${a.label.replace('Happy ', '')}</b></div>`)}</div>
       <div class="row gap center xs muted"><span class="bk-key prev"></span>${d.prevPeriodLabel}<span class="bk-key now"></span>${d.periodLabel}</div>` : ''}
     <h2 class="bk-pill mt">Cara membaca skormu</h2>
-    <div class="bk-scale"><span style="flex:${d.cutoffs.penguatan};background:#C93C3C">0–${fmtNum(d.cutoffs.penguatan - 0.1, 1)}</span><span style="flex:${d.cutoffs.baik - d.cutoffs.penguatan};background:#E0A21A">${d.cutoffs.penguatan}–${fmtNum(d.cutoffs.baik - 0.1, 1)}</span><span style="flex:${101 - d.cutoffs.baik};background:#1E8E5A">${d.cutoffs.baik}–100</span></div>
-    ${[['BAIK', `Skor ≥ ${d.cutoffs.baik}`, 'Kebiasaan & kondisimu sudah mendukung. Fokus menjaga konsistensi.'], ['PENGUATAN', `Skor ${d.cutoffs.penguatan}–${fmtNum(d.cutoffs.baik - 0.1, 1)}`, 'Dasarnya sudah ada; beberapa kebiasaan perlu diperkuat agar stabil.'], ['DUKUNGAN', `Skor < ${d.cutoffs.penguatan}`, 'Aspek ini memberi sinyal butuh perhatian & dukungan lebih — mulai dari langkah kecil, dan jangan ragu mencari bantuan.']]
+    <div class="bk-scale"><span style="flex:${d.cutoffs.penguatan};background:#C93C3C">0–${fmtNum(d.cutoffs.penguatan - 0.1, 1)}</span><span style="flex:${d.cutoffs.baik - d.cutoffs.penguatan};background:#E0A21A">${fmtNum(d.cutoffs.penguatan, 1)}–${fmtNum(d.cutoffs.baik - 0.1, 1)}</span><span style="flex:${101 - d.cutoffs.baik};background:#1E8E5A">${fmtNum(d.cutoffs.baik, 1)}–100</span></div>
+    ${[['BAIK', `Skor ≥ ${fmtNum(d.cutoffs.baik, 1)}`, 'Kebiasaan & kondisimu sudah mendukung. Fokus menjaga konsistensi.'], ['PENGUATAN', `Skor ${fmtNum(d.cutoffs.penguatan, 1)}–${fmtNum(d.cutoffs.baik - 0.1, 1)}`, 'Dasarnya sudah ada; beberapa kebiasaan perlu diperkuat agar stabil.'], ['DUKUNGAN', `Skor < ${fmtNum(d.cutoffs.penguatan, 1)}`, 'Aspek ini memberi sinyal butuh perhatian & dukungan lebih — mulai dari langkah kecil, dan jangan ragu mencari bantuan.']]
       .map(([c, r, t]) => html`<div class="bk-rule"><span class="bk-cat" style="color:${CATC[c][0]};background:${CATC[c][1]}">${CATL[c]}</span><b class="small">${r}</b><span class="small">${t}</span></div>`)}
-    ${(d.context || []).length ? html`<h2 class="bk-pill mt">Konteks kerjamu</h2><div class="bk-two tight">${d.context.map((f) => html`<div class="bk-box"><b>${f.label}</b><div class="bk-fbar"><i style="width:${Math.max(3, f.score)}%;background:${CATC[f.category][0]}"></i></div><span class="small">${Math.round(f.score)} · ${CATL[f.category]}</span></div>`)}</div>
-      <p class="xs muted">Konteks kerja tidak dihitung ke skor aspek; ini membantu memahami sumber tekanan & dukungan di pekerjaanmu (model Job Demands–Resources).</p>` : ''}
     <p class="small muted mt">Skor 0–100 dihitung dari rata-rata jawabanmu pada setiap aspek (rata-rata rinciannya). Hasil adalah potret saat ini — bukan label permanen — dan bisa berubah seiring kebiasaan yang kamu bangun.</p>`));
+
+  // 3b. Konteks kerja (instrumen triwulan WBA-34): tidak masuk skor aspek
+  if ((d.context || []).length) pages.push(page('Konteks kerjamu', html`<h2 class="bk-pill">Konteks kerjamu</h2>
+    <p class="small">Gambaran tuntutan dan sumber daya dalam pekerjaanmu. Bagian ini <b>tidak dihitung ke skor aspek</b>, tetapi membantu memahami sumber tekanan & dukungan di pekerjaanmu.</p>
+    <div class="bk-fnotes">${d.context.map((f) => html`<div class="bk-box">${facetNote(f)}</div>`)}</div>
+    <div class="bk-box mt"><b class="small">Kenapa ini penting?</b><p class="small mb0">Tuntutan kerja yang tinggi tanpa sumber daya yang cukup (kejelasan peran, makna kerja) dapat memicu kelelahan. Bila tuntutan kerjamu terasa berat, membicarakannya dengan atasan atau RHCBP adalah langkah yang tepat — ini sinyal kondisi kerja, bukan kelemahan pribadi.</p></div>`));
 
   // 4–7. Satu halaman per aspek (urut prioritas)
   ordered.filter((a) => a.assessed).forEach((a, i) => pages.push(page(`${a.label} · prioritas ${i + 1}`, html`<div class="bk-aspect" style="--c:${DIM[a.dimension].color};--s:${DIM[a.dimension].soft}">
     <div class="row gap nowrap"><span class="bk-chip">${a.label.toUpperCase()}</span><span class="bk-cat" style="color:${CATC[a.category][0]};background:${CATC[a.category][1]}">${CATL[a.category]} · ${Math.round(a.score)}</span></div>
     <div class="bk-card"><div class="bk-card-h"><div><b>${HEAD[a.dimension][a.category]}</b><span>${a.tag}</span></div>${mascot(a.dimension, 64)}</div>
       <div class="bk-card-b"><p>${a.makna}</p>
-        ${(a.facets || []).length > 1 ? html`<div class="bk-facets">${a.facets.map((f) => html`<div><span class="small"><b>${f.label}</b> · ${Math.round(f.score)}</span><div class="bk-fbar"><i style="width:${Math.max(3, f.score)}%;background:${CATC[f.category][0]}"></i></div></div>`)}</div>` : ''}
+        ${(a.facets || []).length ? html`<h4>Rincian ${a.label}</h4><div class="bk-fnotes">${a.facets.map(facetNote)}</div>` : ''}
         <div class="bk-two tight"><div><h4>✦ Kekuatanmu</h4>${a.strengths.length ? html`<ul>${a.strengths.map((x) => html`<li>${x}</li>`)}</ul>` : html`<p class="small muted">Belum ada indikator yang menonjol — tidak apa-apa, mulai dari satu kebiasaan kecil.</p>`}</div>
           <div><h4>◎ Yang perlu perhatian</h4>${a.focus.length ? html`<ul>${a.focus.map((f) => html`<li><b>${f.indicator}</b>${f.tip ? html`<br><span class="small">${f.tip}</span>` : ''}</li>`)}</ul>` : html`<p class="small muted">Tidak ada indikator yang perlu perhatian khusus. Pertahankan!</p>`}</div></div>
         <h4>Langkah awal yang bisa kamu coba</h4><ul>${[...a.psikologis.slice(0, 2), ...a.kebiasaan.slice(0, 2)].map((x) => html`<li>${x}</li>`)}</ul></div></div>

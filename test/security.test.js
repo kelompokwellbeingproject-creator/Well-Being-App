@@ -486,3 +486,14 @@ test('[SUMBER DATA] Laporan hasil piloting: hanya CTR, hanya agregat, tercatat d
   const audit = JSON.stringify((await ctr.get('/api/admin/audit?limit=100')).body);
   assert.ok(/REPORT_GENERATE[^}]*PILOT|PILOT[^}]*REPORT_GENERATE/.test(audit) || audit.includes('"source":"PILOT"'), 'pembuatan laporan piloting tercatat');
 });
+
+test('[LAPORAN PRIBADI] Mengikuti instrumen baru: rincian aspek & konteks kerja dengan makna + langkah; hanya milik sendiri', async () => {
+  const rina = await login('12345678');
+  const r = (await rina.get('/api/my-report')).body;
+  const a = r.aspects.filter((x) => x.assessed);
+  assert.ok(a.length && a.every((x) => x.facets.length >= 1), 'setiap aspek punya rincian');
+  for (const f of a.flatMap((x) => x.facets)) assert.ok(f.note && f.step && ['BAIK', 'PENGUATAN', 'DUKUNGAN'].includes(f.category));
+  assert.ok(r.context.length && r.context.every((f) => f.note && f.step), 'konteks kerja bermakna');
+  for (const x of a) if (x.category !== 'BAIK') assert.ok(x.focus.length > 0, `aspek ${x.dimension} belum Baik → ada yang perlu dirawat`);
+  assert.ok(!/"value"|"answers"/.test(JSON.stringify(r)), 'tidak mengirim jawaban mentah');
+});
