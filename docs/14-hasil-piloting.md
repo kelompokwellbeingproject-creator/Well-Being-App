@@ -35,14 +35,17 @@ Desain sama dengan dashboard bercerita ([13](13-dashboard-bercerita.md)):
 | Rincian unit | Batang horizontal; filter tipe unit, metrik (indeks/pilar/subdimensi), kategori, urutan, jumlah, cari |
 | Kelompok demografis | 8 variabel (tipe unit, jabatan, generasi, usia, masa kerja, jenis kelamin, pernikahan, tanggungan) + tabel uji beda |
 | Heatmap aspek per kelompok | Pilih variabel kelompok; baris pertama "Seluruh responden", sel = skor 0–100 berwarna menurut selisih dari rata-rata (hanya kelompok n ≥ minimal) |
+| Heatmap aspek per kelompok jabatan | Tetap: variabel *Level Jabatan* (Pelaksana … Senior Manager ke atas, Trainee) |
 | Heatmap aspek per unit kerja | Sama, per unit (n ≥ minimal), diurutkan menurut n |
-| Sebaran jawaban per butir | Batang 100% per butir per subdimensi + tabel mean, r item-total, loading |
-| Kualitas instrumen | Reliabilitas (α, α ordinal, ω, AVE), fit CFA M0–M5, catatan butir, kesimpulan tim psikometri |
+| Sebaran jawaban per butir* | Batang 100% per butir per subdimensi + tabel mean, r item-total, loading |
+| Kualitas instrumen* | Reliabilitas (α, α ordinal, ω, AVE), fit CFA M0–M5, catatan butir, kesimpulan tim psikometri |
+
+\* Hanya di halaman ini (Instrumen & Riset); tidak ditampilkan saat piloting dibuka dari Dashboard HC/RO.
 
 Setiap kartu: PNG, CSV, Salin; seluruh dashboard: Excel. Unduhan dicatat (`PILOT_EXPORT`).
 
 ## Piloting di Dashboard HC & Laporan
-- **Dashboard HC** dan **Pusat Laporan** (CTR) punya pilihan **Sumber data**: *Assessment triwulan (data dummy)* atau *Hasil piloting (data riil)*. Admin RO tidak mendapat pilihan ini (data piloting bersifat nasional).
+- **Dashboard HC** dan **Pusat Laporan** (CTR) punya pilihan **Sumber data**: *Assessment triwulan (data dummy)* atau *Hasil piloting (data riil)*. **Dashboard RO** juga punya pilihan ini (agregat nasional piloting, tanpa analisis psikometri); Pusat Laporan versi piloting tetap khusus CTR.
 - **Laporan hasil piloting** (`GET /api/monitoring/pilot-report?id=`; pratinjau, PDF & PowerPoint): ringkasan eksekutif, kondisi per aspek & rinciannya, jumlah dimensi Perlu Perhatian, kelompok demografis, unit kerja, serta putusan & rekomendasi tim psikometri. Dibuat dan diunduh tercatat di audit (`REPORT_GENERATE` / `REPORT_EXPORT`, `source: PILOT`).
 - Laporan TW (data sistem) menampilkan **Rincian per aspek** dengan kolom pembanding hasil piloting terbaru (`latestSummary()`: indeks, skor aspek & rincian, n). Monitoring CTR menampilkan kartu "Dibanding hasil piloting".
 

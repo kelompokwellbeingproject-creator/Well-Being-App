@@ -15,6 +15,7 @@ Satu sumber data: `GET /api/analytics/story?view=&unit=&tw=&groupBy=` (agregat, 
 | Hasil keseluruhan | Kartu per aspek: skor, keterangan Baik / Perlu Penguatan / Perlu Dukungan **di atas** batang bertumpuk, perbandingan vs TW sebelumnya **di bawah**, lalu **Rincian** (subdimensi aspek tsb., mis. Soul → Kesehatan emosi (EH) & Bebas burnout (PB)) dengan skor, sebaran & selisih. Konteks kerja (WDD, WDR) tampil sebagai baris tersendiri di bawah keempat kartu karena tidak masuk indeks. |
 | Kuadran pencapaian unit | X = partisipasi assessment, Y = indeks. Garis = target partisipasi (dapat diubah, default 80%) & rata-rata indeks. 4 ruang: Teladan, Prioritas intervensi, Dorong partisipasi, Perhatian ganda. |
 | Heatmap aspek | Baris = rincian aktif (wilayah/unit/UKO/demografi), baris pertama = seluruh cakupan. Kolom dikelompokkan per aspek: skor aspek lalu rinciannya "(KODE)"; aspek dengan satu rincian cukup satu kolom. Warna hijau/merah menurut selisih dari rata-rata; baris n < minimal tampil "—". |
+| Heatmap aspek per kelompok jabatan | CTR (dan RO dengan izin BR-11): kelompok jabatan dari job grade — Pelaksana ≤ 9, Supervisor/Junior Manager 10–12, Manager 13–14, Senior Manager ke atas ≥ 15 (`story.byJabatan`, agregat + supresi). Juga tersedia sebagai pilihan "Rincian per → Kelompok jabatan". |
 | Tren aspek per TW | Hingga 6 TW; tiap TW memakai periode assessment yang berlaku di akhir TW. |
 | Rincian unit | Batang horizontal berwarna kategori. Filter: rincian per (wilayah/unit/UKO/jenis UKO/demografi*), metrik (indeks atau aspek), kategori, urutan, jumlah tampil, target partisipasi, pencarian. |
 | Tren program | Peserta unik per bulan, 6 program teratas, 6 bulan. |
@@ -26,10 +27,11 @@ Satu sumber data: `GET /api/analytics/story?view=&unit=&tw=&groupBy=` (agregat, 
 
 Dashboard **Hasil Piloting** (`#/ctr/pilot`, desain yang sama) dijelaskan di [14-hasil-piloting.md](14-hasil-piloting.md).
 
-## Sumber data (CTR)
+## Sumber data (CTR & Admin RO)
 Pilihan **Sumber data** di bilah filter memisahkan:
 - **Assessment triwulan (data dummy)** — data sistem/seed untuk uji coba.
-- **Hasil piloting (data riil)** — dataset agregat hasil piloting; menampilkan dashboard piloting lengkap (`#/ctr/dashboard?src=pilot&id=…`).
+- **Hasil piloting (data riil)** — dataset agregat hasil piloting (`#/ctr/dashboard?src=pilot&id=…`, `#/ro/dashboard?src=pilot&id=…`). Di Dashboard HC/RO tampil kartu cerita s.d. heatmap (kelompok, **kelompok jabatan**, unit); *Sebaran jawaban per butir* dan *Kualitas instrumen / rekomendasi tim psikometri* hanya ada di Instrumen & Riset → Hasil Piloting (`#/ctr/pilot`).
+- Admin RO membaca lewat `GET /api/analytics/pilots[/:id]` yang tidak mengirim butir, reliabilitas, CFA, uji beda, maupun kesimpulan psikometri; akses `PILOT_VIEW` & unduhan `PILOT_EXPORT` tercatat dengan `view: ro`.
 
 Metrik "Rincian unit" juga dapat memilih rincian aspek (dikelompokkan per aspek).
 

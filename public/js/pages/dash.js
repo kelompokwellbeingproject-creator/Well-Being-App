@@ -6,7 +6,7 @@ import { writeXlsx } from '../xlsx.js';
 
 export const CATL = { BAIK: 'Baik', PENGUATAN: 'Perlu Penguatan', DUKUNGAN: 'Perlu Dukungan' };
 export const CATC = { BAIK: '#1E8E5A', PENGUATAN: '#E9A93A', DUKUNGAN: '#C93C3C' };
-const GROUPS = { ro: 'Wilayah (RO/RAO)', unit: 'Unit di bawahnya', uko: 'Setiap unit kerja (UKO)', ukotype: 'Jenis unit kerja', gender: 'Jenis kelamin', age: 'Kelompok usia', tenure: 'Masa kerja', employment: 'Status kepegawaian' };
+const GROUPS = { ro: 'Wilayah (RO/RAO)', unit: 'Unit di bawahnya', uko: 'Setiap unit kerja (UKO)', ukotype: 'Jenis unit kerja', gender: 'Jenis kelamin', age: 'Kelompok usia', tenure: 'Masa kerja', jabatan: 'Kelompok jabatan', employment: 'Status kepegawaian' };
 const QUAD = {
   TT: ['Teladan', 'Indeks & partisipasi tinggi — jadikan praktik baik.', '#1E8E5A'],
   RT: ['Prioritas intervensi', 'Partisipasi tinggi namun indeks rendah — kondisi nyata perlu ditindaklanjuti.', '#C93C3C'],
@@ -117,9 +117,9 @@ async function dashboard(view, cfg) {
   const q = { view: cfg.view, tw: '', unit: '', groupBy: ctr ? 'ro' : 'uko' };
   const f = { metric: 'overall', cat: 'ALL', sort: 'desc', find: '', limit: 15, target: 80 };
   const units = ctr || ro ? await api.get('/api/admin/units') : [];
-  const pilots = ctr ? (await api.get('/api/admin/lab/pilots').catch(() => ({ datasets: [] }))).datasets : [];
+  const pilots = ctr || ro ? (await api.get(ctr ? '/api/admin/lab/pilots' : '/api/analytics/pilots').catch(() => ({ datasets: [] }))).datasets : [];
   const exportsReg = {}; let d = null; let rows = [];
-  const groupOpts = cfg.view === 'unit' ? ['uko', 'unit'] : ro ? ['uko', 'unit', 'ukotype', 'gender', 'age', 'tenure', 'employment'] : ['ro', 'unit', 'uko', 'ukotype', 'gender', 'age', 'tenure', 'employment'];
+  const groupOpts = cfg.view === 'unit' ? ['uko', 'unit'] : ro ? ['uko', 'unit', 'ukotype', 'jabatan', 'gender', 'age', 'tenure', 'employment'] : ['ro', 'unit', 'uko', 'ukotype', 'jabatan', 'gender', 'age', 'tenure', 'employment'];
   const load = async () => { d = await api.get('/api/analytics/story?' + new URLSearchParams(q)); render(); };
 
   function rowsOf() {
@@ -141,7 +141,7 @@ async function dashboard(view, cfg) {
         ${ctr ? html`<label class="small">Unit <select data-q="unit" style="width:auto;min-width:200px"><option value="">Seluruh BRI</option>${units.filter((u) => ['KP', 'GROUP', 'RO', 'RAO', 'KC'].includes(u.type)).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${u.name}</option>`)}</select></label>` : ''}
         ${ro ? html`<label class="small">Unit <select data-q="unit" style="width:auto;min-width:220px"><option value="">Seluruh wilayah</option>${units.filter((u) => u.id !== u.ro_id).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${'— '.repeat(Math.max(0, u.path.split('/').length - 3))}${u.name}</option>`)}</select></label>` : ''}
         <label class="small">Triwulan <select data-q="tw" style="width:auto">${d.tws.map((t, i) => html`<option value="${t.code}" ${t.code === d.tw.code ? 'selected' : ''}>${t.label}${i === 0 ? ' · berjalan' : ''}</option>`)}</select></label>
-        ${ctr ? sourceSelect(pilots, null) : ''}
+        ${ctr || ro ? sourceSelect(pilots, null) : ''}
         <button class="btn sm primary" data-xlsx>${icon('download', 16)} Unduh dashboard (Excel)</button></div>
         <p class="xs muted mb0 mt">Periode assessment ${d.periodLabel}${d.compare ? ` · dibandingkan ${d.compare.tw.label} (periode ${d.compare.periodLabel})` : ''} · semua angka agregat, kelompok &lt; ${d.minN} orang disembunyikan.</p></div>
 
@@ -182,6 +182,8 @@ async function dashboard(view, cfg) {
 
       <section class="card" data-cardid="heat"><div class="card-head"><div><h3 class="mb0">Heatmap aspek per ${GROUPS[q.groupBy].replace(/^\w/, (x) => x.toLowerCase())}</h3><p class="xs muted mb0">Setiap aspek diikuti rinciannya. Hijau = di atas rata-rata, merah = di bawah. Mengikuti pilihan "Rincian per".</p></div>${tools('heat', false)}</div>
         <div data-heat></div></section>
+      ${d.byJabatan ? html`<section class="card" data-cardid="heatj"><div class="card-head"><div><h3 class="mb0">Heatmap aspek per kelompok jabatan</h3><p class="xs muted mb0">Menurut job grade: Pelaksana ≤ 9 · Supervisor/Junior Manager 10–12 · Manager 13–14 · Senior Manager ke atas ≥ 15.</p></div>${tools('heatj', false)}</div>
+        <div data-heatj></div></section>` : ''}
 
       <div class="grid g2">
         <section class="card" data-cardid="programs"><div class="card-head"><div><h3 class="mb0">Tren program yang banyak diikuti</h3><p class="xs muted mb0">Peserta unik per bulan (6 bulan). Bulan dengan &lt; ${d.minN} peserta tidak ditampilkan.</p></div>${tools('programs')}</div>
@@ -223,15 +225,21 @@ async function dashboard(view, cfg) {
       plugins: [{ id: 'vals', afterDatasetsDraw(ch) { const { ctx } = ch; ctx.save(); ctx.font = '600 11px sans-serif'; ctx.fillStyle = '#14254A'; ch.getDatasetMeta(0).data.forEach((b, i) => ctx.fillText(f1(show[i].val), b.x + 6, b.y + 4)); ctx.restore(); } }] });
   }
 
-  function drawHeat() {
+  function heatSpec(list, rowHead) {
     const c = d.current; const fk = Object.keys(FACETL).filter((k) => c.facets?.[k]);
     const cols = heatCols((k) => c.dims[k], (k) => c.facets?.[k]);
     const base = { overall: c.overall, ...Object.fromEntries(DIMS.filter((k) => c.dims[k]).map((k) => [k, c.dims[k].avg])), ...Object.fromEntries(fk.map((k) => [`f:${k}`, c.facets[k].avg])) };
-    const list = [...rows].sort((a, b) => (a.suppressed - b.suppressed) || (b.n - a.n));
     const hr = list.map((r) => ({ label: r.name, n: r.suppressed ? null : r.n, vals: r.suppressed ? {} : { overall: r.overall, ...Object.fromEntries(DIMS.map((k) => [k, r.dims?.[k]?.avg ?? null])), ...Object.fromEntries(fk.map((k) => [`f:${k}`, r.facets?.[k]?.avg ?? null])) } }));
-    const spec = { cols, base, baseLabel: d.label, baseN: c.n, rows: hr, rowHead: GROUPS[q.groupBy] };
-    $('[data-heat]', view).innerHTML = hr.length ? heatmap(spec) : empty('Belum ada rincian pada cakupan ini.');
+    return { cols, base, baseLabel: d.label, baseN: c.n, rows: hr, rowHead };
+  }
+  function drawHeat() {
+    const spec = heatSpec([...rows].sort((a, b) => (a.suppressed - b.suppressed) || (b.n - a.n)), GROUPS[q.groupBy]);
+    $('[data-heat]', view).innerHTML = spec.rows.length ? heatmap(spec) : empty('Belum ada rincian pada cakupan ini.');
     exportsReg.heat = { title: 'Heatmap', rows: heatRows(spec) };
+    if (!d.byJabatan) { delete exportsReg.heatj; return; }
+    const sj = heatSpec(d.byJabatan, 'Kelompok jabatan');
+    $('[data-heatj]', view).innerHTML = sj.rows.length ? heatmap(sj) : empty('Belum ada kelompok jabatan dengan responden cukup.');
+    exportsReg.heatj = { title: 'Heatmap kelompok jabatan', rows: heatRows(sj) };
   }
 
   function drawCharts() {
@@ -260,7 +268,7 @@ async function dashboard(view, cfg) {
       options: { scales: { x: { stacked: true }, y: { stacked: true, max: 100, ticks: { callback: (v) => v + '%' } } }, plugins: { legend: { position: 'bottom' } } } });
   }
 
-  on(view, 'change', '[data-src]', (e, s) => { location.hash = s.value === 'sys' ? '#/ctr/dashboard' : `#/ctr/dashboard?src=pilot&id=${Number(s.value)}`; });
+  on(view, 'change', '[data-src]', (e, s) => { const h = `#/${cfg.view}/dashboard`; location.hash = s.value === 'sys' ? h : `${h}?src=pilot&id=${Number(s.value)}`; });
   on(view, 'change', '[data-q]', async (e, s) => {
     const before = { ...q }; q[s.dataset.q] = s.value; if (s.dataset.q === 'unit' && s.value && q.groupBy === 'ro') q.groupBy = 'uko';
     try { await load(); } catch (ex) { toast(ex.message, 'error'); Object.assign(q, before); render(); }
@@ -285,7 +293,7 @@ async function dashboard(view, cfg) {
 }
 
 export const unitDash = (view) => dashboard(view, { view: 'unit', intro: html`<div class="alert">${icon('users')}<div><b>Wellbeing Unit — ${state.me.user.leads_unit_name}</b><br><span class="small">Sebagai atasan, Anda hanya melihat data <b>agregat</b> unit kerja yang Anda pimpin. Hasil individu tidak pernah ditampilkan kepada atasan.</span></div></div>` });
-export const roDash = (view) => dashboard(view, { view: 'ro' });
+export const roDash = async (view, params, query = {}) => (query.src === 'pilot' ? (await import('./pilot.js')).pilotDash(view, params, query, { embed: true, role: 'ro' }) : dashboard(view, { view: 'ro' }));
 export const ctrDash = async (view, params, query = {}) => (query.src === 'pilot' ? (await import('./pilot.js')).pilotDash(view, params, query, { embed: true }) : dashboard(view, { view: 'ctr' }));
 
 // ================= Beranda admin (CTR / Admin RO) =================

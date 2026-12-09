@@ -8,6 +8,8 @@ const W = require('./wellbeing');
 
 const AGE_BANDS = [['<30', 0, 30], ['30-39', 30, 40], ['40-49', 40, 50], ['≥50', 50, 200]];
 const TENURE_BANDS = [['0-4 th', 0, 5], ['5-14 th', 5, 15], ['15-24 th', 15, 25], ['≥25 th', 25, 100]];
+// Kelompok jabatan dari job grade (selaras kategori 'Level Jabatan' pada data piloting).
+const JOB_BANDS = [['Pelaksana', 0, 10], ['Supervisor/Junior Manager', 10, 13], ['Manager', 13, 15], ['Senior Manager ke atas', 15, 100]];
 const yearsSince = (d, now) => (now - new Date(d)) / (365.25 * 864e5);
 const band = (bands, v) => bands.find(([, a, b]) => v >= a && v < b)?.[0] ?? '-';
 
@@ -22,7 +24,7 @@ function population(scope) {
   if (scope.roId) { where.push('u.ro_id=?'); args.push(scope.roId); }
   // Satu query untuk daftar pegawai yang persetujuan terakhirnya ditarik (lebih cepat dari subquery per baris).
   const withdrawn = new Set(db.all('SELECT c.user_id FROM consents c JOIN (SELECT user_id, max(id) id FROM consents GROUP BY user_id) l ON l.id=c.id WHERE c.withdrawn_at IS NOT NULL').map((r) => r.user_id));
-  return db.all(`SELECT u.id, u.unit_id, u.ro_id, u.gender, u.birth_date, u.join_date, u.employment_type, un.path, un.type unit_type
+  return db.all(`SELECT u.id, u.unit_id, u.ro_id, u.gender, u.birth_date, u.join_date, u.employment_type, u.job_grade, un.path, un.type unit_type
     FROM users u JOIN units un ON un.id=u.unit_id WHERE ${where.join(' AND ')}`, ...args).filter((u) => !withdrawn.has(u.id));
 }
 
@@ -102,6 +104,8 @@ function groupRows(pop, results, groupBy, rootUnit) {
     // Setiap unit kerja operasional (pegawai langsung di unit tsb.) — untuk kuadran & rincian UKO
     const list = rootUnit ? db.all('SELECT * FROM units WHERE path LIKE ? ORDER BY path', rootUnit.path + '%') : db.all("SELECT * FROM units WHERE type IN ('KC','KCP','KK','UNIT') ORDER BY path");
     groups = list.map((c) => ({ id: c.id, name: c.name, test: (u) => u.unit_id === c.id }));
+  } else if (groupBy === 'jabatan') {
+    groups = JOB_BANDS.map(([id]) => ({ id, name: id, test: (u) => u.job_grade != null && band(JOB_BANDS, u.job_grade) === id }));
   } else if (groupBy === 'employment') {
     groups = [...new Set(pop.map((u) => u.employment_type))].map((id) => ({ id, name: id, test: (u) => u.employment_type === id }));
   }
@@ -263,6 +267,8 @@ function story(o) {
   const all = latestPerPeriod(ids);
   const sumOf = (p) => { const x = summarize(all.filter((r) => r.period === p)); return x.n < minN ? null : x; };
   const prev = prevPeriod ? sumOf(prevPeriod) : null;
+  // Heatmap kelompok jabatan (agregat + supresi) — hanya bila pemanggil berhak melihat rincian demografis.
+  const byJabatan = o.withJabatan && !cur.suppressed ? groupRows(pop, all.filter((r) => r.period === period), 'jabatan', o.rootUnit) : null;
   // Tren aspek per TW (6 TW terakhir s.d. TW terpilih)
   const idx = tws.findIndex((t) => t.code === tw.code);
   const twTrend = tws.slice(idx, idx + 6).reverse().map((t) => { const p = periodForTw(t.code); const x = p ? sumOf(p) : null;
@@ -276,7 +282,7 @@ function story(o) {
   for (const r of rows) { if (!byProg.has(r.program)) byProg.set(r.program, { name: r.program, dimension: r.dimension, months: new Map(), users: new Set() }); const g = byProg.get(r.program); g.users.add(r.user_id); if (!g.months.has(r.m)) g.months.set(r.m, new Set()); g.months.get(r.m).add(r.user_id); }
   const programs = [...byProg.values()].filter((g) => g.users.size >= minN).sort((a, b) => b.users.size - a.users.size).slice(0, 6)
     .map((g) => ({ name: g.name, dimension: g.dimension, total: g.users.size, series: months.map((m) => { const n = g.months.get(m.key)?.size || 0; return n >= minN ? n : null; }) })).filter((g) => g.series.some((v) => v != null));
-  return { label: o.label, minN, tw, tws, period, periodLabel: R.periodLabel(period), current: cur,
+  return { label: o.label, minN, tw, tws, period, periodLabel: R.periodLabel(period), current: cur, byJabatan,
     compare: prev ? { tw: prevTw, period: prevPeriod, periodLabel: R.periodLabel(prevPeriod), overall: prev.overall, n: prev.n, dims: prev.dims, facets: prev.facets } : null,
     twTrend, programTrend: { months: months.map((m) => m.label), programs }, mood: cur.suppressed ? moodWeekly(ids, 12) : moodWeekly(ids, 12),
     cutoffs: { baik: params.num('cutoff_baik'), penguatan: params.num('cutoff_penguatan') } };
@@ -300,4 +306,4 @@ function criticalUnits(period) {
   return out;
 }
 
-module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, surveyResults, story, twList, periodForTw, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, band, yearsSince };
+module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, surveyResults, story, twList, periodForTw, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, JOB_BANDS, band, yearsSince };

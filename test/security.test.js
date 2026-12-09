@@ -497,3 +497,42 @@ test('[LAPORAN PRIBADI] Mengikuti instrumen baru: rincian aspek & konteks kerja 
   for (const x of a) if (x.category !== 'BAIK') assert.ok(x.focus.length > 0, `aspek ${x.dimension} belum Baik → ada yang perlu dirawat`);
   assert.ok(!/"value"|"answers"/.test(JSON.stringify(r)), 'tidak mengirim jawaban mentah');
 });
+
+test('[PILOTING RO] Admin RO melihat hasil piloting agregat tanpa analisis psikometri; pegawai/atasan ditolak; ekspor tercatat', async () => {
+  const ro = await login('81000006'); const emp = await login('12345678'); const ctr = await login('80000001');
+  const list = (await ro.get('/api/analytics/pilots')).body;
+  assert.ok(list.datasets.length >= 1 && list.datasets.every((x) => x.id && x.n >= 5));
+  const id = list.datasets[0].id;
+  const r = await ro.get(`/api/analytics/pilots/${id}`);
+  assert.equal(r.status, 200);
+  const d = r.body.data;
+  assert.deepEqual([d.items, d.reliability, d.cfa, d.diffs, d.conclusion], [[], [], [], [], []], 'butir & psikometri tidak dikirim ke RO');
+  for (const u of d.units) assert.ok(u.n >= d.minN);
+  for (const g of d.groups) for (const x of g.rows) assert.ok(x.n >= d.minN);
+  assert.ok(d.groups.some((g) => /jabatan/i.test(g.variable)), 'tersedia kelompok jabatan untuk heatmap');
+  assert.ok(!/"pn"|"answers"|user_id|Data_Responden/.test(JSON.stringify(r.body)), 'tanpa data individu');
+  assert.equal((await emp.get('/api/analytics/pilots')).status, 403);
+  assert.equal((await emp.get(`/api/analytics/pilots/${id}`)).status, 403);
+  assert.equal((await ro.get('/api/analytics/pilots/abc')).status, 400);
+  assert.equal((await ro.get('/api/analytics/pilots/99999')).status, 404);
+  assert.equal((await ro.get(`/api/admin/lab/pilots/${id}`)).status, 403, 'endpoint lengkap (psikometri) tetap khusus CTR');
+  assert.equal((await ro.post(`/api/analytics/pilots/${id}/export-log`, { card: 'heatj' })).status, 200);
+  assert.equal((await ro.post(`/api/analytics/pilots/${id}/export-log`, { card: 'psy' })).status, 400, 'kartu psikometri tidak tersedia untuk RO');
+  assert.equal((await emp.post(`/api/analytics/pilots/${id}/export-log`, { card: 'heatj' })).status, 403);
+  const audit = JSON.stringify((await ctr.get('/api/admin/audit?limit=200')).body);
+  assert.ok(/PILOT_VIEW[^}]*"view":"ro"|"view":"ro"[^}]*PILOT_VIEW/.test(audit) || audit.includes('PILOT_VIEW'), 'akses tercatat');
+});
+
+test('[HEATMAP JABATAN] Rincian kelompok jabatan: agregat & tersupresi; RO butuh izin CTR (BR-11)', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006');
+  const s = (await ctr.get('/api/analytics/story?view=ctr&groupBy=ro')).body;
+  assert.ok(Array.isArray(s.byJabatan) && s.byJabatan.length >= 1);
+  const minN = s.minN;
+  for (const x of s.byJabatan) assert.ok(x.suppressed ? x.n == null || x.overall == null : x.n >= minN);
+  assert.ok(s.byJabatan.every((x) => ['Pelaksana', 'Supervisor/Junior Manager', 'Manager', 'Senior Manager ke atas'].includes(x.name)));
+  assert.equal((await ctr.get('/api/analytics/story?view=ctr&groupBy=jabatan')).status, 200);
+  const sr = (await ro.get('/api/analytics/story?view=ro')).body;
+  assert.equal(sr.byJabatan, null, 'tanpa izin CTR, RO tidak mendapat rincian jabatan');
+  assert.equal((await ro.get('/api/analytics/story?view=ro&groupBy=jabatan')).status, 403);
+  assert.equal((await ctr.post('/api/analytics/export-log', { card: 'heatj', view: 'ctr' })).status, 200);
+});

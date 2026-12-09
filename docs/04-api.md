@@ -42,6 +42,9 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | GET | /analytics/overview?view=unit\|ro\|ctr&period=&groupBy=&unit= | Cakupan ditegakkan di server |
 | GET | /analytics/story?view=unit\|ro\|ctr&tw=&groupBy=&unit= | Dashboard bercerita per TW (agregat; lihat docs/13) |
 | POST | /analytics/export-log {card, view} | Catat unduhan kartu dashboard ke audit |
+| GET | /analytics/pilots | Admin RO/CTR: daftar dataset hasil piloting |
+| GET | /analytics/pilots/:id | Admin RO/CTR: dataset agregat **tanpa** butir/psikometri · audit `PILOT_VIEW` |
+| POST | /analytics/pilots/:id/export-log `{card}` | Catat unduhan kartu piloting (RO) · audit `PILOT_EXPORT` |
 | GET | /analytics/export.csv | Ekspor agregat (tersupresi) |
 
 ## Pihak ketiga / RHCBP

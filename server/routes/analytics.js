@@ -5,10 +5,12 @@ const db = require('../db');
 const R = require('../lib/rules');
 const A = require('../lib/analytics');
 const { has, audit, activeGrant } = require('../lib/auth');
-const { csvCell } = require('../lib/validate');
+const { csvCell, intIn } = require('../lib/validate');
+const params = require('../lib/params');
+const PILOT = require('../lib/pilot');
 
 const router = express.Router();
-const DEMOGRAPHIC = ['gender', 'age', 'tenure', 'employment'];
+const DEMOGRAPHIC = ['gender', 'age', 'tenure', 'employment', 'jabatan'];
 
 /** Tentukan cakupan data yang BOLEH dilihat — ditegakkan di server, bukan di UI. */
 function resolveScope(req) {
@@ -62,7 +64,7 @@ router.get('/story', (req, res) => {
   const s = resolveScope(req);
   if (s.error) return res.status(403).json({ error: s.error });
   try {
-    const data = A.story({ ...s, tw: String(req.query.tw || '') });
+    const data = A.story({ ...s, tw: String(req.query.tw || ''), withJabatan: req.query.view === 'ctr' || (req.query.view === 'ro' && !!s.grant) });
     if (req.query.view === 'ctr') {
       const sla = db.get(`SELECT count(*) total, sum(CASE WHEN contacted_at IS NOT NULL AND contacted_at <= due_at THEN 1 ELSE 0 END) ontime
         FROM referrals WHERE consent_contact=1 AND due_at IS NOT NULL AND (contacted_at IS NOT NULL OR due_at < ?)`, require('../lib/params').now().toISOString());
@@ -86,7 +88,7 @@ router.get('/export.csv', (req, res) => {
 });
 
 // Catat unduhan/salinan kartu dashboard (data agregat yang sudah diterima klien) ke audit trail.
-const EXPORT_CARDS = new Set(['story', 'overall', 'facets', 'heat', 'quad', 'trend', 'units', 'programs', 'mood', 'xlsx']);
+const EXPORT_CARDS = new Set(['story', 'overall', 'facets', 'heat', 'quad', 'trend', 'units', 'programs', 'mood', 'heatj', 'xlsx']);
 router.post('/export-log', (req, res) => {
   const card = String(req.body?.card || ''); const view = String(req.body?.view || '');
   if (!EXPORT_CARDS.has(card) || !['unit', 'ro', 'ctr'].includes(view)) return res.status(400).json({ error: 'Permintaan tidak valid.' });
@@ -94,6 +96,30 @@ router.post('/export-log', (req, res) => {
   if (s.error) return res.status(403).json({ error: s.error });
   audit(req, 'EXPORT_AGGREGATE', null, { view, card, scope: s.label });
   res.json({ ok: true });
+});
+
+// ---------- Hasil piloting untuk Admin RO (Dashboard RO → "Sumber data") ----------
+// Hanya agregat dashboard; analisis psikometri (butir, reliabilitas, CFA, uji beda, kesimpulan) tetap khusus CTR.
+const PILOT_RO_CARDS = new Set(['story', 'kpi', 'aspects', 'kpidist', 'quad', 'units', 'groups', 'heatg', 'heatj', 'heatu', 'xlsx']);
+const pilotReader = (u) => has(u, 'ADMIN_RO') || has(u, 'SUPER_ADMIN');
+const roPilotData = (d) => ({ ...d, items: [], reliability: [], cfa: [], diffs: [], conclusion: [] });
+router.get('/pilots', (req, res) => {
+  if (!pilotReader(req.user)) return res.status(403).json({ error: 'Khusus Admin Regional Office / CTR.' });
+  res.json({ minN: params.num('anonymity_min_n'), datasets: PILOT.listDatasets() });
+});
+router.get('/pilots/:id', (req, res) => {
+  if (!pilotReader(req.user)) return res.status(403).json({ error: 'Khusus Admin Regional Office / CTR.' });
+  const id = intIn(req.params.id, 1, 1e9); if (!id) return res.status(400).json({ error: 'ID tidak valid.' });
+  const L = PILOT.loadDataset(id, params.num('anonymity_min_n')); if (L.error) return res.status(L.status).json({ error: L.error });
+  audit(req, 'PILOT_VIEW', null, { id, view: 'ro' });
+  res.json({ id: L.row.id, title: L.row.title, periodLabel: L.row.period_label, n: L.row.n, data: roPilotData(L.data) });
+});
+router.post('/pilots/:id/export-log', (req, res) => {
+  if (!pilotReader(req.user)) return res.status(403).json({ error: 'Khusus Admin Regional Office / CTR.' });
+  const id = intIn(req.params.id, 1, 1e9); const card = String(req.body?.card || '');
+  if (!id || !PILOT_RO_CARDS.has(card)) return res.status(400).json({ error: 'Permintaan tidak valid.' });
+  if (!db.get('SELECT id FROM pilot_datasets WHERE id=?', id)) return res.status(404).json({ error: 'Dataset tidak ditemukan.' });
+  audit(req, 'PILOT_EXPORT', null, { id, card, view: 'ro' }); res.json({ ok: true });
 });
 
 module.exports = router;
