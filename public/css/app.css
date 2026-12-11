@@ -822,3 +822,24 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .bc-preview { border: 1px dashed var(--border); border-radius: 12px; padding: 12px; background: #F8FAFD; }
 .bc-preview p { white-space: pre-wrap; }
 .bc-item { padding: 10px 0; border-bottom: 1px solid var(--border); display: grid; gap: 3px; } .bc-item:last-child { border-bottom: 0; }
+
+/* Komunitas BRILiaN: kartu, tautan grup & media sosial */
+.mt-xs { margin-top: 6px; }
+.comm-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.comm-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); }
+.comm-acts { margin-top: auto; align-items: center; }
+.soc-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.soc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: .76rem; font-weight: 700; border: 1px solid var(--border); background: var(--bri-50); color: var(--text); text-decoration: none; }
+.soc-chip:hover { border-color: var(--bri-500); text-decoration: none; }
+.soc-chip svg, .grp-btn svg { width: 12px; height: 12px; opacity: .7; }
+.grp-btn { gap: 6px; }
+.grp-btn.p-whatsapp { background: #E7F8EE; color: #0B6B3A; border-color: #BDE8CF; }
+.grp-btn.p-telegram { background: #E6F3FC; color: #0B5E95; border-color: #BFE0F6; }
+.grp-btn.p-discord { background: #EEF0FD; color: #3B45A8; border-color: #CDD2F7; }
+.rules-box { background: var(--bri-50); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.rules-box ul, .rules-list { margin: 6px 0 0; padding-left: 18px; } .rules-box li, .rules-list li { margin: 3px 0; font-size: .85rem; }
+.next-steps { padding-left: 20px; display: grid; gap: 12px; } .next-steps li { line-height: 1.5; }
+.soc-edit { display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; align-items: center; margin-top: 6px; }
+@media (max-width: 600px) { .soc-edit { grid-template-columns: 1fr auto; } .soc-edit select { grid-column: 1 / -1; } }
+.fs { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin: 0; } .fs legend { padding: 0 6px; }
+.agree { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; } .agree input { width: 18px; height: 18px; margin-top: 2px; flex: none; }

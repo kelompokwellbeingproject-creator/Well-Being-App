@@ -119,7 +119,7 @@ export async function pillar(view, params, query) {
     body = html`<section class="card"><div class="grid g3">${contents.map(contentCard)}</div>${contents.length ? '' : empty('Belum ada konten.')}</section>`;
   }
   view.innerHTML = html`<div class="stack">${head}${body}</div>`;
-  on(view, 'click', '[data-join]', async (e, b) => { await api.post(`/api/communities/${b.dataset.join}/join`); toast('Kamu tergabung! Buka saluran chat kapan saja dari kartu komunitas 🎉', 'success'); rerender(); });
+  on(view, 'click', '[data-join]', (e, b) => joinCommunityFlow(b.dataset.join));
 }
 
 export async function program(view, params) {
@@ -131,7 +131,7 @@ export async function program(view, params) {
     ${renderBlocks(p, blocksOf(p), { events: p.events, contents: p.contents, communities: p.communities, joined: p.joined })}</div>`;
   on(view, 'click', '[data-join]', async () => { await api.post(`/api/programs/${p.code}/join`); toast('Tercatat di profil partisipasimu ✅', 'success'); rerender(); });
   on(view, 'click', '[data-reg]', async (e, b) => { try { await api.post(`/api/events/${b.dataset.reg}/register`); toast('Pendaftaran berhasil. Pengingat H-1 akan dikirim.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });
-  on(view, 'click', '[data-join-comm]', async (e, b) => { await api.post(`/api/communities/${b.dataset.joinComm}/join`); toast('Kamu tergabung! Buka saluran chat kapan saja dari kartu komunitas 🎉', 'success'); rerender(); });
+  on(view, 'click', '[data-join-comm]', (e, b) => joinCommunityFlow(b.dataset.joinComm));
 }
 
 // ================= Challenge =================
@@ -232,23 +232,72 @@ export async function contentDetail(view, params) {
 }
 
 // ================= Komunitas =================
-export async function communities(view) {
+// Label platform tautan komunitas (validasi host dilakukan di server; di sini tetap lewat safeHref).
+const PLAT = { WHATSAPP: 'WhatsApp', TELEGRAM: 'Telegram', DISCORD: 'Discord', INSTAGRAM: 'Instagram', TIKTOK: 'TikTok', YOUTUBE: 'YouTube', LINKEDIN: 'LinkedIn', FACEBOOK: 'Facebook', X: 'X', STRAVA: 'Strava', WEBSITE: 'Situs web' };
+const extLink = (l, cls, label) => html`<a class="${cls}" href="${safeHref(l.url, '#/community')}" target="_blank" rel="noopener noreferrer">${label}${icon('right', 12)}</a>`;
+const socialsHtml = (c) => (c.socials?.length ? html`<div class="soc-row">${c.socials.map((x) => extLink(x, `soc-chip p-${x.type.toLowerCase()}`, PLAT[x.type] || x.type))}</div>` : '');
+const groupHtml = (c, sm = true) => (!c.group ? '' : c.group.locked
+  ? html`<span class="xs muted">${icon('lock', 12)} Grup ${PLAT[c.group.type]} terbuka setelah bergabung</span>`
+  : extLink(c.group, `btn ${sm ? 'sm' : ''} grp-btn p-${c.group.type.toLowerCase()}`, html`Gabung grup ${PLAT[c.group.type]} `));
+const nextEv = (c) => (c.next_event ? html`<span class="xs">📅 ${fmtDate(c.next_event, { day: 'numeric', month: 'short' })}</span>` : '');
+
+/** Alur gabung komunitas di tempat: baca aturan main → setuju → langkah berikutnya (chat & grup sosmed). */
+export async function joinCommunityFlow(id) {
+  const c = (await api.get('/api/communities')).find((x) => x.id === Number(id));
+  if (!c) return toast('Komunitas tidak ditemukan.', 'error');
+  modal(html`<div data-step><div class="row gap"><div class="rec-ico" style="background:${DIM[c.dimension].soft};font-size:1.6rem">${c.emoji}</div><div><h2 class="mb0">${c.name}</h2><p class="small muted mb0">${c.members} anggota${c.schedule ? ` · ${c.schedule}` : ''}</p></div></div>
+    <p class="mt">${c.description}</p>
+    <div class="rules-box"><b class="small">Aturan main komunitas</b><ul>${c.rules.split('\n').filter(Boolean).map((r) => html`<li>${r}</li>`)}</ul></div>
+    <label class="agree mt small"><input type="checkbox" data-agree> <span>Saya sudah membaca dan setuju menjaga ruang komunitas tetap aman & nyaman.</span></label>
+    <div class="row gap mt"><button class="btn primary" data-do disabled>Gabung komunitas</button><button class="btn ghost" data-x>Nanti saja</button></div></div>`, { label: `Gabung ${c.name}`, onMount: (m, close) => {
+    on(m, 'change', '[data-agree]', (e, b) => { $('[data-do]', m).disabled = !b.checked; });
+    on(m, 'click', '[data-x]', () => close());
+    on(m, 'click', '[data-done]', () => { close(); rerender(); });
+    on(m, 'click', '[data-do]', async (e, b) => {
+      b.disabled = true;
+      try {
+        const r = await api.post(`/api/communities/${c.id}/join`); const k = r.community || c;
+        $('[data-step]', m).innerHTML = html`<div class="center"><div style="font-size:2.4rem">🎉</div><h2>Kamu sudah bergabung!</h2><p class="muted">Langkah berikutnya untuk kenal lebih dekat dengan ${k.name}:</p></div>
+          <ol class="next-steps"><li><b>Sapa anggota</b> di saluran chat aplikasi.<div class="mt-xs"><a class="btn sm" href="#/community/${k.id}">${icon('chat', 14)} Buka chat</a></div></li>
+            ${k.group ? html`<li><b>Gabung grup ${PLAT[k.group.type]}</b> untuk info cepat & koordinasi kegiatan. <span class="xs muted">Nomor HP-mu akan terlihat oleh anggota grup.</span><div class="mt-xs">${groupHtml(k)}</div></li>` : ''}
+            ${k.socials?.length ? html`<li><b>Ikuti media sosial</b> komunitas.${socialsHtml(k)}</li>` : ''}
+            ${k.schedule ? html`<li><b>Datang ke kegiatan rutin:</b> ${k.schedule}</li>` : ''}</ol>
+          <div class="row gap mt"><button class="btn primary" data-done>Selesai</button></div>`;
+      } catch (ex) { b.disabled = false; toast(ex.message, 'error'); }
+    });
+  } });
+}
+
+export async function communities(view, params, query = {}) {
   const list = await api.get('/api/communities');
   const joined = list.filter((c) => c.joined);
-  const cats = [...new Set(list.map((c) => c.category))];
+  let tab = query.tab === 'jelajahi' || !joined.length ? 'jelajahi' : 'saya';
+  let dim = '', find = '';
+  const card = (c) => html`<article class="comm-card">
+    <div class="row gap"><div class="rec-ico" style="background:${DIM[c.dimension].soft};font-size:1.5rem">${c.emoji}</div>
+      <div class="grow" style="min-width:0"><b>${c.name}</b><div class="xs muted">${DIM[c.dimension].happy} · ${c.members} anggota</div></div>${c.joined ? html`<span class="badge ok xs">Bergabung</span>` : ''}</div>
+    <p class="small clamp2 mb0">${c.joined && c.last_message ? html`<span class="muted">💬</span> ${c.last_message}` : c.description}</p>
+    ${c.schedule || c.next_event ? html`<div class="row gap wrap xs muted">${c.schedule ? html`<span>🗓️ ${c.schedule}</span>` : ''}${nextEv(c)}</div>` : ''}
+    ${socialsHtml(c)}
+    <div class="row gap wrap comm-acts">${c.joined ? html`<a class="btn sm primary" href="#/community/${c.id}">${icon('chat', 14)} Buka chat</a>${groupHtml(c)}` : html`<button class="btn sm primary" data-joinc="${c.id}">Gabung</button>${groupHtml(c)}`}</div></article>`;
+  const paint = () => {
+    const src = tab === 'saya' ? joined : list.filter((c) => (!dim || c.dimension === dim) && (!find || `${c.name} ${c.description} ${c.category}`.toLowerCase().includes(find)));
+    $('[data-list]', view).innerHTML = String(src.length ? html`<div class="comm-grid">${src.map(card)}</div>` : empty(tab === 'saya' ? 'Belum bergabung dengan komunitas mana pun. Yuk jelajahi!' : 'Tidak ada komunitas yang cocok.', '🤝'));
+    $$('[data-ctab]', view).forEach((b) => b.classList.toggle('on', b.dataset.ctab === tab));
+    $('[data-filters]', view).hidden = tab !== 'jelajahi';
+  };
   view.innerHTML = html`<div class="stack">
-    <div class="card"><h2>Pilih minatmu 🎯</h2><p class="muted">Begitu kamu memilih minat, kamu langsung tergabung di saluran chat komunitasnya.</p>
-      ${cats.map((cat) => html`<p class="small bold mb0 mt">${cat}</p><div class="chips" style="margin-top:6px">${list.filter((c) => c.category === cat).map((c) => html`<button class="chip" data-pick="${c.code}" aria-pressed="${!!c.joined}" ${c.joined ? 'disabled' : ''}>${c.emoji} ${c.name}</button>`)}</div>`)}
-      <button class="btn primary mt" data-save>Gabung ke komunitas terpilih</button></div>
-    <div class="card"><h3>Saluran komunitasku</h3>${joined.length ? html`<div class="grid g-auto">${joined.map((c) => html`<a class="rec" href="#/community/${c.id}"><div class="rec-ico" style="background:${DIM[c.dimension].soft};font-size:1.5rem">${c.emoji}</div>
-      <div class="grow"><b>${c.name}</b><div class="xs muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.last_message || c.description}</div><div class="xs muted">${c.members} anggota</div></div>${icon('chat', 18)}</a>`)}</div>` : empty('Belum bergabung dengan komunitas mana pun.', '🤝')}</div></div>`;
-  const picked = new Set();
-  on(view, 'click', '[data-pick]', (e, b) => { const k = b.dataset.pick; picked.has(k) ? picked.delete(k) : picked.add(k); b.setAttribute('aria-pressed', picked.has(k)); });
-  on(view, 'click', '[data-save]', async () => {
-    if (!picked.size) return toast('Pilih minimal satu minat.', 'error');
-    const r = await api.post('/api/communities/interests', { codes: [...picked] });
-    toast(`Kamu tergabung di ${r.joined} komunitas baru 🎉`, 'success'); rerender();
-  });
+    <div class="card"><div class="card-head"><div><h2 class="mb0">Komunitas BRILiaN 🤝</h2><p class="small muted mb0">Temukan teman satu hobi — ngobrol di aplikasi, gabung grup, dan ikuti kegiatannya.</p></div>
+      <div class="seg-mini"><button type="button" data-ctab="saya">Komunitasku (${joined.length})</button><button type="button" data-ctab="jelajahi">Jelajahi (${list.length})</button></div></div>
+      <div class="row gap wrap mt" data-filters><input type="search" data-find placeholder="Cari komunitas (lari, yoga, investasi…)" aria-label="Cari komunitas" style="flex:1;min-width:200px">
+        <div class="chips">${[['', 'Semua'], ...DIMS.map((d) => [d, DIM[d].happy.replace('Happy ', '')])].map(([k, l]) => html`<button type="button" class="chip" data-cdim="${k}" aria-pressed="${k === ''}">${l}</button>`)}</div></div></div>
+    <div data-list></div>
+    <p class="xs muted center">${icon('shield', 12)} Grup WhatsApp/Telegram & media sosial berada di luar aplikasi. Kebijakan media sosial BRI tetap berlaku.</p></div>`;
+  paint();
+  on(view, 'click', '[data-ctab]', (e, b) => { tab = b.dataset.ctab; paint(); });
+  on(view, 'click', '[data-cdim]', (e, b) => { dim = b.dataset.cdim; $$('[data-cdim]', view).forEach((x) => x.setAttribute('aria-pressed', x === b)); paint(); });
+  on(view, 'input', '[data-find]', (e, b) => { find = b.value.trim().toLowerCase(); paint(); });
+  on(view, 'click', '[data-joinc]', (e, b) => joinCommunityFlow(b.dataset.joinc));
 }
 export async function communityChat(view, params) {
   const d = await api.get(`/api/communities/${params.id}/messages`);
@@ -257,7 +306,12 @@ export async function communityChat(view, params) {
   const msgHtml = (m) => html`<div class="msg ${m.mine || m.user_id === state.me.user.id ? 'mine' : ''}"><div class="who">${m.name}${m.unit ? ' · ' + m.unit : ''}</div>${m.body}<time>${relTime(m.created_at)}</time></div>`;
   view.innerHTML = html`<div class="grid g-main"><div class="card chat"><div class="chat-msgs" data-msgs aria-live="polite">${d.messages.length ? d.messages.map(msgHtml) : empty('Belum ada pesan. Sapa anggota lain!', '👋')}</div>
       <form class="chat-form"><input name="body" placeholder="Tulis pesan…" maxlength="1000" autocomplete="off" aria-label="Pesan"><button class="btn primary">Kirim</button></form></div>
-    <div class="stack"><div class="card"><p class="small">${d.community.description}</p><button class="btn sm ghost" data-leave>Keluar dari komunitas</button></div>
+    <div class="stack"><div class="card"><p class="small">${d.community.description}</p>
+        <dl class="kv small">${d.community.members ? html`<dt>Anggota</dt><dd>${d.community.members}</dd>` : ''}${d.community.schedule ? html`<dt>Rutin</dt><dd>${d.community.schedule}</dd>` : ''}${d.community.pic ? html`<dt>PIC</dt><dd>${d.community.pic}</dd>` : ''}</dl>
+        ${d.community.group ? html`<div class="mt">${groupHtml(d.community, false)}<div class="xs muted mt-xs">Nomor HP-mu akan terlihat oleh anggota grup.</div></div>` : ''}
+        ${d.community.socials?.length ? html`<div class="mt"><b class="xs muted">Media sosial</b>${socialsHtml(d.community)}</div>` : ''}
+        <details class="mt"><summary class="small bold" style="cursor:pointer">Aturan main</summary><ul class="small rules-list">${d.community.rules.split('\n').filter(Boolean).map((r) => html`<li>${r}</li>`)}</ul></details>
+        <button class="btn sm ghost mt" data-leave>Keluar dari komunitas</button></div>
       <div class="card"><h3>Kegiatan komunitas</h3>${d.events.length ? d.events.map((e) => html`<a class="ev-item mb" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none;margin-bottom:8px">${evDate(e.start_at)}<div><b class="small">${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div></div></a>`) : html`<p class="small muted">Belum ada kegiatan terjadwal.</p>`}
         <p class="xs muted mb0">Pengingat H-1 otomatis dikirim untuk kegiatan komunitas yang kamu ikuti.</p></div>
       <div class="alert xs">${icon('shield', 16)}<div>Jaga etika berkomunikasi. Jangan membagikan data pribadi, data nasabah, atau informasi rahasia bank.</div></div></div></div>`;

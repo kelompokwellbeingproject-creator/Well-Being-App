@@ -584,3 +584,40 @@ test('[PROGRAM & KEGIATAN] Ringkasan tab & riwayat siaran: hanya admin; Admin RO
   assert.equal((await emp.get('/api/admin/ops/summary')).status, 403);
   assert.equal((await emp.get('/api/admin/broadcasts')).status, 403);
 });
+
+test('[KOMUNITAS] Tautan grup & sosmed: host sesuai platform, undangan grup hanya untuk anggota, kelola hanya CTR, tanpa daftar anggota', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('23456789');
+  const list = (await ctr.get('/api/admin/communities')).body;
+  assert.ok(list.canEdit && list.communities.length > 5);
+  assert.ok(list.communities.every((c) => !('member_ids' in c) && !('memberList' in c) && Number.isInteger(c.members)), 'admin hanya melihat jumlah anggota');
+  const run = list.communities.find((c) => c.code === 'RUN');
+  const base = { name: run.name, emoji: run.emoji, category: run.category, dimension: run.dimension, description: run.description };
+  // Host tidak sesuai platform / skema berbahaya → ditolak 400 tanpa pesan internal
+  for (const links of [{ socials: [{ type: 'INSTAGRAM', url: 'https://evil.example/instagram.com' }] }, { socials: [{ type: 'INSTAGRAM', url: 'https://instagram.com.evil.io/x' }] },
+    { group: { type: 'WHATSAPP', url: 'javascript:alert(1)' } }, { group: { type: 'INSTAGRAM', url: 'https://instagram.com/x' } }, { socials: Array(7).fill({ type: 'WEBSITE', url: 'https://bri.co.id' }) }]) {
+    const r = await ctr.put(`/api/admin/communities/${run.id}`, { ...base, links });
+    assert.equal(r.status, 400, JSON.stringify(links));
+  }
+  const ok = await ctr.put(`/api/admin/communities/${run.id}`, { ...base, schedule: 'Sabtu 06.00', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/UjiGrup123' }, socials: [{ type: 'STRAVA', url: 'https://www.strava.com/clubs/uji' }] } });
+  assert.equal(ok.status, 200);
+  // Admin RO hanya melihat; pegawai tidak bisa mengelola
+  assert.equal((await ro.get('/api/admin/communities')).body.canEdit, false);
+  assert.equal((await ro.put(`/api/admin/communities/${run.id}`, base)).status, 403);
+  assert.equal((await emp.get('/api/admin/communities')).status, 403);
+  // Non-anggota: sosmed publik terlihat, undangan grup terkunci (tanpa URL)
+  await emp.post(`/api/communities/${run.id}/leave`);
+  let c = (await emp.get('/api/communities')).body.find((x) => x.id === run.id);
+  assert.equal(c.group.locked, true); assert.ok(!c.group.url, 'URL undangan grup tidak bocor ke non-anggota');
+  assert.equal(c.socials[0].url, 'https://www.strava.com/clubs/uji');
+  const j = (await emp.post(`/api/communities/${run.id}/join`)).body;
+  assert.equal(j.community.group.url, 'https://chat.whatsapp.com/UjiGrup123');
+  c = (await emp.get('/api/communities')).body.find((x) => x.id === run.id);
+  assert.equal(c.group.url, 'https://chat.whatsapp.com/UjiGrup123');
+  // Komunitas nonaktif tidak tampil & tidak bisa digabungi
+  await ctr.put(`/api/admin/communities/${run.id}`, { ...base, is_active: false });
+  assert.ok(!(await emp.get('/api/communities')).body.some((x) => x.id === run.id));
+  assert.equal((await emp.post(`/api/communities/${run.id}/join`)).status, 404);
+  await ctr.put(`/api/admin/communities/${run.id}`, { ...base, is_active: true });
+  const db = require('../server/db');
+  assert.ok(db.get("SELECT count(*) n FROM audit_logs WHERE action='COMMUNITY_UPDATE'").n >= 3, 'perubahan komunitas tercatat di audit');
+});

@@ -18,3 +18,8 @@
 | 14 | **Program inisiatif berkelanjutan**: tandai program `recurring` + pantau partisipasi per periode di dashboard | Menjawab catatan PR "program inisiatif dibuat berkelanjutan" | ✅ dasar; 🔜 target & KPI per program |
 | 15 | Norma cut-off dari data piloting (mis. persentil 25/75) sebagai pengganti 50/70 | Cut-off saat ini masih usulan | 🔜 setelah piloting |
 | 16 | Tabel agregat terjadwal (materialized) & message broker untuk ±80 ribu pegawai | Kinerja dashboard & notifikasi di skala BRI | 🔜 produksi |
+| 17 | **Komunitas: tautan grup & sosmed + aturan main** — undangan grup khusus anggota, host diverifikasi per platform, alur gabung dengan persetujuan aturan main & langkah berikutnya | Permintaan enhancement "Komunitas saya" | ✅ |
+| 18 | Laporkan pesan & moderator komunitas (PIC dapat menyembunyikan pesan, eskalasi ke CTR) | Ruang aman; penting begitu chat dipakai luas | 🔜 |
+| 19 | Rekomendasi komunitas sesuai aspek terendah & minat (hanya mengurutkan, semua tetap terbuka) | Menyambung hasil assessment ke aksi sosial | 🔜 |
+| 20 | Check-in kehadiran kegiatan komunitas (QR) → poin partisipasi & data partisipasi agregat | Ukur dampak komunitas pada wellbeing per periode | 🔜 |
+| 21 | Rotasi tautan undangan grup berkala + pengingat ke PIC bila tautan kedaluwarsa | Mencegah undangan tersebar ke luar BRI | 🔜 |

@@ -74,3 +74,10 @@ Tombol aksi membuka jendela (modal) di halaman yang sedang dibuka; **Batal/Esc m
 - Pegawai: **Gabung komunitas** & **Booking** tetap di halaman (chat dibuka dari tombol "Buka chat"; booking terlihat di menu "Booking & kegiatan saya").
 - Monitoring: simpan siklus tidak mengubah alamat halaman.
 - Tautan yang memang berpindah halaman diberi label "Buka …" (mis. "Buka laporan pribadi", "Buka dashboard").
+
+## Komunitas BRILiaN
+- **Komunitas saya** punya dua tab: *Komunitasku* (yang diikuti: pesan terakhir, jadwal rutin, kegiatan terdekat, tombol Buka chat & Gabung grup) dan *Jelajahi* (cari + filter aspek).
+- **Gabung** membuka jendela di tempat: ringkasan komunitas → **aturan main** (wajib dicentang) → layar "Kamu sudah bergabung!" berisi langkah berikutnya: buka chat, gabung grup WhatsApp/Telegram/Discord, ikuti media sosial, datang ke kegiatan rutin. Alur yang sama dipakai di Wellbeing Corner dan halaman program.
+- Panel kanan saluran chat menampilkan anggota, jadwal rutin, PIC, tombol grup, media sosial, dan aturan main.
+- Admin: **Program & Kegiatan → Komunitas** (CTR mengelola, Admin RO melihat). Peringatan bila komunitas aktif belum punya tautan grup.
+- Tautan pada data contoh (seed) bertanda "contoh" — ganti dengan tautan resmi komunitas.

@@ -126,7 +126,8 @@ function seed() {
     for (const [dim, cat, codes] of C.REC_MAP) codes.forEach((c, i) => db.run('INSERT INTO recommendation_map(dimension,category,program_code,priority) VALUES(?,?,?,?)', dim, cat, c, i + 1));
     const commId = {};
     for (const [code, name, cat, dim, desc, emoji] of C.COMMUNITIES) {
-      commId[code] = Number(db.run('INSERT INTO communities(code,name,category,dimension,description,emoji) VALUES(?,?,?,?,?,?)', code, name, cat, dim, desc, emoji).lastInsertRowid);
+      const x = C.COMMUNITY_EXTRAS[code] || {};
+      commId[code] = Number(db.run('INSERT INTO communities(code,name,category,dimension,description,emoji,schedule,pic,links) VALUES(?,?,?,?,?,?,?,?,?)', code, name, cat, dim, desc, emoji, x.schedule || null, x.pic || null, x.links ? JSON.stringify(x.links) : null).lastInsertRowid);
     }
     C.CONTENTS.forEach(([title, type, dim, summary, dur, stage, series, pcode], i) => {
       const body = `${summary}\n\nBeberapa langkah yang bisa kamu coba mulai minggu ini:\n• Mulai dari langkah kecil yang paling mudah kamu lakukan.\n• Catat perkembanganmu di aplikasi agar terlihat kemajuannya.\n• Ajak rekan kerja atau keluarga supaya lebih konsisten.\n\nIngat, setiap orang punya ritmenya masing-masing. Tidak apa-apa untuk berproses pelan-pelan. Jika butuh teman bicara, tim Teman Cerita HSC siap mendengarkan secara rahasia.`;

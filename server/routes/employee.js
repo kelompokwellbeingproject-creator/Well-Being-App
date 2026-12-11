@@ -13,6 +13,7 @@ const V = require('../lib/validate');
 const router = express.Router();
 const AUD = require('../lib/audience');
 const PC = require('../lib/program-config');
+const CM = require('../lib/community');
 const now = () => params.now();
 const iso = () => now().toISOString();
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -602,9 +603,12 @@ router.post('/finance/log', (req, res) => {
 
 // ---------------- Komunitas & saluran chat ----------------
 router.get('/communities', (req, res) => {
-  res.json(db.all(`SELECT c.*, (SELECT count(*) FROM community_members m WHERE m.community_id=c.id) members,
+  const rows = db.all(`SELECT c.*, (SELECT count(*) FROM community_members m WHERE m.community_id=c.id) members,
     (SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) joined,
-    (SELECT body FROM messages WHERE community_id=c.id ORDER BY id DESC LIMIT 1) last_message FROM communities c ORDER BY c.dimension, c.name`, req.user.id));
+    (SELECT body FROM messages WHERE community_id=c.id ORDER BY id DESC LIMIT 1) last_message,
+    (SELECT min(start_at) FROM events e WHERE e.community_id=c.id AND e.start_at>=?) next_event
+    FROM communities c WHERE c.is_active=1 ORDER BY c.dimension, c.name`, req.user.id, iso());
+  res.json(rows.map((c) => CM.publicCommunity(c, !!c.joined)));
 });
 function joinCommunity(user, c) {
   const r = db.run('INSERT OR IGNORE INTO community_members VALUES(?,?,?)', c.id, user.id, iso());
@@ -614,12 +618,13 @@ function joinCommunity(user, c) {
 router.post('/communities/interests', (req, res) => { // pilih minat -> otomatis tergabung ke saluran chat
   const codes = Array.isArray(req.body?.codes) ? req.body.codes : [];
   let joined = 0;
-  for (const code of codes) { const c = db.get('SELECT * FROM communities WHERE code=?', code); if (c) joined += joinCommunity(req.user, c); }
+  if (codes.length > 50) return bad(res, 'Terlalu banyak pilihan.');
+  for (const code of codes) { const c = db.get('SELECT * FROM communities WHERE code=? AND is_active=1', String(code)); if (c) joined += joinCommunity(req.user, c); }
   res.json({ ok: true, joined });
 });
 router.post('/communities/:id/join', (req, res) => {
-  const c = db.get('SELECT * FROM communities WHERE id=?', req.params.id); if (!c) return bad(res, 'Komunitas tidak ditemukan.', 404);
-  joinCommunity(req.user, c); res.json({ ok: true });
+  const c = db.get('SELECT * FROM communities WHERE id=? AND is_active=1', req.params.id); if (!c) return bad(res, 'Komunitas tidak ditemukan.', 404);
+  joinCommunity(req.user, c); res.json({ ok: true, community: CM.publicCommunity(c, true) }); // undangan grup langsung tersedia setelah bergabung
 });
 router.post('/communities/:id/leave', (req, res) => {
   db.run('DELETE FROM community_members WHERE community_id=? AND user_id=?', req.params.id, req.user.id); res.json({ ok: true });
@@ -636,7 +641,8 @@ router.get('/communities/:id/messages', (req, res) => {
   const msgs = db.all(`SELECT m.id, m.body, m.created_at, m.user_id, u.name, un.name unit FROM messages m JOIN users u ON u.id=m.user_id LEFT JOIN units un ON un.id=u.unit_id
     WHERE m.community_id=? AND m.id>? ORDER BY m.id DESC LIMIT 100`, c.id, after).reverse();
   const events = db.all('SELECT id,title,start_at,location FROM events WHERE community_id=? AND start_at>=? ORDER BY start_at LIMIT 3', c.id, iso());
-  res.json({ community: c, messages: msgs.map((m) => ({ ...m, mine: m.user_id === req.user.id })), events });
+  const members = db.get('SELECT count(*) n FROM community_members WHERE community_id=?', c.id).n;
+  res.json({ community: { ...CM.publicCommunity(c, true), members }, messages: msgs.map((m) => ({ ...m, mine: m.user_id === req.user.id })), events });
 });
 router.post('/communities/:id/messages', (req, res) => {
   const c = member(req, res); if (!c) return;

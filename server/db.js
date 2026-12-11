@@ -77,6 +77,8 @@ function migrate() {
   for (const [c, def] of [['config', 'TEXT'], ['target', 'TEXT'], ['status', "TEXT NOT NULL DEFAULT 'TERBIT'"], ['start_date', 'TEXT'], ['end_date', 'TEXT']]) if (!pcols.includes(c)) exec(`ALTER TABLE programs ADD COLUMN ${c} ${def}`);
   if (!pcols.includes('featured')) exec('ALTER TABLE programs ADD COLUMN featured INTEGER NOT NULL DEFAULT 0');
   if (!all('PRAGMA table_info(events)').some((c) => c.name === 'target')) exec('ALTER TABLE events ADD COLUMN target TEXT');
+  const ccols = all('PRAGMA table_info(communities)').map((c) => c.name); // tautan grup & sosmed, jadwal rutin, PIC, aturan main
+  for (const [c, def] of [['links', 'TEXT'], ['schedule', 'TEXT'], ['pic', 'TEXT'], ['rules', 'TEXT'], ['is_active', 'INTEGER NOT NULL DEFAULT 1']]) if (!ccols.includes(c)) exec(`ALTER TABLE communities ADD COLUMN ${c} ${def}`);
   const { indicatorOf } = require('./catalog');
   for (const it of all('SELECT id, code FROM items WHERE indicator IS NULL')) { const x = indicatorOf(it.code); if (x.indicator) run('UPDATE items SET indicator=?, tip=? WHERE id=?', x.indicator, x.tip, it.id); }
   // Deskripsi instrumen yang tampil ke pegawai dipersingkat (versi lama berisi detail teknis psikometri).

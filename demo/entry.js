@@ -3,7 +3,7 @@ import initSqlJs from 'sql.js/dist/sql-wasm.js';
 import wasmBinary from 'sql.js/dist/sql-wasm.wasm';
 import server from './server.js';
 
-const DB_KEY = 'wellbeing-db', VERSION = 'v16';
+const DB_KEY = 'wellbeing-db', VERSION = 'v17';
 const idb = () => new Promise((ok, no) => { const r = indexedDB.open('wb-demo', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 async function load() { try { const d = await idb(); return await new Promise((ok) => { const g = d.transaction('kv').objectStore('kv').get(DB_KEY + VERSION); g.onsuccess = () => ok(g.result || null); g.onerror = () => ok(null); }); } catch { return null; } }
 async function save() { try { const d = await idb(); d.transaction('kv', 'readwrite').objectStore('kv').put(server.db.exportBytes(), DB_KEY + VERSION); } catch { /* penyimpanan tidak tersedia: data hanya selama tab terbuka */ } }

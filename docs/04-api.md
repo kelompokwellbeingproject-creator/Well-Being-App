@@ -63,6 +63,8 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | POST /admin/broadcast | RO, CTR |
 | GET /admin/broadcasts | RO (wilayah sendiri), CTR — riwayat siaran dari audit `BROADCAST` |
 | GET /admin/ops/summary | RO, CTR — angka ringkas tab Program & Kegiatan |
+| GET /admin/communities | RO (lihat saja), CTR — daftar komunitas + jumlah anggota/pesan/kegiatan (agregat, tanpa nama anggota) |
+| POST /admin/communities · PUT /admin/communities/:id | CTR — kelola komunitas, tautan grup & sosmed (host diverifikasi per platform), aturan main, aktif/nonaktif; audit `COMMUNITY_UPDATE` |
 | GET/POST/DELETE /admin/contents | CTR |
 | GET/PUT /admin/instruments, PUT /admin/items/:id, POST /admin/instruments/:id/items | CTR |
 | GET/PUT /admin/params, /admin/mapping | CTR |

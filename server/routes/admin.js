@@ -13,6 +13,7 @@ const { audit, has, requireRole, ROLE_LABEL } = require('../lib/auth');
 const { notify } = require('../lib/notify');
 const AUD = require('../lib/audience');
 const RS = require('../lib/research');
+const CM = require('../lib/community');
 
 const router = express.Router();
 const iso = () => params.now().toISOString();
@@ -240,7 +241,46 @@ router.get('/ops/summary', ADMIN, (req, res) => {
   const programs = db.get(`SELECT count(*) n FROM programs WHERE is_active=1 ${ro ? 'AND (ro_id=? OR ro_id IS NULL)' : ''}`, ...(ro ? [ro] : [])).n;
   const fb = db.get(`SELECT count(*) n, round(avg(r.feedback_rating),2) avg, sum(CASE WHEN r.feedback_rating<=2 THEN 1 ELSE 0 END) low FROM event_regs r JOIN events e ON e.id=r.event_id
     WHERE r.feedback_rating IS NOT NULL AND e.start_at >= ? ${ro ? 'AND e.ro_id=?' : ''}`, new Date(+now - 90 * 864e5).toISOString(), ...(ro ? [ro] : []));
-  res.json({ upcoming, programs, feedback: { n: fb.n, avg: fb.avg, low: fb.low || 0 } });
+  const communities = db.get('SELECT count(*) n FROM communities WHERE is_active=1').n;
+  res.json({ upcoming, programs, communities, feedback: { n: fb.n, avg: fb.avg, low: fb.low || 0 } });
+});
+
+// ---------------- Komunitas BRILiaN (tautan grup & sosmed) ----------------
+// Admin hanya melihat jumlah anggota (agregat), tidak pernah daftar nama anggota.
+const COMM_CATS = ['OLAHRAGA', 'MENTAL', 'HOBI', 'SOSIAL', 'FINANSIAL'];
+router.get('/communities', ADMIN, (req, res) => {
+  const rows = db.all(`SELECT c.*, (SELECT count(*) FROM community_members m WHERE m.community_id=c.id) members,
+    (SELECT count(*) FROM messages g WHERE g.community_id=c.id AND g.created_at>=?) msgs30,
+    (SELECT count(*) FROM events e WHERE e.community_id=c.id AND e.start_at>=?) upcoming FROM communities c ORDER BY c.is_active DESC, c.dimension, c.name`,
+  new Date(+params.now() - 30 * 864e5).toISOString(), iso());
+  res.json({ communities: rows.map((c) => ({ ...c, links: CM.parseLinks(c.links), rules: c.rules || '' })), platforms: CM.platformList(), categories: COMM_CATS, defaultRules: CM.DEFAULT_RULES, canEdit: isSuper(req) });
+});
+function communityInput(b) {
+  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  const f = { name: str(b.name, 80), emoji: str(b.emoji, 8) || '🤝', category: str(b.category, 20), dimension: str(b.dimension, 12), description: str(b.description, 300),
+    schedule: str(b.schedule, 120) || null, pic: str(b.pic, 120) || null, rules: str(b.rules, 1500) || null, is_active: b.is_active === false || b.is_active === 0 ? 0 : 1 };
+  if (f.name.length < 3) throw Object.assign(new Error('Nama komunitas minimal 3 karakter.'), { status: 400 });
+  if (!COMM_CATS.includes(f.category)) throw Object.assign(new Error('Kategori tidak dikenal.'), { status: 400 });
+  if (!R.DIMENSIONS.includes(f.dimension)) throw Object.assign(new Error('Aspek tidak dikenal.'), { status: 400 });
+  f.links = JSON.stringify(CM.validateLinks(b.links));
+  return f;
+}
+router.post('/communities', SUPER, (req, res) => {
+  let f; try { f = communityInput(req.body || {}); } catch (err) { return sendErr(res, err); }
+  let code = f.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'KOM';
+  for (let i = 2; db.get('SELECT 1 FROM communities WHERE code=?', code); i++) code = code.slice(0, 3) + i;
+  const r = db.run('INSERT INTO communities(code,name,category,dimension,description,emoji,schedule,pic,rules,links,is_active) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+    code, f.name, f.category, f.dimension, f.description, f.emoji, f.schedule, f.pic, f.rules, f.links, f.is_active);
+  audit(req, 'COMMUNITY_UPDATE', null, { id: Number(r.lastInsertRowid), name: f.name, op: 'create' });
+  res.json({ ok: true, id: Number(r.lastInsertRowid) });
+});
+router.put('/communities/:id', SUPER, (req, res) => {
+  const c = db.get('SELECT id FROM communities WHERE id=?', req.params.id); if (!c) return res.status(404).json({ error: 'Komunitas tidak ditemukan.' });
+  let f; try { f = communityInput(req.body || {}); } catch (err) { return sendErr(res, err); }
+  db.run('UPDATE communities SET name=?,category=?,dimension=?,description=?,emoji=?,schedule=?,pic=?,rules=?,links=?,is_active=? WHERE id=?',
+    f.name, f.category, f.dimension, f.description, f.emoji, f.schedule, f.pic, f.rules, f.links, f.is_active, c.id);
+  audit(req, 'COMMUNITY_UPDATE', null, { id: c.id, name: f.name, op: 'update' });
+  res.json({ ok: true });
 });
 
 // ---------------- Instrumen (menunggu expert judgement) ----------------

@@ -15,6 +15,11 @@ Hasil assessment wellbeing tergolong **data kesehatan = data pribadi spesifik** 
 | Hak subjek data | Unduh salinan data (JSON), ajukan penghapusan → diproses CTR (assessment, jawaban, skor, mood dihapus; catatan rujukan dikosongkan) |
 | Pseudonimisasi riset | ID responden HMAC-SHA256 (kunci terpisah), band usia/masa kerja, wilayah dikasarkan KP/RO |
 
+### Tautan komunitas (grup & media sosial)
+- Setiap tautan wajib `https://` (`safeLink`) **dan** domainnya harus cocok dengan platform yang dipilih (WhatsApp → chat.whatsapp.com, Instagram → instagram.com, dst.) — mencegah tautan "Instagram" palsu yang mengarah ke situs phishing. Diperiksa lagi saat dikirim ke pegawai; frontend tetap memakai `safeHref` + `rel="noopener noreferrer"`.
+- **Undangan grup hanya dikirim ke anggota** komunitas; non-anggota hanya melihat bahwa grup tersedia. Akun media sosial publik terlihat semua pegawai.
+- Admin hanya melihat jumlah anggota, bukan daftar nama. Pegawai diingatkan bahwa nomor HP terlihat di grup eksternal dan kebijakan media sosial BRI tetap berlaku.
+
 ## Wajib dilengkapi sebelum produksi
 - Integrasi **SSO BRI** (SAML/OIDC + MFA) menggantikan verifikasi password lokal; data pegawai dari **HRIS** via API terjadwal.
 - Kunci enkripsi dari **HSM/KMS** bank; enkripsi at-rest database (TDE) & TLS 1.2+ end-to-end; rotasi kunci.

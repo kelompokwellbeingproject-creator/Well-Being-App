@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS recommendation_map(
 
 CREATE TABLE IF NOT EXISTS communities(
   id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
-  dimension TEXT NOT NULL, description TEXT, emoji TEXT);
+  dimension TEXT NOT NULL, description TEXT, emoji TEXT, links TEXT, schedule TEXT, pic TEXT, rules TEXT, is_active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS community_members(
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, joined_at TEXT NOT NULL,

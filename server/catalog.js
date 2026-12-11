@@ -247,4 +247,16 @@ function indicatorOf(code) {
   return { indicator: null, tip: null };
 }
 
-module.exports = { INSTRUMENTS, PROGRAMS, REC_MAP, COMMUNITIES, CONTENTS, INDICATORS, indicatorOf, IDEAS };
+// Contoh tautan & jadwal rutin untuk prototipe (DUMMY — ganti dengan tautan resmi komunitas lewat menu Program & Kegiatan → Komunitas).
+const COMMUNITY_EXTRAS = {
+  RUN: { schedule: 'Sabtu 06.00 · GBK Senayan & kota masing-masing', pic: 'Koordinator Brilian Runners (dummy)', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianRunners' }, socials: [{ type: 'INSTAGRAM', url: 'https://www.instagram.com/contoh.brilianrunners' }, { type: 'STRAVA', url: 'https://www.strava.com/clubs/contoh-brilian-runners' }] } },
+  CYC: { schedule: 'Minggu 06.00 · fun ride', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianCycling' }, socials: [{ type: 'STRAVA', url: 'https://www.strava.com/clubs/contoh-brilian-cycling' }] } },
+  BDM: { schedule: 'Rabu 17.30', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianBadminton' }, socials: [] } },
+  YGA: { schedule: 'Selasa & Kamis 17.15 · daring', links: { group: { type: 'TELEGRAM', url: 'https://t.me/contoh_brilian_yoga' }, socials: [{ type: 'YOUTUBE', url: 'https://www.youtube.com/@contoh-brilian-yoga' }] } },
+  MND: { schedule: 'Jumat 12.15 · daring 20 menit', links: { group: { type: 'TELEGRAM', url: 'https://t.me/contoh_mindfulness_circle' }, socials: [] } },
+  PHO: { schedule: 'Hunting foto tiap bulan', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianPhoto' }, socials: [{ type: 'INSTAGRAM', url: 'https://www.instagram.com/contoh.brilianphotography' }] } },
+  BOK: { schedule: 'Diskusi buku Kamis terakhir tiap bulan', links: { group: { type: 'DISCORD', url: 'https://discord.gg/contoh-brilian-bookclub' }, socials: [] } },
+  MNY: { schedule: 'Kelas daring dua mingguan', links: { group: { type: 'TELEGRAM', url: 'https://t.me/contoh_brilian_smartmoney' }, socials: [{ type: 'YOUTUBE', url: 'https://www.youtube.com/@contoh-brilian-smartmoney' }] } },
+};
+
+module.exports = { COMMUNITY_EXTRAS, INSTRUMENTS, PROGRAMS, REC_MAP, COMMUNITIES, CONTENTS, INDICATORS, indicatorOf, IDEAS };
