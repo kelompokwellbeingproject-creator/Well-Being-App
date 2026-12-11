@@ -190,7 +190,7 @@ export async function programBuilder(view, params, query) {
   const [list, aud, comms] = await Promise.all([api.get('/api/admin/programs'), api.get('/api/admin/event-audience'), api.get('/api/communities')]);
   const sup = isSuper(); const scopeName = aud.scope?.name || 'seluruh BRI';
   const src = list.find((p) => p.id === Number(query.id || query.copy));
-  if (query.id && (!src || !src.editable)) { toast('Program ini hanya dapat diubah CTR.', 'error'); location.hash = '#/ro/programs'; return; }
+  if (query.id && (!src || !src.editable)) { toast('Program ini hanya dapat diubah CTR.', 'error'); location.hash = '#/ops?tab=program'; return; }
   const isNew = !query.id;
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const st = {
@@ -201,7 +201,7 @@ export async function programBuilder(view, params, query) {
   };
   st.target.stages ||= [];
   document.getElementById('page-title').textContent = isNew ? 'Program baru' : `Ubah program · ${src.name}`;
-  const back = document.querySelector('[data-back]'); if (back) { back.hidden = false; back.href = '#/ro/programs'; }
+  const back = document.querySelector('[data-back]'); if (back) { back.hidden = false; back.href = '#/ops?tab=program'; }
   const mode0 = st.target.units?.length ? 'UNITS' : st.target.types?.length ? 'TYPES' : 'ALL';
 
   const field = (b, i, [k, label, type, opts]) => {
@@ -244,7 +244,7 @@ export async function programBuilder(view, params, query) {
     <section class="card"><h3>${isNew ? '4. ' : ''}Susun halaman program</h3><p class="small muted">Halaman program pegawai tersusun dari blok berikut sesuai urutan. Pratinjau di samping berubah langsung.</p><div data-blocks>${blocksHtml()}</div></section>
   </div><aside class="b-preview" data-preview>${preview()}</aside></div>
   <div class="b-bar"><span class="small">Status: <b data-status>${st.status === 'TERBIT' ? 'Terbit' : 'Draf'}</b></span>
-    <span class="grow"></span><a class="btn ghost" href="#/ro/programs">Batal</a><button class="btn" data-save="DRAF">Simpan draf</button><button class="btn primary" data-save="TERBIT">${icon('sparkle', 16)} ${st.status === 'TERBIT' && !isNew ? 'Simpan & tetap terbit' : 'Terbitkan'}</button></div>`;
+    <span class="grow"></span><a class="btn ghost" href="#/ops?tab=program">Batal</a><button class="btn" data-save="DRAF">Simpan draf</button><button class="btn primary" data-save="TERBIT">${icon('sparkle', 16)} ${st.status === 'TERBIT' && !isNew ? 'Simpan & tetap terbit' : 'Terbitkan'}</button></div>`;
 
   const $pv = $('[data-preview]', view);
   const readInfo = () => {
@@ -296,7 +296,7 @@ export async function programBuilder(view, params, query) {
     try {
       if (isNew) await api.post('/api/admin/programs', { ...body, code: st.code, dimension: st.dimension }); else await api.put(`/api/admin/programs/${src.id}`, body);
       toast(status === 'TERBIT' ? 'Program terbit dan tampil di aplikasi pegawai sesuai target.' : 'Draf tersimpan (belum tampil di pegawai).', 'success');
-      location.hash = `#/ro/programs?dim=${st.dimension}`;
+      location.hash = `#/ops?tab=program&dim=${st.dimension}`;
     } catch (ex) { toast(ex.message, 'error'); }
   });
 }
@@ -304,21 +304,63 @@ export async function programBuilder(view, params, query) {
 // ================= Umpan balik (BR-14) =================
 export async function feedbackAdmin(view) {
   const list = await api.get('/api/admin/feedback');
-  view.innerHTML = html`<div class="stack"><div class="alert">${icon('chat')}<div>Umpan balik peserta bersifat anonim. Umpan balik BRILiaN Talks dipakai sebagai bahan topik sesi berikutnya (tahap REFLECT).</div></div>
-    <div class="grid g2">${list.length ? list.map((p) => html`<div class="card"><div class="row between"><h3 class="mb0">${p.program}</h3><span class="badge ok">⭐ ${p.avg} · ${p.n} respons</span></div>
-      <ul class="small mt">${p.comments.map((c) => html`<li>${c}</li>`)}</ul></div>`) : empty('Belum ada umpan balik.')}</div></div>`;
+  let sort = 'low'; let q = '';
+  const stars = (v) => html`<span class="stars" aria-label="Rata-rata ${fmtNum(v, 1)} dari 5"><i style="width:${(v / 5) * 100}%"></i></span>`;
+  const draw = () => {
+    const xs = list.filter((p) => !q || p.program.toLowerCase().includes(q) || p.comments.some((c) => c.toLowerCase().includes(q)))
+      .sort((a, b) => (sort === 'low' ? a.avg - b.avg : sort === 'n' ? b.n - a.n : String(b.last).localeCompare(String(a.last))));
+    $('[data-fb]', view).innerHTML = xs.length ? html`<div class="grid g2">${xs.map((p) => html`<div class="card fb-card ${p.avg < 3.5 ? 'warn' : ''}"><div class="row between nowrap"><h3 class="mb0">${p.program}</h3><div class="right"><b>${fmtNum(p.avg, 1)}</b> ${stars(p.avg)}<div class="xs muted">${fmtNum(p.n, 0)} penilaian${p.low ? ` · ${p.low} rendah (≤ 2)` : ''}</div></div></div>
+      ${p.last ? html`<div class="xs muted">Kegiatan terakhir ${fmtDate(p.last)}</div>` : ''}
+      ${p.comments.length ? html`<ul class="small mt mb0">${p.comments.map((c) => html`<li>“${c}”</li>`)}</ul>` : html`<p class="xs muted mt mb0">Belum ada komentar tertulis.</p>`}</div>`)}</div>` : empty(list.length ? 'Tidak ada yang cocok dengan pencarian.' : 'Belum ada umpan balik.');
+  };
+  const avgAll = list.length ? list.reduce((a, p) => a + p.avg * p.n, 0) / list.reduce((a, p) => a + p.n, 0) : null;
+  view.innerHTML = html`<div class="stack"><div class="card"><div class="card-head"><div><h2 class="mb0">Umpan balik peserta</h2><p class="small muted mb0">Penilaian 1–5 dan komentar anonim dari peserta kegiatan. Umpan balik BRILiaN Talks dipakai sebagai bahan topik sesi berikutnya.</p></div>
+      ${avgAll != null ? html`<div class="right"><b style="font-size:1.4rem">${fmtNum(avgAll, 2)}</b><div class="xs muted">rata-rata · ${list.length} program</div></div>` : ''}</div>
+    <div class="row gap wrap"><input data-fq type="search" placeholder="Cari program atau komentar…" style="flex:1;min-width:200px">
+      <div class="seg-mini" role="group" aria-label="Urutkan">${[['low', 'Nilai terendah dulu'], ['n', 'Terbanyak dinilai'], ['last', 'Terbaru']].map(([k, l]) => html`<button type="button" data-sort="${k}" class="${sort === k ? 'on' : ''}">${l}</button>`)}</div></div></div>
+    <div data-fb></div></div>`;
+  draw();
+  on(view, 'input', '[data-fq]', (e, x) => { q = x.value.trim().toLowerCase(); draw(); });
+  on(view, 'click', '[data-sort]', (e, b) => { sort = b.dataset.sort; $$('[data-sort]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); });
 }
 
 // ================= Siaran informasi =================
 export async function broadcast(view) {
-  const units = isSuper() ? await api.get('/api/admin/units') : [];
-  view.innerHTML = html`<form class="card" style="max-width:760px"><h2>Siaran informasi wellbeing</h2><p class="small muted">Pesan tampil di Timeline Wellbeing dan (opsional) dikirim sebagai notifikasi in-app ${isSuper() ? '' : `ke pegawai ${state.me.user.ro_name}`}.</p>
-    <label class="field"><span>Judul</span><input name="title" required maxlength="120"></label><label class="field"><span>Isi pesan</span><textarea name="body" rows="4" required maxlength="1000"></textarea></label>
-    <div class="grid g2"><label class="field"><span>Aspek</span><select name="dimension">${dimOpts()}</select></label><label class="field"><span>Tautan (opsional)</span><input name="link" placeholder="#/calendar"></label>
-    ${isSuper() ? html`<label class="field"><span>Target</span><select name="ro_id"><option value="">Seluruh pegawai</option>${units.filter((u) => u.type === 'RO' || u.type === 'RAO').map((u) => html`<option value="${u.id}">${u.name}</option>`)}</select></label>` : ''}</div>
-    <label class="check"><input type="checkbox" name="notify" checked> Kirim juga sebagai notifikasi</label><button class="btn primary">${icon('megaphone', 18)} Kirim siaran</button></form>`;
-  $('form', view).addEventListener('submit', async (e) => { e.preventDefault(); try { const r = await api.post('/api/admin/broadcast', formData(e.target)); toast(`Terkirim ke ${r.recipients} pegawai.`, 'success'); e.target.reset(); } catch (ex) { toast(ex.message, 'error'); } });
+  const [units, hist] = await Promise.all([isSuper() ? api.get('/api/admin/units') : [], api.get('/api/admin/broadcasts').catch(() => [])]);
+  view.innerHTML = html`<div class="grid g-main">
+    <form class="card" data-bc><h2>Kirim siaran informasi</h2><p class="small muted">Pesan tampil di Timeline Wellbeing dan (opsional) dikirim sebagai notifikasi in-app ${isSuper() ? '' : `ke pegawai ${state.me.user.ro_name}`}.</p>
+      <label class="field"><span>Judul <span class="xs muted" data-cnt="title">0/120</span></span><input name="title" required maxlength="120"></label>
+      <label class="field"><span>Isi pesan <span class="xs muted" data-cnt="body">0/1000</span></span><textarea name="body" rows="4" required maxlength="1000"></textarea></label>
+      <div class="grid g2"><label class="field"><span>Aspek</span><select name="dimension">${dimOpts()}</select></label><label class="field"><span>Tautan (opsional)</span><input name="link" placeholder="#/calendar"></label>
+      ${isSuper() ? html`<label class="field"><span>Target</span><select name="ro_id"><option value="">Seluruh pegawai</option>${units.filter((u) => u.type === 'RO' || u.type === 'RAO').map((u) => html`<option value="${u.id}">${u.name}</option>`)}</select></label>` : ''}</div>
+      <label class="check"><input type="checkbox" name="notify" checked> Kirim juga sebagai notifikasi</label>
+      <div class="bc-preview mt" aria-live="polite"><div class="xs muted bold">PRATINJAU DI TIMELINE</div><b data-pv="title">Judul siaran</b><p class="small mb0" data-pv="body">Isi pesan akan tampil di sini.</p></div>
+      <button class="btn primary mt">${icon('megaphone', 18)} Kirim siaran</button></form>
+    <section class="card"><h3>Riwayat siaran</h3>${hist.length ? html`<div class="list">${hist.map((h) => html`<div class="bc-item"><div class="row between nowrap"><b class="small">${h.title}</b><span class="xs muted nowrap">${fmtDateTime(h.at)}</span></div>
+      <div class="xs muted clamp2">${h.body}</div><div class="xs">🎯 ${h.target} · ${fmtNum(h.recipients, 0)} notifikasi · ${h.by}</div></div>`)}</div>` : html`<p class="small muted mb0">Belum ada siaran.</p>`}</section></div>`;
+  const fm = $('[data-bc]', view);
+  const sync = () => { ['title', 'body'].forEach((k) => { const v = fm[k].value; $(`[data-cnt="${k}"]`, view).textContent = `${v.length}/${k === 'title' ? 120 : 1000}`; $(`[data-pv="${k}"]`, view).textContent = v || (k === 'title' ? 'Judul siaran' : 'Isi pesan akan tampil di sini.'); }); };
+  fm.addEventListener('input', sync);
+  fm.addEventListener('submit', async (e) => { e.preventDefault(); if (!(await confirmBox(`Kirim siaran "${fm.title.value}"${fm.notify.checked ? ' beserta notifikasi' : ''}?`, { ok: 'Kirim' }))) return; try { const r = await api.post('/api/admin/broadcast', formData(fm)); toast(`Terkirim ke ${r.recipients} pegawai.`, 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });
 }
+
+// ================= Program & Kegiatan (menu gabungan) =================
+// Kalender, katalog program, umpan balik, dan siaran dalam satu menu bertab (CTR & Admin RO).
+const OPS_TABS = [['kalender', 'calendar', 'Kalender'], ['program', 'grid', 'Program'], ['umpan', 'chat', 'Umpan Balik'], ['siaran', 'megaphone', 'Siaran Info']];
+export async function opsHub(view, params, query) {
+  const tab = OPS_TABS.some(([k]) => k === query.tab) ? query.tab : 'kalender';
+  const sm = await api.get('/api/admin/ops/summary').catch(() => null);
+  const badge = { kalender: sm?.upcoming ? `${sm.upcoming} agenda 30 hr` : '', program: sm ? `${sm.programs} aktif` : '', umpan: sm?.feedback.n ? `★ ${fmtNum(sm.feedback.avg, 1)}` : '', siaran: '' };
+  view.innerHTML = html`<nav class="seg-tabs lab-tabs" aria-label="Program dan kegiatan">${OPS_TABS.map(([k, i, l]) => html`<a href="#/ops?tab=${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? html`aria-current="page"` : ''}>${icon(i, 16)} ${l}${badge[k] ? html` <span class="tab-badge ${k === 'umpan' && sm?.feedback.avg != null && sm.feedback.avg < 3.5 ? 'warn' : ''}">${badge[k]}</span>` : ''}</a>`)}</nav><div data-ops></div>`;
+  const el = $('[data-ops]', view);
+  await ({ kalender: eventsAdmin, program: programsAdmin, umpan: feedbackAdmin, siaran: broadcast })[tab](el, params, query);
+  document.getElementById('page-title').textContent = 'Program & Kegiatan';
+}
+// Rute lama tetap berfungsi, diarahkan ke tab yang sesuai.
+export const opsEvents = (v, p, q) => opsHub(v, p, { ...q, tab: 'kalender' });
+export const opsPrograms = (v, p, q) => opsHub(v, p, { ...q, tab: 'program' });
+export const opsFeedback = (v, p, q) => opsHub(v, p, { ...q, tab: 'umpan' });
+export const opsBroadcast = (v, p, q) => opsHub(v, p, { ...q, tab: 'siaran' });
 
 // ================= Pihak ketiga & RHCBP =================
 const REF_STATUS = { MENUNGGU_KONTAK: ['Menunggu dihubungi', 'mid'], DIHUBUNGI: ['Sudah dihubungi', ''], PENDAMPINGAN: ['Dalam pendampingan', ''], SELESAI: ['Selesai', 'ok'], TIDAK_TERJANGKAU: ['Tidak terjangkau', 'gray'] };

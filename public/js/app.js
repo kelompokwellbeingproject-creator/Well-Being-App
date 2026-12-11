@@ -38,11 +38,12 @@ const ROUTES = [
   { path: '/ctr/monitoring', page: P('monitoring', 'ctrMonitoring'), title: 'Monitoring & Laporan', roles: ['SUPER_ADMIN'] },
   { path: '/report', page: P('monitoring', 'report'), title: 'Laporan Wellbeing per Triwulan', roles: ['ADMIN_RO', 'SUPER_ADMIN', 'ATASAN'] },
   { path: '/ro/dashboard', page: P('dash', 'roDash'), title: 'Dashboard Regional Office', roles: ['ADMIN_RO'] },
-  { path: '/ro/events', page: P('admin', 'eventsAdmin'), title: 'Kalender Wellbeing', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
-  { path: '/ro/program-builder', page: P('admin', 'programBuilder'), title: 'Program Builder', roles: ['ADMIN_RO', 'SUPER_ADMIN'], back: '#/ro/programs' },
-  { path: '/ro/programs', page: P('admin', 'programsAdmin'), title: 'Kelola Program', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
-  { path: '/ro/feedback', page: P('admin', 'feedbackAdmin'), title: 'Umpan Balik Program', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
-  { path: '/broadcast', page: P('admin', 'broadcast'), title: 'Siaran Informasi', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/ops', page: P('admin', 'opsHub'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/ro/events', page: P('admin', 'opsEvents'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/ro/program-builder', page: P('admin', 'programBuilder'), title: 'Program Builder', roles: ['ADMIN_RO', 'SUPER_ADMIN'], back: '#/ops?tab=program' },
+  { path: '/ro/programs', page: P('admin', 'opsPrograms'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/ro/feedback', page: P('admin', 'opsFeedback'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
+  { path: '/broadcast', page: P('admin', 'opsBroadcast'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/provider', page: P('admin', 'provider'), title: 'Klien & Jadwal Layanan', roles: ['PIHAK_KETIGA', 'ADMIN_RO'] },
   { path: '/ctr/dashboard', page: P('dash', 'ctrDash'), title: 'Dashboard HC — Monitoring Wellbeing', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/lab', page: P('lab', 'lab'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
@@ -64,18 +65,19 @@ const ASPECTS = [
   ['FINANCIAL', 'Happy Financial', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Program'], ['#/finance', 'Kalkulator finansial'], ['#/booking/CFP', 'Konsultasi CFP'], ['konten', 'Edukasi finansial']]],
 ];
 const subHref = (dim, t) => (t.startsWith('#') ? t : `#/pillar/${dim}?tab=${t}`);
+// Satu menu untuk kalender, program, umpan balik & siaran (tab di #/ops); rute lama ikut menyorot menu ini.
+const OPS_LINK = ['#/ops', 'calendar', 'Program & Kegiatan', ['#/ro/events', '#/ro/programs', '#/ro/feedback', '#/broadcast', '#/ro/program-builder']];
 function navGroups() {
   const g = [];
   // "Tugas unit" hanya untuk pimpinan di wilayah (RO/KC/KCP/Kantor Kas/BRI Unit); unit Kantor Pusat dipantau langsung oleh CTR.
   const regional = state.me?.user?.leads_unit_path && !state.me.user.leads_unit_path.startsWith('/KP/');
   const leadsRegion = state.me?.user?.leads_unit_id && state.me.user.leads_unit_id === state.me.user.ro_id; // RCEO / Kepala RAO
   if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ...(regional ? [['#/unit/followup', 'clipboard', 'Tugas unit']] : []), ...(leadsRegion ? [['#/report', 'file', 'Laporan TW wilayah']] : [])] });
-  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/ro/events', 'calendar', 'Kalender Wellbeing'], ['#/ro/programs', 'grid', 'Kelola Program'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
+  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ro/dashboard', 'chart', 'Dashboard'], OPS_LINK, ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
   if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
     ['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/lab', 'flask', 'Instrumen & Riset', ['#/ctr/research', '#/ctr/instrument', '#/ctr/rules', '#/ctr/pilot']],
-    ['#/ro/events', 'calendar', 'Kalender Nasional'], ['#/ro/programs', 'grid', 'Program'],
-    ['#/ctr/content', 'book', 'Konten'], ['#/broadcast', 'megaphone', 'Siaran Info'], ['#/ro/feedback', 'chat', 'Umpan Balik'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
+    OPS_LINK, ['#/ctr/content', 'book', 'Konten'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;
 }
 const navLink = ([h, i, l, also]) => html`<a class="nav-link" href="${h}" title="${l}"${also ? html` data-also="${also.join(' ')}"` : ''}>${icon(i, 18)}<span class="lbl">${l}</span></a>`;
@@ -125,8 +127,8 @@ function applyPrefs() {
 function shell() {
   const u = state.me.user;
   const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Program'], ['#/history', 'clipboard', 'Hasil'], ['#/calendar', 'calendar', 'Kalender'], ['#/profile', 'user', 'Profil']]
-    : has('SUPER_ADMIN') ? [['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ro/events', 'calendar', 'Kalender'], ['#/ctr/dashboard', 'chart', 'Dashboard'], ['#/profile', 'user', 'Akun']]
-    : has('ADMIN_RO') ? [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ro/events', 'calendar', 'Kalender'], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/profile', 'user', 'Akun']]
+    : has('SUPER_ADMIN') ? [['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ctr/dashboard', 'chart', 'Dashboard'], ['#/profile', 'user', 'Akun']]
+    : has('ADMIN_RO') ? [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/profile', 'user', 'Akun']]
     : [['#/provider', 'clipboard', 'Klien'], ['#/notifications', 'bell', 'Notifikasi'], ['#/profile', 'user', 'Profil']];
   $('#root').innerHTML = html`
   <div class="app" id="app">

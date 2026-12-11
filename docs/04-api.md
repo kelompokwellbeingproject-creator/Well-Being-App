@@ -61,6 +61,8 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | GET /admin/feedback | RO, CTR |
 | GET/POST/PUT /admin/programs | RO (program wilayah), CTR |
 | POST /admin/broadcast | RO, CTR |
+| GET /admin/broadcasts | RO (wilayah sendiri), CTR — riwayat siaran dari audit `BROADCAST` |
+| GET /admin/ops/summary | RO, CTR — angka ringkas tab Program & Kegiatan |
 | GET/POST/DELETE /admin/contents | CTR |
 | GET/PUT /admin/instruments, PUT /admin/items/:id, POST /admin/instruments/:id/items | CTR |
 | GET/PUT /admin/params, /admin/mapping | CTR |

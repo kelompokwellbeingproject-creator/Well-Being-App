@@ -109,8 +109,8 @@ router.get('/feedback', ADMIN, (req, res) => {
   const rows = db.all(`SELECT pr.code, pr.name, e.title, e.start_at, r.feedback_rating, r.feedback_text FROM event_regs r JOIN events e ON e.id=r.event_id LEFT JOIN programs pr ON pr.id=e.program_id
     WHERE r.feedback_rating IS NOT NULL ${ro ? 'AND e.ro_id=?' : ''} ORDER BY e.start_at DESC LIMIT 500`, ...(ro ? [ro] : []));
   const byProg = {};
-  for (const r of rows) { const k = r.name || r.title; byProg[k] ||= { program: k, n: 0, sum: 0, comments: [] }; byProg[k].n++; byProg[k].sum += r.feedback_rating; if (r.feedback_text) byProg[k].comments.push(r.feedback_text); }
-  res.json(Object.values(byProg).map((p) => ({ program: p.program, n: p.n, avg: Math.round((p.sum / p.n) * 100) / 100, comments: [...new Set(p.comments)].slice(0, 12) })));
+  for (const r of rows) { const k = r.name || r.title; byProg[k] ||= { program: k, dimension: null, n: 0, sum: 0, low: 0, last: r.start_at, comments: [] }; byProg[k].n++; byProg[k].sum += r.feedback_rating; if (r.feedback_rating <= 2) byProg[k].low++; if (r.feedback_text) byProg[k].comments.push(r.feedback_text); }
+  res.json(Object.values(byProg).map((p) => ({ program: p.program, n: p.n, avg: Math.round((p.sum / p.n) * 100) / 100, low: p.low, last: p.last, comments: [...new Set(p.comments)].slice(0, 12) })));
 });
 
 // ---------------- Program & konten ----------------
@@ -217,6 +217,30 @@ router.post('/broadcast', ADMIN, (req, res) => {
   if (b.notify) for (const t of targets) c += notify(t.id, { type: 'INFO', title: b.title, body: b.body.slice(0, 140), link: V.safeLink(b.link, '#/timeline'), key: `bc:${pid}:${t.id}` }) ? 1 : 0;
   audit(req, 'BROADCAST', null, { post: Number(pid), ro, recipients: c });
   res.json({ ok: true, recipients: c });
+});
+
+// Riwayat siaran (dari audit BROADCAST + posts). Admin RO hanya melihat siaran wilayahnya.
+router.get('/broadcasts', ADMIN, (req, res) => {
+  const ro = scopeRo(req);
+  const rows = db.all("SELECT a.detail, a.created_at, u.name actor FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE a.action='BROADCAST' ORDER BY a.id DESC LIMIT 300");
+  const out = [];
+  for (const r of rows) {
+    let d = {}; try { d = JSON.parse(r.detail || '{}') || {}; } catch { /* */ }
+    if (ro && d.ro !== ro) continue;
+    const p = d.post ? db.get('SELECT title, body, dimension FROM posts WHERE id=?', d.post) : null; if (!p) continue;
+    out.push({ title: p.title, body: p.body.slice(0, 200), dimension: p.dimension, at: r.created_at, by: r.actor || '—', target: d.ro ? (db.get('SELECT name FROM units WHERE id=?', d.ro)?.name || d.ro) : 'Seluruh pegawai', recipients: d.recipients ?? 0 });
+    if (out.length >= 30) break;
+  }
+  res.json(out);
+});
+// Ringkasan menu Program & Kegiatan (angka pada tab).
+router.get('/ops/summary', ADMIN, (req, res) => {
+  const ro = scopeRo(req); const now = params.now();
+  const upcoming = db.get(`SELECT count(*) n FROM events WHERE start_at >= ? AND start_at < ? ${ro ? 'AND ro_id=?' : ''}`, now.toISOString(), new Date(+now + 30 * 864e5).toISOString(), ...(ro ? [ro] : [])).n;
+  const programs = db.get(`SELECT count(*) n FROM programs WHERE is_active=1 ${ro ? 'AND (ro_id=? OR ro_id IS NULL)' : ''}`, ...(ro ? [ro] : [])).n;
+  const fb = db.get(`SELECT count(*) n, round(avg(r.feedback_rating),2) avg, sum(CASE WHEN r.feedback_rating<=2 THEN 1 ELSE 0 END) low FROM event_regs r JOIN events e ON e.id=r.event_id
+    WHERE r.feedback_rating IS NOT NULL AND e.start_at >= ? ${ro ? 'AND e.ro_id=?' : ''}`, new Date(+now - 90 * 864e5).toISOString(), ...(ro ? [ro] : []));
+  res.json({ upcoming, programs, feedback: { n: fb.n, avg: fb.avg, low: fb.low || 0 } });
 });
 
 // ---------------- Instrumen (menunggu expert judgement) ----------------

@@ -807,6 +807,16 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 [data-lab] .down { color: #C93C3C; font-weight: 700; } [data-lab] .up { color: #1E8E5A; font-weight: 700; }
 .pbar { height: 6px; border-radius: 99px; background: #EEF2F8; overflow: hidden; } .pbar span { display: block; height: 100%; background: #1E8E5A; border-radius: 99px; }
 .act-list .btn { white-space: nowrap; flex: none; }
+/* ---------- Program & Kegiatan ---------- */
+.tab-badge { font-size: .68rem; font-weight: 700; background: var(--bri-50); color: #00529C; border-radius: 99px; padding: 1px 8px; margin-left: 2px; }
+.tab-badge.warn { background: var(--low-bg); color: var(--low); }
+.stars { position: relative; display: inline-block; width: 70px; height: 12px; vertical-align: middle; background: linear-gradient(90deg, #E3E9F3 0 100%); -webkit-mask: repeating-linear-gradient(90deg, #000 0 12px, transparent 12px 14.5px); mask: repeating-linear-gradient(90deg, #000 0 12px, transparent 12px 14.5px); border-radius: 2px; }
+.stars i { position: absolute; inset: 0 auto 0 0; background: #F2B34A; }
+.fb-card.warn { border-left: 4px solid var(--low); }
+.fb-card .right, .card-head .right { text-align: right; }
+.bc-preview { border: 1px dashed var(--border); border-radius: 12px; padding: 12px; background: #F8FAFD; }
+.bc-preview p { white-space: pre-wrap; }
+.bc-item { padding: 10px 0; border-bottom: 1px solid var(--border); display: grid; gap: 3px; } .bc-item:last-child { border-bottom: 0; }
 
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }

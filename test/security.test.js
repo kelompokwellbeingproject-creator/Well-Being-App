@@ -571,3 +571,16 @@ test('[SURVEI] Survei lewat tanggal berakhir otomatis ditutup oleh penjadwal', a
   const s = (await ctr.get('/api/admin/lab/surveys')).body.find((x) => x.id === r.body.id);
   assert.equal(s.status, 'SELESAI');
 });
+
+test('[PROGRAM & KEGIATAN] Ringkasan tab & riwayat siaran: hanya admin; Admin RO hanya melihat siaran wilayahnya', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('12345678');
+  assert.equal((await ctr.post('/api/admin/broadcast', { title: 'Siaran nasional uji', body: 'Isi', notify: false })).status, 200);
+  assert.equal((await ro.post('/api/admin/broadcast', { title: 'Siaran wilayah uji', body: 'Isi', notify: false })).status, 200);
+  const hc = (await ctr.get('/api/admin/broadcasts')).body; const hr = (await ro.get('/api/admin/broadcasts')).body;
+  assert.ok(hc.some((x) => x.title === 'Siaran nasional uji') && hc.some((x) => x.title === 'Siaran wilayah uji'));
+  assert.ok(hr.some((x) => x.title === 'Siaran wilayah uji') && !hr.some((x) => x.title === 'Siaran nasional uji'), 'RO tidak melihat riwayat siaran pihak lain');
+  const s = (await ro.get('/api/admin/ops/summary')).body;
+  assert.ok(Number.isInteger(s.upcoming) && Number.isInteger(s.programs) && 'avg' in s.feedback);
+  assert.equal((await emp.get('/api/admin/ops/summary')).status, 403);
+  assert.equal((await emp.get('/api/admin/broadcasts')).status, 403);
+});

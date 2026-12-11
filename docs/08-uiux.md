@@ -55,6 +55,7 @@ Prinsip: hanya data agregat (unit kecil tetap "disembunyikan"), teks panjang dip
 
 ## Menu admin ringkas
 - **Monitoring & Laporan** menjadi satu menu (sidebar & navigasi bawah). Di dalamnya ada tab **Monitoring wilayah** dan **Laporan TW**.
+- **Program & Kegiatan** (`#/ops`, CTR & Admin RO): satu menu bertab menggantikan menu terpisah Kalender, Program, Umpan Balik, dan Siaran Info. Label tab menampilkan angka ringkas (agenda 30 hari, program aktif, rata-rata ★ umpan balik). Rute lama (`#/ro/events`, `#/ro/programs`, `#/ro/feedback`, `#/broadcast`) tetap berfungsi dan membuka tab yang sesuai. *Umpan Balik*: cari, urutkan (nilai terendah/terbanyak/terbaru), kartu bernilai < 3,5 ditandai. *Siaran Info*: penghitung karakter, pratinjau, konfirmasi kirim, dan **riwayat siaran** (Admin RO hanya melihat siaran wilayahnya).
 - **Kalender Wellbeing / Kalender Nasional** tetap tersedia bagi akun fungsional: daftar agenda per bulan, filter *Semua / Nasional / Wilayah*, tombol **Tambah agenda** dengan pilihan **Target audiens** (seluruh pegawai · jenis unit kerja · unit kerja tertentu dengan pencarian). Pegawai melihat keterangan "Untuk: …" pada agenda yang ditargetkan.
 
 - **Kalender** admin punya dua tampilan: **Kalender** (grid bulanan yang sama dengan aplikasi pegawai — klik tanggal untuk melihat agenda, tombol *+ Agenda* untuk menambah di tanggal tersebut, klik agenda untuk detail/ubah/hapus) dan **Daftar** (tabel per bulan).
