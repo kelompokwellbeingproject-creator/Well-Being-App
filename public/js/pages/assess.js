@@ -138,7 +138,7 @@ export async function result(view, params) {
     </div>
     ${ctxCard((r.facets || []).filter((f) => f.pillar === 'CONTEXT'))}
     <div class="card"><div class="row gap nowrap">${icon('lock', 28)}<p class="small mb0"><b>Hasil ini hanya bisa dilihat olehmu.</b> Atasan, pimpinan unit, dan CTR hanya melihat data agregat (minimal 5 orang) tanpa identitas. Data wellbeing tidak digunakan untuk penilaian kinerja.</p></div></div>
-    <div class="row gap"><a class="btn primary" href="#/home">Lihat program untukmu</a><a class="btn" href="#/my-report">${icon('download', 16)} Unduh laporan pribadi</a><a class="btn ghost" href="#/history">Riwayat hasil</a><a class="btn ghost" href="#/explore">Jelajahi semua program</a></div>
+    <div class="row gap"><a class="btn primary" href="#/home">Lihat program untukmu</a><a class="btn" href="#/my-report">${icon('file', 16)} Buka laporan pribadi</a><a class="btn ghost" href="#/history">Riwayat hasil</a><a class="btn ghost" href="#/explore">Jelajahi semua program</a></div>
   </div>`;
   chart($('#radar', view), { type: 'radar', data: { labels: ordered.map((d) => DIM[d].label), datasets: [{ label: 'Skor', data: ordered.map((d) => r.dims[d].score), backgroundColor: 'rgba(48,127,226,.2)', borderColor: '#0857C3', pointBackgroundColor: ordered.map((d) => DIM[d].color), pointRadius: 5 }] },
     options: { plugins: { legend: { display: false } }, scales: { r: { min: 0, max: 100, ticks: { stepSize: 25, backdropColor: 'transparent' }, pointLabels: { font: { weight: 700, size: 13 } } } } } });

@@ -375,7 +375,7 @@ function cycleModal(c = null) {
       e.preventDefault();
       const f = e.target; const tw_plan = $$('.tw-row', f).map((r) => ({ tw: r.querySelector('[name=tw]').value, date: r.querySelector('[name=date]').value, activity: r.querySelector('[name=activity]').value }));
       const body = { title: f.title.value, period_code: f.period_code.value.trim().toUpperCase(), start_date: f.start_date.value, end_date: f.end_date.value, tw_plan };
-      try { c ? await api.put(`/api/monitoring/cycles/${c.id}`, body) : await api.post('/api/monitoring/cycles', body); close(); toast('Siklus tersimpan.', 'success'); location.hash = '#/ctr/monitoring'; rerender(); } catch (ex) { toast(ex.message, 'error'); }
+      try { c ? await api.put(`/api/monitoring/cycles/${c.id}`, body) : await api.post('/api/monitoring/cycles', body); close(); toast('Siklus tersimpan.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); }
     });
   } });
 }

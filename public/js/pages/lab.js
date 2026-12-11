@@ -26,35 +26,43 @@ export async function lab(view, params, query) {
   await ({ ringkasan, instrumen, survei, riset, pilot, parameter })[tab](el, query);
 }
 // ================= Hasil piloting (dataset agregat) =================
+/** Unggah hasil piloting dalam jendela (dipakai di tab Hasil Piloting, Ringkasan, dan dashboard piloting kosong) — tidak berpindah halaman. */
+export function pilotUploadModal(minN) {
+  let parsed = null;
+  modal(html`<h2>Unggah hasil piloting</h2><p class="small muted">Workbook hasil uji psikometri diolah di peramban; hanya data agregat (n ≥ ${minN}) yang dikirim & disimpan.</p>
+    <form data-up><label class="field"><span>Judul dataset</span><input name="title" maxlength="120" placeholder="mis. Piloting WBA — Desember 2026"></label>
+      <label class="field"><span>Workbook (.xlsx)</span><input type="file" name="file" accept=".xlsx" required></label>
+      <button class="btn primary">${icon('download', 16)} Olah & pratinjau</button></form><div data-prev></div>`, { size: 'lg', label: 'Unggah hasil piloting', onMount: (m, close) => {
+    on(m, 'submit', '[data-up]', async (ev) => {
+      ev.preventDefault(); const fm = ev.target; const file = fm.file.files[0]; if (!file) return;
+      if (file.size > 25 * 1024 * 1024) { toast('Ukuran file maksimal 25 MB.', 'error'); return; }
+      const box = $('[data-prev]', m); box.innerHTML = html`<p class="small muted mt">Mengolah workbook…</p>`;
+      try {
+        const book = await readXlsx(await file.arrayBuffer());
+        parsed = parsePilotWorkbook(book.sheets, { minN, title: fm.title.value.trim() || undefined });
+        if (parsed.schema !== PILOT_SCHEMA) throw new Error('Format hasil olahan tidak dikenal.');
+        box.innerHTML = html`<div class="alert mt">${icon('clipboard')}<div><b>${parsed.title}</b><br><span class="small">${fmtNum(parsed.n, 0)} responden · ${parsed.facets.length} rincian aspek · ${parsed.items.length} butir · ${parsed.units.length} unit ditampilkan (${fmtNum(parsed.unitsHidden, 0)} responden di unit &lt; ${minN} disembunyikan) · ${parsed.groups.length} variabel demografis · indeks profil ${fmtNum(parsed.overall.index, 1)}.</span></div></div>
+          <div class="row gap mt"><button class="btn primary" data-save>${icon('check', 16)} Simpan agregat</button><button class="btn ghost" data-cancel>Batal</button></div>`;
+      } catch (ex) { parsed = null; box.innerHTML = html`<div class="alert danger mt">${icon('lock')}<div>${ex.message || 'Workbook tidak dapat dibaca.'}</div></div>`; }
+    });
+    on(m, 'click', '[data-cancel]', () => close());
+    on(m, 'click', '[data-save]', async (e, b) => {
+      if (!parsed) return; b.disabled = true;
+      try { const r = await api.post('/api/admin/lab/pilots', parsed); close(); toast(`Dataset tersimpan (${fmtNum(r.n, 0)} responden). Buka dari tab Hasil Piloting atau Dashboard HC.`, 'success'); rerender(); } catch (ex) { b.disabled = false; toast(ex.message, 'error'); }
+    });
+  } });
+}
+
 async function pilot(el) {
   const meta = await api.get('/api/admin/lab/pilots');
   el.innerHTML = html`<div class="stack">
-    <div class="card"><div class="card-head"><div><h2 class="mb0">Hasil piloting instrumen</h2><p class="small muted mb0">Unggah workbook hasil uji psikometri. Hanya data agregat (n ≥ ${meta.minN}) yang disimpan.</p></div></div>
-      <form class="row gap wrap" data-up><label class="field" style="flex:1;min-width:220px"><span>Judul dataset</span><input name="title" maxlength="120" placeholder="mis. Piloting WBA — Desember 2026"></label>
-        <label class="field" style="flex:1;min-width:220px"><span>Workbook (.xlsx)</span><input type="file" name="file" accept=".xlsx" required></label>
-        <button class="btn primary" style="align-self:end">${icon('download', 16)} Olah & pratinjau</button></form><div data-prev></div></div>
-    <div class="card"><h3>Dataset tersimpan</h3>${meta.datasets.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Judul</th><th>Periode</th><th class="num">Responden</th><th>Diunggah</th><th></th></tr></thead><tbody>
+    <div class="card"><div class="card-head"><div><h2 class="mb0">Hasil piloting instrumen</h2><p class="small muted mb0">Unggah workbook hasil uji psikometri. Hanya data agregat (n ≥ ${meta.minN}) yang disimpan.</p></div>
+      <button class="btn primary" data-upload>${icon('download', 16)} Unggah hasil piloting</button></div>
+      ${meta.datasets.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Judul</th><th>Periode</th><th class="num">Responden</th><th>Diunggah</th><th></th></tr></thead><tbody>
       ${meta.datasets.map((x) => html`<tr><td><b>${x.title}</b></td><td>${x.periodLabel || '—'}</td><td class="num">${fmtNum(x.n, 0)}</td><td class="small">${fmtDateTime(x.createdAt)}${x.createdBy ? html`<div class="xs muted">${x.createdBy}</div>` : ''}</td>
         <td class="row gap nowrap"><a class="btn sm primary" href="#/ctr/pilot?id=${x.id}">${icon('chart', 16)} Buka dashboard</a><button class="btn sm ghost" data-del="${x.id}" aria-label="Hapus dataset">${icon('trash', 16)}</button></td></tr>`)}</tbody></table></div>` : empty('Belum ada dataset piloting.')}</div>
   </div>`;
-  let parsed = null;
-  on(el, 'submit', '[data-up]', async (ev) => {
-    ev.preventDefault(); const fm = ev.target; const file = fm.file.files[0]; if (!file) return;
-    if (file.size > 25 * 1024 * 1024) { toast('Ukuran file maksimal 25 MB.', 'error'); return; }
-    const box = $('[data-prev]', el); box.innerHTML = html`<p class="small muted mt">Mengolah workbook…</p>`;
-    try {
-      const book = await readXlsx(await file.arrayBuffer());
-      parsed = parsePilotWorkbook(book.sheets, { minN: meta.minN, title: fm.title.value.trim() || undefined });
-      if (parsed.schema !== PILOT_SCHEMA) throw new Error('Format hasil olahan tidak dikenal.');
-      box.innerHTML = html`<div class="alert mt">${icon('clipboard')}<div><b>${parsed.title}</b><br><span class="small">${fmtNum(parsed.n, 0)} responden · ${parsed.facets.length} subdimensi · ${parsed.items.length} butir · ${parsed.units.length} unit ditampilkan (${fmtNum(parsed.unitsHidden, 0)} responden di unit &lt; ${meta.minN} disembunyikan) · ${parsed.groups.length} variabel demografis · indeks profil ${fmtNum(parsed.overall.index, 1)}.</span></div></div>
-        <div class="row gap mt"><button class="btn primary" data-save>${icon('check', 16)} Simpan agregat</button><button class="btn ghost" data-cancel>Batal</button></div>`;
-    } catch (ex) { parsed = null; box.innerHTML = html`<div class="alert danger mt">${icon('lock')}<div>${ex.message || 'Workbook tidak dapat dibaca.'}</div></div>`; }
-  });
-  on(el, 'click', '[data-cancel]', () => { parsed = null; $('[data-prev]', el).innerHTML = ''; });
-  on(el, 'click', '[data-save]', async (e, b) => {
-    if (!parsed) return; b.disabled = true;
-    try { const r = await api.post('/api/admin/lab/pilots', parsed); toast(`Dataset tersimpan (${fmtNum(r.n, 0)} responden).`, 'success'); location.hash = `#/ctr/pilot?id=${r.id}`; } catch (ex) { b.disabled = false; toast(ex.message, 'error'); }
-  });
+  on(el, 'click', '[data-upload]', () => pilotUploadModal(meta.minN));
   on(el, 'click', '[data-del]', async (e, b) => {
     if (!(await confirmBox('Hapus dataset piloting ini? Dashboard terkait tidak dapat dibuka lagi.'))) return;
     try { await api.del(`/api/admin/lab/pilots/${b.dataset.del}`); toast('Dataset dihapus.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); }
@@ -91,7 +99,7 @@ async function ringkasan(el) {
       <section class="card"><h3>Sekilas</h3><div class="mini-stats">
         ${[['Instrumen aktif', act.length, 'file'], ['Respons assessment', fmtNum(act.reduce((s, i) => s + i.responses, 0), 0), 'users'], ['Survei berjalan', o.surveys.running, 'chat'], ['Dataset piloting', o.pilots.count, 'chart']]
           .map(([l, v, ic]) => html`<div><span class="act-ico">${icon(ic, 16)}</span><span class="grow small muted">${l}</span><b>${v}</b></div>`)}</div>
-        <div class="row gap wrap mt"><a class="btn sm primary" href="#/ctr/lab?tab=survei&new=1">${icon('plus', 14)} Survei baru</a><a class="btn sm ghost" href="#/ctr/lab?tab=pilot">${icon('download', 14)} Unggah piloting</a></div>
+        <div class="row gap wrap mt"><button type="button" class="btn sm primary" data-newsv>${icon('plus', 14)} Survei baru</button><button type="button" class="btn sm ghost" data-uppilot>${icon('download', 14)} Unggah piloting</button></div>
         ${o.pilots.latest ? html`<p class="xs muted mb0 mt">Piloting terbaru: <a href="#/ctr/pilot?id=${o.pilots.latest.id}">${o.pilots.latest.title}</a> · n=${fmtNum(o.pilots.latest.n, 0)}</p>` : ''}</section></div>
 
     <section class="card"><div class="card-head"><div><h2 class="mb0">Kondisi instrumen</h2><p class="small muted mb0">Reliabilitas dihitung dari seluruh respons pegawai yang memberi persetujuan.</p></div></div>
@@ -99,6 +107,9 @@ async function ringkasan(el) {
 
     <section class="card"><h3>Aktivitas terbaru</h3>${o.activity.length ? html`<div class="tbl-wrap"><table class="tbl"><tbody>${o.activity.map((a) => html`<tr><td class="small nowrap">${fmtDateTime(a.at)}</td><td class="small">${a.actor}</td><td class="small">${ACT_LABEL[a.action] || a.action}${a.ref != null ? html` <code class="xs">${a.ref}</code>` : ''}</td></tr>`)}</tbody></table></div>` : html`<p class="small muted mb0">Belum ada perubahan instrumen, survei, atau parameter yang tercatat.</p>`}</section>
   </div>`;
+  // Aksi cepat dibuka di tempat (jendela), bukan pindah tab — Batal mengembalikan ke Ringkasan.
+  on(el, 'click', '[data-newsv]', async () => { const [ins, aud] = await Promise.all([api.get('/api/admin/instruments'), api.get('/api/admin/event-audience')]); surveyEditor(null, ins, aud); });
+  on(el, 'click', '[data-uppilot]', async () => pilotUploadModal((await api.get('/api/admin/lab/pilots')).minN));
 }
 
 // ================= 2. Instrumen & butir =================
@@ -268,7 +279,6 @@ async function survei(el, query) {
     <div data-cards>${cards()}</div></div></div>`;
   on(el, 'click', '[data-flt]', (e, b) => { flt = b.dataset.flt; $$('[data-flt]', el).forEach((x) => x.classList.toggle('on', x === b)); $('[data-cards]', el).innerHTML = cards(); });
   on(el, 'click', '[data-new]', () => surveyEditor(null, ins, aud));
-  if (query.new) surveyEditor(null, ins, aud);
 
   on(el, 'click', '[data-edit]', (e, b) => surveyEditor(list.find((x) => x.id === Number(b.dataset.edit)), ins, aud));
   on(el, 'click', '[data-res]', (e, b) => surveyResults(Number(b.dataset.res)));

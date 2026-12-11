@@ -112,14 +112,14 @@ export async function pillar(view, params, query) {
     body = html`<section class="card"><div class="list">${evs.length ? evs.map((e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div style="min-width:0;flex:1"><b>${e.emoji || ''} ${e.title}</b><div class="small muted">${fmtTime(e.start_at)} · ${e.location}</div></div>${e.my_status && e.my_status !== 'BATAL' ? html`<span class="badge ok">${e.my_status}</span>` : html`<span class="badge">Lihat & daftar</span>`}</a>`) : empty('Belum ada kegiatan dalam 60 hari ke depan.', '📅')}</div></section>`;
   } else if (tab === 'komunitas') {
     const comms = (await api.get('/api/communities')).filter((c) => c.dimension === k);
-    body = html`<section class="card"><p class="small muted">Gabung komunitas, kamu langsung masuk ke saluran chat-nya.</p><div class="grid g-auto">${comms.map((c) => html`<div class="rec"><div class="rec-ico" style="background:${DIM[k].soft};font-size:1.5rem">${c.emoji}</div><div class="grow"><b class="small">${c.name}</b><div class="xs muted">${c.description}</div><div class="xs muted">${c.members} anggota</div></div>
+    body = html`<section class="card"><p class="small muted">Gabung komunitas, lalu buka saluran chat-nya kapan saja dari kartu di bawah.</p><div class="grid g-auto">${comms.map((c) => html`<div class="rec"><div class="rec-ico" style="background:${DIM[k].soft};font-size:1.5rem">${c.emoji}</div><div class="grow"><b class="small">${c.name}</b><div class="xs muted">${c.description}</div><div class="xs muted">${c.members} anggota</div></div>
       ${c.joined ? html`<a class="btn sm" href="#/community/${c.id}">Buka chat</a>` : html`<button class="btn sm primary" data-join="${c.id}">Gabung</button>`}</div>`)}</div>${comms.length ? '' : empty('Belum ada komunitas di aspek ini.')}</section>`;
   } else {
     const contents = await api.get(`/api/contents?dim=${k}`);
     body = html`<section class="card"><div class="grid g3">${contents.map(contentCard)}</div>${contents.length ? '' : empty('Belum ada konten.')}</section>`;
   }
   view.innerHTML = html`<div class="stack">${head}${body}</div>`;
-  on(view, 'click', '[data-join]', async (e, b) => { await api.post(`/api/communities/${b.dataset.join}/join`); toast('Kamu tergabung! Saluran chat sudah bisa dibuka 🎉', 'success'); location.hash = `#/community/${b.dataset.join}`; });
+  on(view, 'click', '[data-join]', async (e, b) => { await api.post(`/api/communities/${b.dataset.join}/join`); toast('Kamu tergabung! Buka saluran chat kapan saja dari kartu komunitas 🎉', 'success'); rerender(); });
 }
 
 export async function program(view, params) {
@@ -131,7 +131,7 @@ export async function program(view, params) {
     ${renderBlocks(p, blocksOf(p), { events: p.events, contents: p.contents, communities: p.communities, joined: p.joined })}</div>`;
   on(view, 'click', '[data-join]', async () => { await api.post(`/api/programs/${p.code}/join`); toast('Tercatat di profil partisipasimu ✅', 'success'); rerender(); });
   on(view, 'click', '[data-reg]', async (e, b) => { try { await api.post(`/api/events/${b.dataset.reg}/register`); toast('Pendaftaran berhasil. Pengingat H-1 akan dikirim.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });
-  on(view, 'click', '[data-join-comm]', async (e, b) => { await api.post(`/api/communities/${b.dataset.joinComm}/join`); toast('Kamu tergabung! Saluran chat sudah bisa dibuka 🎉', 'success'); location.hash = `#/community/${b.dataset.joinComm}`; });
+  on(view, 'click', '[data-join-comm]', async (e, b) => { await api.post(`/api/communities/${b.dataset.joinComm}/join`); toast('Kamu tergabung! Buka saluran chat kapan saja dari kartu komunitas 🎉', 'success'); rerender(); });
 }
 
 // ================= Challenge =================
@@ -183,7 +183,7 @@ export async function booking(view, params) {
       <button class="btn primary block">Konfirmasi booking</button></form>`, { label: 'Konfirmasi booking', onMount: (m, close) => {
       $('form', m).addEventListener('submit', async (ev) => {
         ev.preventDefault();
-        try { await api.post('/api/bookings', { type: params.type, slotId: Number(b.dataset.slot), ...formData(ev.target) }); close(); toast('Booking berhasil ✅', 'success'); location.hash = '#/my-bookings'; } catch (ex) { toast(ex.message, 'error'); }
+        try { await api.post('/api/bookings', { type: params.type, slotId: Number(b.dataset.slot), ...formData(ev.target) }); close(); toast('Booking berhasil ✅ — lihat di menu "Booking & kegiatan saya".', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); }
       });
     } });
   });

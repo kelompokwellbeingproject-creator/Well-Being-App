@@ -51,7 +51,8 @@ export async function pilotDash(view, params, query, opts = {}) {
   const API = ro ? '/api/analytics/pilots' : '/api/admin/lab/pilots';
   const home = ro ? '#/ro/dashboard' : '#/ctr/dashboard';
   const meta = await api.get(API);
-  if (!meta.datasets.length) { view.innerHTML = html`<div class="card">${opts.embed ? html`<div class="row gap wrap mb"><span class="spacer"></span>${sourceSelect([], null)}</div>` : ''}${empty(ro ? 'Belum ada hasil piloting yang dipublikasikan CTR.' : 'Belum ada dataset hasil piloting. Unggah workbook di menu Instrumen & Riset → Hasil Piloting.')}${ro ? '' : html`<div class="center"><a class="btn primary" href="#/ctr/lab?tab=pilot">${icon('download', 16)} Unggah hasil piloting</a></div>`}</div>`;
+  if (!meta.datasets.length) { view.innerHTML = html`<div class="card">${opts.embed ? html`<div class="row gap wrap mb"><span class="spacer"></span>${sourceSelect([], null)}</div>` : ''}${empty(ro ? 'Belum ada hasil piloting yang dipublikasikan CTR.' : 'Belum ada dataset hasil piloting. Unggah workbook di menu Instrumen & Riset → Hasil Piloting.')}${ro ? '' : html`<div class="center"><button type="button" class="btn primary" data-uppilot>${icon('download', 16)} Unggah hasil piloting</button></div>`}</div>`;
+    on(view, 'click', '[data-uppilot]', async () => (await import('./lab.js')).pilotUploadModal(meta.minN ?? 5));
     on(view, 'change', '[data-src]', (e, s) => { if (s.value === 'sys') location.hash = home; }); return; }
   const id = meta.datasets.some((x) => x.id === Number(query.id)) ? Number(query.id) : meta.datasets[0].id;
   const r = await api.get(`${API}/${id}`);

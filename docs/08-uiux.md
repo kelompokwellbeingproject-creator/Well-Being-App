@@ -66,3 +66,11 @@ Prinsip: hanya data agregat (unit kecil tetap "disembunyikan"), teks panjang dip
 - **Instrumen & Riset** (CTR): satu menu dengan tab Ringkasan (perlu ditindaklanjuti) · Instrumen & Butir · Analisis Butir · Hasil Piloting · Survei · Parameter & Aturan (lihat docs/12).
 - **Laporan Wellbeing Pribadi** (pegawai, `#/my-report`): booklet A4 bergaya BRIVANA ±12 halaman — sampul sapaan ("Halo, Nama!"), kondisimu saat ini (label pesan utama, skor 4 aspek, cuaca hati 30 hari, kekuatan vs yang perlu dirawat), peta 4 aspek (tabel skor, grafik perkembangan, cara membaca skor), konteks kerjamu (tuntutan & sumber daya kerja, tidak masuk skor), satu halaman per aspek sesuai prioritas (pesan utama, makna, rincian aspek beserta makna & langkahnya, kekuatan, indikator & tips, langkah awal, program & kegiatan BRI), Wellbeing Self-Care + kurva tekanan, rencana 30 hari, ke mana mencari bantuan (layanan internal + kontak darurat), dan penutup. Tombol **Unduh PDF** (cetak A4 tanpa margin). Laporan bukan diagnosis dan bersifat rahasia.
 - **Survei pegawai**: kartu di beranda → `#/survey/:id` (skala 1–5 berupa tombol besar, pilihan, isian).
+
+## Aksi dibuka di tempat (tanpa pindah halaman)
+Tombol aksi membuka jendela (modal) di halaman yang sedang dibuka; **Batal/Esc mengembalikan pengguna ke posisi semula**, dan setelah simpan halaman yang sama dimuat ulang + toast konfirmasi.
+- Instrumen & Riset → Ringkasan: **+ Survei baru** & **Unggah piloting** membuka editor/unggahan di Ringkasan (tidak lagi pindah ke tab Survei/Hasil Piloting).
+- Unggah hasil piloting (tab Hasil Piloting, Ringkasan, dashboard piloting kosong) memakai satu jendela `pilotUploadModal`; setelah simpan tetap di halaman asal.
+- Pegawai: **Gabung komunitas** & **Booking** tetap di halaman (chat dibuka dari tombol "Buka chat"; booking terlihat di menu "Booking & kegiatan saya").
+- Monitoring: simpan siklus tidak mengubah alamat halaman.
+- Tautan yang memang berpindah halaman diberi label "Buka …" (mis. "Buka laporan pribadi", "Buka dashboard").
