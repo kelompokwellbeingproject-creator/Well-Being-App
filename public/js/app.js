@@ -144,7 +144,7 @@ function shell() {
         <button class="icon-btn" data-drawer aria-label="Buka/ringkas menu samping" title="Buka/ringkas menu samping">${icon('menu')}</button>
         <a class="icon-btn" data-back hidden aria-label="Kembali">${icon('back')}</a>
         <h1 id="page-title">Beranda</h1>
-        <a class="icon-btn" href="#/notifications" aria-label="Notifikasi">${icon('bell')}<span class="dot" data-unread hidden></span></a>
+        <a class="icon-btn bell" href="#/notifications" aria-label="Notifikasi" data-bell>${icon('bell')}<span class="dot" data-unread hidden></span></a>
         <div class="acct">
           <button type="button" class="acct-btn" data-acct aria-haspopup="menu" aria-expanded="false" aria-controls="acct-menu" title="Akun saya"><span class="avatar sm">${initials(u.name)}</span><span class="acct-name hide-sm">${u.name.split(' ')[0]}</span>${icon('right', 14)}</button>
           <div class="acct-menu" id="acct-menu" role="menu" hidden>
@@ -197,10 +197,22 @@ export async function setNavMode(mode) {
   try { await api.put('/api/profile/prefs', { navMode: mode }); } catch { /* preferensi tetap berlaku di sesi ini */ }
 }
 
+// Lonceng bergoyang selama ada notifikasi belum dibaca yang BELUM dilihat; berhenti setelah halaman/menu
+// notifikasi dibuka, dan bergoyang lagi hanya bila ada notifikasi baru (jumlah naik melewati yang sudah dilihat).
+const bellKey = () => `wb-bell-seen-${state.me?.user?.id || 0}`;
+const bellSeen = () => { try { return Number(localStorage.getItem(bellKey())) || 0; } catch { return state.bellSeen || 0; } };
+function markBellSeen() { state.bellSeen = state.unread || 0; try { localStorage.setItem(bellKey(), String(state.bellSeen)); } catch { /* penyimpanan diblokir: cukup di memori */ } updateBell(); }
+function updateBell() {
+  const ring = state.unread > 0 && state.unread > bellSeen() && !location.hash.startsWith('#/notifications');
+  document.querySelectorAll('[data-bell]').forEach((b) => { b.classList.toggle('ring', ring); b.setAttribute('aria-label', state.unread ? `Notifikasi, ${state.unread} belum dibaca` : 'Notifikasi'); });
+}
 export function setUnread(n) {
   state.unread = Math.max(0, n);
   document.querySelectorAll('[data-unread]').forEach((el) => { el.hidden = !state.unread; el.textContent = state.unread > 99 ? '99+' : state.unread; });
+  if (state.unread < bellSeen()) markBellSeen(); // sebagian sudah dibaca → patokan ikut turun agar notifikasi baru memicu goyang lagi
+  if (location.hash.startsWith('#/notifications')) markBellSeen(); else updateBell();
 }
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#/notifications')) markBellSeen(); });
 
 let es;
 function connectStream() {

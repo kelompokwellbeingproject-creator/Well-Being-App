@@ -863,3 +863,10 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .nav-foot { margin-top: auto; }
 @media (min-width: 961px) { .hide-desktop { display: none !important; } }
 @media (max-width: 600px) { .hide-sm { display: none !important; } .acct-btn { padding: 0 6px 0 4px; } }
+
+/* Lonceng notifikasi bergoyang saat ada notifikasi baru yang belum dilihat */
+.bell.ring svg { transform-origin: 50% 8%; animation: bell-ring 3.2s ease-in-out infinite; }
+.bell.ring .dot { animation: bell-pulse 3.2s ease-in-out infinite; }
+@keyframes bell-ring { 0%, 62%, 100% { transform: rotate(0); } 66% { transform: rotate(16deg); } 70% { transform: rotate(-14deg); } 74% { transform: rotate(10deg); } 78% { transform: rotate(-7deg); } 82% { transform: rotate(4deg); } 86% { transform: rotate(0); } }
+@keyframes bell-pulse { 0%, 62%, 90%, 100% { transform: scale(1); } 72% { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .bell.ring svg, .bell.ring .dot { animation: none; } }

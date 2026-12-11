@@ -84,3 +84,6 @@ Tombol aksi membuka jendela (modal) di halaman yang sedang dibuka; **Batal/Esc m
 
 ## Menu akun di pojok kanan atas
 Grup "Akun" di menu samping dihapus agar menu samping fokus pada fitur. Semua akses akun ada di tombol avatar + nama di pojok kanan atas (dropdown): identitas (nama, PN/ID akun fungsional), **Profil saya**, **Notifikasi** (dengan jumlah belum dibaca), **Tampilan & aksesibilitas**, **Privasi & data saya** (pegawai), dan **Keluar**. Menu tertutup saat klik di luar, memilih item, atau Esc. Butir *Tampilan* dan *Privasi* langsung menggulir ke bagiannya di halaman profil (`#/profile?s=tampilan|privasi`). Navigasi bawah ponsel: tombol Profil diganti **Komunitas** (pegawai) dan **Riset** (CTR) karena profil sudah ada di pojok kanan atas.
+
+## Lonceng notifikasi bergoyang
+Lonceng di pojok kanan atas bergoyang singkat (±0,8 detik setiap ±3 detik) dan titik jumlahnya berdenyut selama ada notifikasi **baru yang belum dilihat**. Goyangan berhenti begitu halaman Notifikasi dibuka, tetap diam setelah muat ulang, dan muncul lagi hanya bila ada notifikasi baru (jumlah belum dibaca naik melewati yang terakhir dilihat). Patokan "sudah dilihat" disimpan per akun di peramban (fallback memori bila penyimpanan diblokir). Pengguna dengan preferensi "kurangi animasi" tidak melihat goyangan; label aksesibilitas lonceng menyebut jumlah belum dibaca.
