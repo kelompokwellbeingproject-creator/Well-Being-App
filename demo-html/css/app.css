@@ -844,6 +844,26 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .fs { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin: 0; } .fs legend { padding: 0 6px; }
 .agree { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; } .agree input { width: 18px; height: 18px; margin-top: 2px; flex: none; }
 
+/* Menu akun di pojok kanan atas (menggantikan grup "Akun" di menu samping) */
+.acct { position: relative; flex: none; }
+.acct-btn { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 10px 0 4px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 700; font-size: .88rem; cursor: pointer; }
+.acct-btn:hover, .acct-btn[aria-expanded="true"] { border-color: var(--bri-500); }
+.acct-btn svg { transform: rotate(90deg); color: var(--muted); transition: transform .15s; }
+.acct-btn[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.avatar.sm { width: 32px; height: 32px; font-size: .78rem; }
+.acct-menu { position: absolute; right: 0; top: calc(100% + 8px); width: 280px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 16px 40px rgba(0, 40, 90, .18); padding: 8px; z-index: 60; animation: pop .15s; }
+.acct-head { display: flex; gap: 10px; align-items: center; padding: 8px 10px 12px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.acct-head b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-menu [role=menuitem] { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; text-align: left; cursor: pointer; text-decoration: none; }
+.acct-menu [role=menuitem]:hover, .acct-menu [role=menuitem]:focus-visible { background: var(--bri-50); text-decoration: none; }
+.acct-menu [role=menuitem] svg { color: var(--bri-700); }
+.acct-menu [data-logout] { color: var(--low); } .acct-menu [data-logout] svg { color: var(--low); }
+.acct-menu .count { margin-left: auto; background: var(--orange); color: #fff; border-radius: 99px; padding: 0 7px; font-size: .72rem; }
+.acct-menu hr { border: 0; border-top: 1px solid var(--border); margin: 6px 0; }
+.nav-foot { margin-top: auto; }
+@media (min-width: 961px) { .hide-desktop { display: none !important; } }
+@media (max-width: 600px) { .hide-sm { display: none !important; } .acct-btn { padding: 0 6px 0 4px; } }
+
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }
 @media (max-width: 960px) { .demo-badge { bottom: 78px; } }

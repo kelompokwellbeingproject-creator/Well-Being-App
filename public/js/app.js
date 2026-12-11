@@ -126,9 +126,9 @@ function applyPrefs() {
 
 function shell() {
   const u = state.me.user;
-  const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Program'], ['#/history', 'clipboard', 'Hasil'], ['#/calendar', 'calendar', 'Kalender'], ['#/profile', 'user', 'Profil']]
-    : has('SUPER_ADMIN') ? [['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ctr/dashboard', 'chart', 'Dashboard'], ['#/profile', 'user', 'Akun']]
-    : has('ADMIN_RO') ? [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ro/dashboard', 'chart', 'Dashboard'], ['#/profile', 'user', 'Akun']]
+  const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Program'], ['#/history', 'clipboard', 'Hasil'], ['#/calendar', 'calendar', 'Kalender'], ['#/community', 'users', 'Komunitas']]
+    : has('SUPER_ADMIN') ? [['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ctr/dashboard', 'chart', 'Dashboard'], ['#/ctr/lab', 'flask', 'Riset']]
+    : has('ADMIN_RO') ? [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ro/dashboard', 'chart', 'Dashboard']]
     : [['#/provider', 'clipboard', 'Klien'], ['#/notifications', 'bell', 'Notifikasi'], ['#/profile', 'user', 'Profil']];
   $('#root').innerHTML = html`
   <div class="app" id="app">
@@ -136,12 +136,8 @@ function shell() {
       <div class="brand"><img class="brand-icon" src="${BRAND.icon}" alt="BRIVANA" width="40" height="40"><div class="brand-name lbl">${wordmark(true)}<small>${BRAND.tagline}</small></div></div>
       ${employeeNav()}
       ${navGroups().map((grp) => html`<div class="nav-group"><div class="nav-title">${grp.title}</div>${grp.items.map(navLink)}</div>`)}
-      <div class="nav-group"><div class="nav-title">Akun</div>
-        <a class="nav-link" href="#/notifications" title="Notifikasi">${icon('bell', 18)}<span class="lbl">Notifikasi</span><span class="count" data-unread hidden></span></a>
-        <a class="nav-link" href="#/profile" title="Profil, privasi & tampilan">${icon('settings', 18)}<span class="lbl">Profil, Privasi & Tampilan</span></a>
-        <button class="nav-link link-btn" data-logout style="width:100%;color:#E8F1FF" title="Keluar">${icon('logout', 18)}<span class="lbl">Keluar</span></button>
-        <button class="nav-link link-btn nav-collapse" data-navmode style="width:100%;color:#E8F1FF" title="Ubah tampilan menu">${icon('sidebar', 18)}<span class="lbl">Ringkas menu</span></button></div>
-      <div class="me-card"><div class="avatar">${initials(u.name)}</div><div class="small lbl" style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${u.name}</b><span style="opacity:.75">${u.account_type === 'FUNGSIONAL' ? `ID ${u.pn} · Akun fungsional` : `PN ${u.pn} · ${u.unit_name || u.position}`}</span></div></div>
+      <div class="nav-group nav-foot"><button class="nav-link link-btn nav-collapse" data-navmode style="width:100%;color:#E8F1FF" title="Ubah tampilan menu">${icon('sidebar', 18)}<span class="lbl">Ringkas menu</span></button></div>
+      <div class="me-card hide-desktop"><div class="avatar">${initials(u.name)}</div><div class="small lbl" style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${u.name}</b><span style="opacity:.75">${u.account_type === 'FUNGSIONAL' ? `ID ${u.pn} · Akun fungsional` : `PN ${u.pn} · ${u.unit_name || u.position}`}</span></div></div>
     </aside>
     <div class="main">
       <header class="topbar">
@@ -149,7 +145,16 @@ function shell() {
         <a class="icon-btn" data-back hidden aria-label="Kembali">${icon('back')}</a>
         <h1 id="page-title">Beranda</h1>
         <a class="icon-btn" href="#/notifications" aria-label="Notifikasi">${icon('bell')}<span class="dot" data-unread hidden></span></a>
-        <a class="icon-btn" href="#/profile" aria-label="Profil" style="font-weight:800;font-size:.8rem">${initials(u.name)}</a>
+        <div class="acct">
+          <button type="button" class="acct-btn" data-acct aria-haspopup="menu" aria-expanded="false" aria-controls="acct-menu" title="Akun saya"><span class="avatar sm">${initials(u.name)}</span><span class="acct-name hide-sm">${u.name.split(' ')[0]}</span>${icon('right', 14)}</button>
+          <div class="acct-menu" id="acct-menu" role="menu" hidden>
+            <div class="acct-head"><span class="avatar">${initials(u.name)}</span><div style="min-width:0"><b>${u.name}</b><div class="xs muted">${u.account_type === 'FUNGSIONAL' ? `ID ${u.pn} · Akun fungsional` : `PN ${u.pn} · ${u.unit_name || u.position}`}</div></div></div>
+            <a role="menuitem" href="#/profile">${icon('user', 16)} Profil saya</a>
+            <a role="menuitem" href="#/notifications">${icon('bell', 16)} Notifikasi <span class="count" data-unread hidden></span></a>
+            <a role="menuitem" href="#/profile?s=tampilan">${icon('settings', 16)} Tampilan & aksesibilitas</a>
+            ${u.unit_id ? html`<a role="menuitem" href="#/profile?s=privasi">${icon('shield', 16)} Privasi & data saya</a>` : ''}
+            <hr><button type="button" role="menuitem" data-logout>${icon('logout', 16)} Keluar</button>
+          </div></div>
       </header>
       <main id="view" tabindex="-1"></main>
     </div>
@@ -166,6 +171,13 @@ function shell() {
     setAcc(b.dataset.accToggle, !b.closest('.nav-acc').classList.contains('open'));
   });
   app.addEventListener('click', (e) => { if (app.classList.contains('drawer') && !e.target.closest('.sidebar') && !e.target.closest('[data-drawer]')) app.classList.remove('drawer'); });
+  // Menu akun (pojok kanan atas): buka/tutup, tutup saat klik di luar, Esc, atau memilih item.
+  const acctBtn = $('[data-acct]', app), acctMenu = $('#acct-menu', app);
+  const setAcct = (open) => { acctMenu.hidden = !open; acctBtn.setAttribute('aria-expanded', open); if (open) acctMenu.querySelector('[role=menuitem]')?.focus(); };
+  acctBtn.addEventListener('click', (e) => { e.stopPropagation(); setAcct(acctMenu.hidden); });
+  document.addEventListener('click', (e) => { if (!acctMenu.hidden && !e.target.closest('.acct')) setAcct(false); });
+  acctMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setAcct(false); acctBtn.focus(); } });
+  on(acctMenu, 'click', '[role=menuitem]', () => setAcct(false));
   on(app, 'click', '[data-logout]', async () => { await api.post('/api/auth/logout'); state.me = null; es?.close(); location.hash = '#/login'; });
   setUnread(state.me.unread);
 }

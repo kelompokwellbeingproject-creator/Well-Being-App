@@ -81,3 +81,6 @@ Tombol aksi membuka jendela (modal) di halaman yang sedang dibuka; **Batal/Esc m
 - Panel kanan saluran chat menampilkan anggota, jadwal rutin, PIC, tombol grup, media sosial, dan aturan main.
 - Admin: **Program & Kegiatan → Komunitas** (CTR mengelola, Admin RO melihat). Peringatan bila komunitas aktif belum punya tautan grup.
 - Tautan pada data contoh (seed) bertanda "contoh" — ganti dengan tautan resmi komunitas.
+
+## Menu akun di pojok kanan atas
+Grup "Akun" di menu samping dihapus agar menu samping fokus pada fitur. Semua akses akun ada di tombol avatar + nama di pojok kanan atas (dropdown): identitas (nama, PN/ID akun fungsional), **Profil saya**, **Notifikasi** (dengan jumlah belum dibaca), **Tampilan & aksesibilitas**, **Privasi & data saya** (pegawai), dan **Keluar**. Menu tertutup saat klik di luar, memilih item, atau Esc. Butir *Tampilan* dan *Privasi* langsung menggulir ke bagiannya di halaman profil (`#/profile?s=tampilan|privasi`). Navigasi bawah ponsel: tombol Profil diganti **Komunitas** (pegawai) dan **Riset** (CTR) karena profil sudah ada di pojok kanan atas.

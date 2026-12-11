@@ -418,7 +418,7 @@ export async function notifications(view) {
 
 // ================= Profil, aksesibilitas, privasi =================
 const ACT = { JOIN_CHALLENGE: 'Gabung challenge', CHECKIN: 'Check-in kegiatan', MCU_REGISTER: 'Daftar Mini MCU', WATCH_TALKS: 'Menonton rekaman BRILiaN Talks', USE_CALCULATOR: 'Menggunakan kalkulator finansial', READ_CONTENT: 'Membaca konten', BOOKING: 'Booking layanan', JOIN_COMMUNITY: 'Gabung komunitas', REGISTER_EVENT: 'Daftar kegiatan', JOIN_PROGRAM: 'Ikut program', MCU_REMINDER_ON: 'Aktifkan pengingat MCU' };
-export async function profile(view) {
+export async function profile(view, params, query = {}) {
   await refreshMe();
   const me = state.me; const u = me.user;
   const p = u.unit_id ? await api.get('/api/profile') : { participations: [], counts: [], communities: [] };
@@ -436,13 +436,13 @@ export async function profile(view) {
     <div class="card"><h3>Mood 14 hari terakhir</h3><div class="mood-strip">${mood.map((m) => html`<div class="d" title="${m.date}: ${MOODS[m.mood].label}">${weather(m.mood, 30, false)}<br>${m.date.slice(8)}</div>`)}</div>${mood.length ? '' : html`<p class="small muted">Belum ada check-in.</p>`}</div>` : ''}
     </div>
     <div class="stack">
-      <div class="card"><h3>Tampilan & aksesibilitas</h3><form data-prefs>
+      <div class="card" id="sec-tampilan"><h3>Tampilan & aksesibilitas</h3><form data-prefs>
         <label class="field"><span>Ukuran teks</span><select name="textSize">${[['md', 'Normal'], ['lg', 'Besar'], ['xl', 'Sangat besar']].map(([v, l]) => html`<option value="${v}" ${(prefs.textSize || 'md') === v ? 'selected' : ''}>${l}</option>`)}</select></label>
         <label class="field"><span>Tampilan menu samping (layar lebar)</span><select name="navMode">${[['full', 'Sidebar lengkap (ikon + teks + sub-menu)'], ['mini', 'Sidebar ringkas (ikon saja)']].map(([v, l]) => html`<option value="${v}" ${(prefs.navMode || 'full') === v ? 'selected' : ''}>${l}</option>`)}</select></label>
         <label class="check"><input type="checkbox" name="contrast" ${prefs.contrast ? 'checked' : ''}> Kontras tinggi</label>
         <label class="check"><input type="checkbox" name="reduceMotion" ${prefs.reduceMotion ? 'checked' : ''}> Kurangi animasi</label>
         <label class="check"><input type="checkbox" name="leaderboard" ${prefs.leaderboard !== false ? 'checked' : ''}> Tampilkan nama saya di papan peringkat challenge</label></form></div>
-      ${u.unit_id ? html`<div class="card"><h3>${icon('shield', 18)} Privasi data (UU PDP)</h3>
+      ${u.unit_id ? html`<div class="card" id="sec-privasi"><h3>${icon('shield', 18)} Privasi data (UU PDP)</h3>
         ${me.consent && !me.consent.withdrawn_at ? html`<p class="small"><span class="badge ok">Persetujuan aktif</span> sejak ${fmtDate(me.consent.given_at)} · Tingkat 2: ${me.consent.allow_tier2 ? 'diizinkan' : 'tidak diizinkan'}</p>` : html`<p class="small"><span class="badge low">Persetujuan tidak aktif</span></p>`}
         <div class="list"><a class="btn ghost block" href="#/consent">Baca informed consent</a>
           <button class="btn ghost block" data-export-self>${icon('download', 18)} Unduh salinan dataku</button>
@@ -467,4 +467,6 @@ export async function profile(view) {
     try { await api.post('/api/privacy/delete-request', {}); toast('Permintaan penghapusan diajukan.', 'success'); } catch (ex) { toast(ex.message, 'error'); }
   });
   on(view, 'click', '[data-logout-p]', async () => { await api.post('/api/auth/logout'); state.me = null; location.hash = '#/login'; });
+  // Dari menu akun (pojok kanan atas): langsung ke bagian yang dipilih.
+  const sec = query.s && document.getElementById(`sec-${query.s}`); if (sec) requestAnimationFrame(() => sec.scrollIntoView({ block: 'start' }));
 }
