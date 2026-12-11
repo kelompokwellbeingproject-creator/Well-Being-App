@@ -19,32 +19,32 @@ export async function login(root) {
   let demos = [];
   try { demos = await api.get('/api/auth/demo-accounts'); } catch { /* */ }
   const [g, gi] = timeGreet();
+  // Satu layar biru penuh: semua konten bertumpuk di tengah (tidak dibagi kiri–kanan).
   root.innerHTML = html`<div class="auth">
-    <section class="auth-art" aria-label="Sambutan">
-      <div class="bubbles" aria-hidden="true">${[...Array(12)].map((_, n) => html`<i style="--x:${(n * 37) % 100}%;--d:${8 + (n % 5) * 2}s;--s:${10 + (n % 4) * 10}px;--delay:-${n * 1.3}s"></i>`)}</div>
-      <div class="auth-logo"><img src="${BRAND.markWhite}" alt="" width="54" height="56"><div>${wordmark(true)}<small>${BRAND.tagline}</small></div></div>
-      <div style="position:relative;z-index:1">
+    <div class="bubbles" aria-hidden="true">${[...Array(16)].map((_, n) => html`<i style="--x:${(n * 37) % 100}%;--d:${9 + (n % 5) * 2}s;--s:${10 + (n % 4) * 12}px;--delay:-${n * 1.3}s"></i>`)}</div>
+    <div class="auth-glow" aria-hidden="true"></div>
+    <main class="auth-stack">
+      <header class="auth-hero">
+        <div class="auth-logo"><img src="${BRAND.markWhite}" alt="" width="54" height="56"><div>${wordmark(true)}<small>${BRAND.tagline}</small></div></div>
         <p class="auth-greet">${g}, Insan BRILiaN ${gi}</p>
-        <h1 class="auth-title">Selamat datang di<br><span>BRIVANA</span></h1>
+        <h1 class="auth-title">Selamat datang di <span>BRIVANA</span></h1>
         <p class="auth-sub">Ruang tumbuh yang teduh untuk merawat diri — fisik, mental, sosial, dan finansial.</p>
-        <div class="speech" aria-live="polite"><span data-speech></span><i class="caret" aria-hidden="true"></i></div>
-        <div class="hero-mascots auth-mascots">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.18}s" title="${DIM[d].happy}">${mascot(d, 78)}<small>${DIM[d].happy.replace('Happy ', '')}</small></div>`)}</div>
-      </div>
-      <p class="small hide-sm" style="opacity:.85;position:relative;z-index:1">🔒 Hasil wellbeing-mu hanya bisa dilihat olehmu sendiri.</p>
-    </section>
-    <section class="auth-form">
+      </header>
+      <div class="hero-mascots auth-mascots" aria-hidden="true">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.18}s" title="${DIM[d].happy}">${mascot(d, 64)}<small>${DIM[d].happy.replace('Happy ', '')}</small></div>`)}</div>
+      <div class="speech" aria-live="polite"><span data-speech></span><i class="caret" aria-hidden="true"></i></div>
       <form novalidate class="auth-card">
         <h2>Masuk ke akunmu</h2>
-        <p class="muted">Gunakan Personal Number (PN) dan password yang sama dengan SSO BRI. Admin CTR/RO masuk dengan ID akun fungsional (8 digit).</p>
+        <p class="muted small">Gunakan Personal Number (PN) dan password yang sama dengan SSO BRI. Admin CTR/RO masuk dengan ID akun fungsional (8 digit).</p>
         <label class="field"><span>Personal Number / ID akun fungsional (8 digit)</span><input name="pn" inputmode="numeric" autocomplete="username" maxlength="8" pattern="\\d{8}" required placeholder="contoh: 12345678" autofocus></label>
         <label class="field"><span>Password SSO</span><input name="password" type="password" autocomplete="current-password" required></label>
         <div class="alert danger" data-err hidden></div>
         <button class="btn primary block mt" type="submit">Masuk</button>
         ${demos.length ? html`<details class="mt"><summary class="small bold" style="cursor:pointer">Akun demo prototipe (password: Wellbeing@2026)</summary>
           <div class="demo-list">${demos.map((d) => html`<button type="button" data-pn="${d.pn}"><b>${d.pn}</b> — ${d.label}</button>`)}</div></details>` : ''}
-        <p class="xs muted mt">Prototipe — data pegawai bersifat dummy (simulasi HRIS).</p>
+        <p class="xs muted mt mb0">Prototipe — data pegawai bersifat dummy (simulasi HRIS).</p>
       </form>
-    </section></div>`;
+      <p class="auth-note">🔒 Hasil wellbeing-mu hanya bisa dilihat olehmu sendiri.</p>
+    </main></div>`;
   // Kalimat sambutan bergantian dengan efek ketik
   const el = $('[data-speech]', root);
   let line = 0, stop = false;

@@ -5,7 +5,7 @@
 ## Sitemap (v2 — hasil enhancement UX)
 Prinsip: **satu tempat untuk satu hal**. Beranda = ringkasan pribadi; menu 4 aspek = semua isi per pilar; "Jelajahi semua program" hanya diakses dari Beranda/navigasi bawah.
 ```
-Login (animasi + sambutan bergantian) → layar "Halo, <nama>!"
+Login (satu layar biru penuh beranimasi; logo, sambutan, maskot, dan kartu masuk bertumpuk di tengah — tidak dibagi kiri–kanan) → layar "Halo, <nama>!"
 ├─ Welcoming pegawai baru → Informed consent → Mini Assessment
 ├─ Beranda
 │  ├─ Kondisi wellbeing-mu: 4 kartu pilar (skor & kategori; "Belum diisi" bila belum dinilai) → Rincian per pilar
