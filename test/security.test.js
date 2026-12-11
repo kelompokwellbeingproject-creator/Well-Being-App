@@ -536,3 +536,38 @@ test('[HEATMAP JABATAN] Rincian kelompok jabatan: agregat & tersupresi; RO butuh
   assert.equal((await ro.get('/api/analytics/story?view=ro&groupBy=jabatan')).status, 403);
   assert.equal((await ctr.post('/api/analytics/export-log', { card: 'heatj', view: 'ctr' })).status, 200);
 });
+
+test('[INSTRUMEN & RISET] Ringkasan kerja hanya CTR & tanpa data individu; status PILOT/FINAL dijaga; butir diberi tingkat prioritas', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('12345678');
+  const o = await ctr.get('/api/admin/lab/overview');
+  assert.equal(o.status, 200);
+  assert.ok(o.body.instruments.length >= 2 && Array.isArray(o.body.actions) && Array.isArray(o.body.activity));
+  assert.ok(o.body.actions.every((a) => /^#\/ctr\/lab\?/.test(a.href)), 'tautan tindakan hanya rute internal');
+  assert.ok(!/"pn"|"answers"|user_id|"value"/.test(JSON.stringify(o.body)), 'tanpa data individu');
+  assert.equal((await ro.get('/api/admin/lab/overview')).status, 403);
+  assert.equal((await emp.get('/api/admin/lab/overview')).status, 403);
+  // Kualitas butir dua tingkat
+  const rs = (await ctr.get('/api/admin/research/summary?instrument=WBA-34')).body;
+  for (const i of rs.flagged) assert.ok(['PRIORITAS', 'PANTAU'].includes(i.severity) && i.issues.length);
+  // Instrumen DRAFT tanpa butir cukup tidak boleh naik ke PILOT/FINAL
+  const ins = (await ctr.get('/api/admin/instruments')).body.find((i) => i.code === 'WBA-34');
+  const v = await ctr.post(`/api/admin/lab/instruments/${ins.id}/version`, { version: '9.9' });
+  assert.equal(v.status, 200);
+  const nv = (await ctr.get('/api/admin/instruments')).body.find((i) => i.code === v.body.code);
+  const keep = nv.items.filter((x) => x.facet === 'PH').slice(1);
+  for (const it of nv.items.filter((x) => x.facet === 'PH' && !keep.includes(x)).concat(keep.slice(1))) await ctr.put(`/api/admin/items/${it.id}`, { is_active: false });
+  const bad = await ctr.put(`/api/admin/instruments/${nv.id}`, { status: 'PILOT' });
+  assert.equal(bad.status, 409); assert.match(bad.body.error, /PH/);
+  await ctr.put(`/api/admin/items/${nv.items.find((x) => x.facet === 'PH').id}`, { is_active: true });
+  assert.equal((await ctr.put(`/api/admin/instruments/${nv.id}`, { status: 'PILOT' })).status, 200);
+});
+
+test('[SURVEI] Survei lewat tanggal berakhir otomatis ditutup oleh penjadwal', async () => {
+  const ctr = await login('80000001');
+  const r = await ctr.post('/api/admin/lab/surveys', { title: 'Uji tutup otomatis', status: 'TERBIT', start_date: '2020-01-01', end_date: '2020-01-31', questions: [{ id: 'q1', text: 'Apakah baik?', type: 'LIKERT5', required: true }] });
+  assert.equal(r.status, 200);
+  const j = await ctr.post('/api/admin/jobs/run');
+  assert.ok(j.body.surveyClose >= 1);
+  const s = (await ctr.get('/api/admin/lab/surveys')).body.find((x) => x.id === r.body.id);
+  assert.equal(s.status, 'SELESAI');
+});

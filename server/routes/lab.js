@@ -175,6 +175,45 @@ router.get('/surveys/:id/results', (req, res) => {
   res.json({ survey: surveyOut(s, AUD.unitMap()), ...out });
 });
 
+// ---------- Ringkasan kerja (pusat kerja Instrumen & Riset) ----------
+// Satu panggilan: kondisi tiap instrumen, daftar hal yang perlu ditindaklanjuti, dan aktivitas terbaru. Hanya agregat.
+const LAB_ACTIONS = ['INSTRUMENT_UPDATE', 'INSTRUMENT_VERSION', 'ITEMS_IMPORT', 'ITEM_CREATE', 'ITEM_UPDATE', 'SURVEY_CREATE', 'SURVEY_UPDATE', 'SURVEY_DELETE', 'PILOT_UPLOAD', 'PILOT_DELETE', 'PARAMS_UPDATE', 'MAPPING_UPDATE', 'RESEARCH_EXPORT', 'RESEARCH_CODEBOOK'];
+const RS = require('../lib/research');
+router.get('/overview', (req, res) => {
+  const today = iso().slice(0, 10);
+  const periodic = params.str('periodic_instrument'); const mini = params.str('entrance_instrument');
+  const instruments = db.all('SELECT * FROM instruments ORDER BY id').map((i) => {
+    const items = db.all('SELECT is_active FROM items WHERE instrument_id=?', i.id);
+    const responses = db.get("SELECT count(*) c FROM assessments WHERE instrument_id=? AND status='SUBMITTED'", i.id).c;
+    const rs = responses && i.is_active ? RS.summary(i.code, null, {}) : null;
+    const scales = rs ? rs.dims.filter((x) => x.alpha != null) : [];
+    return { id: i.id, code: i.code, name: i.name, version: i.version, status: i.status, isActive: !!i.is_active,
+      use: i.code === periodic ? 'PERIODIK' : i.code === mini ? 'MINI' : null, items: items.filter((x) => x.is_active).length, responses,
+      scales: scales.length, reliable: scales.filter((x) => x.alpha >= 0.7).length, weak: scales.filter((x) => x.alpha < 0.7).map((x) => ({ label: x.label, alpha: x.alpha, k: x.k })),
+      priority: rs ? rs.flagged.filter((x) => x.severity === 'PRIORITAS').length : 0, watch: rs ? rs.flagged.filter((x) => x.severity === 'PANTAU').length : 0 };
+  });
+  const surveys = db.all('SELECT id, title, status, start_date, end_date FROM surveys').map((x) => ({ ...x, responses: db.get('SELECT count(*) c FROM survey_responses WHERE survey_id=?', x.id).c }));
+  const pilots = PILOT.listDatasets();
+  const actions = [];
+  for (const i of instruments) {
+    if (!i.isActive) continue;
+    if (i.priority) actions.push({ level: 'high', icon: 'flask', text: `${i.priority} butir ${i.code} perlu direvisi (r item-total rendah / α naik bila dihapus).`, href: `#/ctr/lab?tab=riset&i=${encodeURIComponent(i.code)}&only=PRIORITAS`, cta: 'Tinjau butir' });
+    if (i.weak.length) actions.push({ level: 'mid', icon: 'shield', text: `Reliabilitas ${i.code} di bawah 0,70: ${i.weak.map((w) => `${w.label} ${String(w.alpha).replace('.', ',')}${w.k <= 2 ? ' (2 butir)' : ''}`).join(', ')}.`, href: `#/ctr/lab?tab=riset&i=${encodeURIComponent(i.code)}`, cta: 'Lihat analisis' });
+    if (i.status === 'DRAFT' && !i.use) actions.push({ level: 'low', icon: 'file', text: `${i.name} (${i.code}) masih DRAFT — lengkapi butir lalu ubah ke PILOT/FINAL.`, href: `#/ctr/lab?tab=instrumen&i=${encodeURIComponent(i.code)}`, cta: 'Buka instrumen' });
+  }
+  for (const x of surveys) {
+    const left = x.end_date ? Math.round((new Date(x.end_date) - new Date(today)) / 864e5) : null;
+    if (x.status === 'TERBIT' && left != null && left >= 0 && left <= 7) actions.push({ level: 'mid', icon: 'chat', text: `Survei "${x.title}" berakhir ${left === 0 ? 'hari ini' : `${left} hari lagi`} · ${x.responses} respons.`, href: '#/ctr/lab?tab=survei', cta: 'Lihat survei' });
+    if (x.status === 'DRAF') actions.push({ level: 'low', icon: 'edit', text: `Draf survei "${x.title}" belum diterbitkan.`, href: '#/ctr/lab?tab=survei&f=DRAF', cta: 'Lanjutkan' });
+    if (x.status === 'SELESAI' && x.responses >= params.num('anonymity_min_n') && x.end_date && x.end_date >= new Date(+new Date(today) - 14 * 864e5).toISOString().slice(0, 10)) actions.push({ level: 'low', icon: 'chart', text: `Hasil survei "${x.title}" siap dibaca (${x.responses} respons).`, href: '#/ctr/lab?tab=survei&f=SELESAI', cta: 'Baca hasil' });
+  }
+  const order = { high: 0, mid: 1, low: 2 }; actions.sort((a, b) => order[a.level] - order[b.level]);
+  const activity = db.all(`SELECT a.action, a.detail, a.created_at, u.name actor FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE a.action IN (${LAB_ACTIONS.map(() => '?').join(',')}) ORDER BY a.id DESC LIMIT 12`, ...LAB_ACTIONS)
+    .map((r) => { let d = {}; try { d = JSON.parse(r.detail || '{}') || {}; } catch { /* */ } return { action: r.action, at: r.created_at, actor: r.actor || '—', ref: d.code || d.instrument || d.id || null }; });
+  res.json({ instruments, surveys: { running: surveys.filter((x) => x.status === 'TERBIT').length, draft: surveys.filter((x) => x.status === 'DRAF').length, done: surveys.filter((x) => x.status === 'SELESAI').length },
+    pilots: { count: pilots.length, latest: pilots[0] || null }, actions, activity });
+});
+
 // ---------- Hasil piloting (agregat) ----------
 const pilotMeta = (r) => ({ id: r.id, title: r.title, periodLabel: r.period_label, n: r.n, isActive: !!r.is_active, createdAt: r.created_at, createdBy: r.created_by_name || null });
 router.get('/pilots', (req, res) => {

@@ -109,7 +109,13 @@ function unitAlerts(now) {
   return c;
 }
 
-const JOBS = { eventReminders, birthdays, periodReminders, nudges, tier1Reminders, referralSla, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
+/** Survei TERBIT yang lewat tanggal berakhir otomatis ditutup (SELESAI) agar daftar kerja CTR tetap rapi. */
+function surveyClose(now) {
+  const r = db.run("UPDATE surveys SET status='SELESAI', updated_at=? WHERE status='TERBIT' AND end_date IS NOT NULL AND end_date < ?", now.toISOString(), ymd(now));
+  return Number(r.changes || 0);
+}
+
+const JOBS = { surveyClose, eventReminders, birthdays, periodReminders, nudges, tier1Reminders, referralSla, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
 
 function runAll() {
   const now = params.now();

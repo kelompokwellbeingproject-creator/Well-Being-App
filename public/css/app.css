@@ -761,3 +761,49 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .bk-fnote { display: flex; flex-direction: column; gap: 4px; }
 .bk-fnote p { line-height: 1.45; }
 @media (max-width: 640px) { .bk-fnotes { grid-template-columns: 1fr; } }
+
+/* ---------- Instrumen & Riset: pusat kerja ---------- */
+.act-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.act-list li { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+.act-list li:last-child { border-bottom: 0; }
+.act-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.act-ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--bri-50); color: #00529C; flex: none; }
+.mini-stats { display: grid; gap: 8px; }
+.mini-stats > div { display: flex; align-items: center; gap: 10px; }
+.mini-stats b { font-size: 1.15rem; }
+.ins-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.ins-health { border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.ins-health .leaf { align-self: flex-start; }
+.ih-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.ih-stats div { display: flex; flex-direction: column; }
+.ih-stats b { font-size: 1.1rem; } .ih-stats span { font-size: .72rem; color: var(--muted); }
+.stepper { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: #fff; }
+.stepper button { border: 0; background: none; padding: 6px 14px; font: inherit; font-size: .78rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.stepper button + button { border-left: 1px solid var(--border); }
+.stepper button.done { color: #1E8E5A; }
+.stepper button.on { background: #00529C; color: #fff; }
+.stepper button:disabled { cursor: not-allowed; opacity: .55; }
+.items-tbl td { vertical-align: top; }
+.items-tbl tr.grp-a td { background: #F6F8FC; font-weight: 800; font-size: .9rem; padding-top: 12px; }
+.items-tbl tr.grp-f td { font-size: .78rem; font-weight: 700; color: var(--ink, #14254A); padding: 8px 10px 4px; border-bottom: 1px dashed var(--border); }
+.items-tbl tr.inactive { opacity: .5; }
+.tip-line { max-width: 640px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.q-pill { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+.q-pill > span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 800; }
+.q-pill.ok > span { background: #E3F5EC; color: #1E8E5A; } .q-pill.warn > span { background: #FDF2DC; color: #B7770A; }
+.a-bar { position: relative; flex: 1; min-width: 90px; height: 8px; border-radius: 99px; background: #EEF2F8; }
+.a-bar span { position: absolute; inset: 0 auto 0 0; border-radius: 99px; }
+.a-bar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #14254A; opacity: .5; }
+.rel-tbl tr.clickable { cursor: pointer; } .rel-tbl tr.clickable:hover td, .rel-tbl tr.clickable:focus td { background: var(--bri-50); }
+.cov-bar { display: flex; height: 18px; border-radius: 6px; overflow: hidden; margin: 4px 0 2px; gap: 1px; }
+.cov-bar span { color: #fff; font-size: .66rem; font-weight: 700; display: grid; place-items: center; white-space: nowrap; overflow: hidden; }
+.seg-mini { display: inline-flex; flex-wrap: wrap; gap: 4px; background: #F1F4FA; padding: 3px; border-radius: 10px; }
+.seg-mini button { border: 0; background: none; padding: 5px 12px; border-radius: 8px; font: inherit; font-size: .8rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.seg-mini button.on { background: #fff; color: #00529C; box-shadow: 0 1px 3px rgba(20,37,74,.12); }
+.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sv-count b { font-size: 1.2rem; }
+.bold { font-weight: 800; }
+[data-lab] .down { color: #C93C3C; font-weight: 700; } [data-lab] .up { color: #1E8E5A; font-weight: 700; }
+.pbar { height: 6px; border-radius: 99px; background: #EEF2F8; overflow: hidden; } .pbar span { display: block; height: 100%; background: #1E8E5A; border-radius: 99px; }
+.act-list .btn { white-space: nowrap; flex: none; }

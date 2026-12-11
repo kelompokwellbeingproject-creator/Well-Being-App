@@ -1,12 +1,12 @@
-// Instrumen & Riset (CTR) — satu menu untuk: ringkasan alur riset, instrumen & butir (unggah Excel / tambah soal),
-// survei, piloting & riset (psikometri), serta parameter & aturan.
+// Instrumen & Riset (CTR) — pusat kerja: ringkasan tindak lanjut, instrumen & butir (unggah Excel / tambah soal),
+// analisis butir (psikometri dari respons sistem), hasil piloting, survei, serta parameter & aturan.
 import { api, html, $, $$, on, toast, modal, confirmBox, formData, download, DIM, DIMS, CAT, fmtDate, fmtDateTime, fmtNum, empty, saveFile } from '../core.js';
 import { icon } from '../art.js';
 import { rerender } from '../app.js';
-import { readXlsx, readCsv, kuesionerTemplate, parseKuesioner } from '../xlsx.js';
+import { readXlsx, readCsv, kuesionerTemplate, parseKuesioner, writeXlsx } from '../xlsx.js';
 import { parsePilotWorkbook, PILOT_SCHEMA } from '../pilot-parse.js';
 
-const TABS = [['ringkasan', 'compass', 'Ringkasan'], ['instrumen', 'file', 'Instrumen & Butir'], ['survei', 'chat', 'Survei'], ['riset', 'flask', 'Piloting & Riset'], ['pilot', 'chart', 'Hasil Piloting'], ['parameter', 'sliders', 'Parameter & Aturan']];
+const TABS = [['ringkasan', 'compass', 'Ringkasan'], ['instrumen', 'file', 'Instrumen & Butir'], ['riset', 'flask', 'Analisis Butir'], ['pilot', 'chart', 'Hasil Piloting'], ['survei', 'chat', 'Survei'], ['parameter', 'sliders', 'Parameter & Aturan']];
 const STAGES = [['EARLY', 'Early Career'], ['MID', 'Mid Career'], ['PRE', 'Pre-retirement']];
 const LIKERT = ['Sangat tidak setuju', 'Tidak setuju', 'Netral', 'Setuju', 'Sangat setuju'];
 const TYPE_LABEL = { LIKERT5: 'Skala 1–5', PILIHAN: 'Pilihan', TEKS: 'Isian teks' };
@@ -66,63 +66,109 @@ export const labResearch = (v, p, q) => lab(v, p, { ...q, tab: 'riset' });
 export const labInstrument = (v, p, q) => lab(v, p, { ...q, tab: 'instrumen' });
 export const labRules = (v, p, q) => lab(v, p, { ...q, tab: 'parameter' });
 
-// ================= 1. Ringkasan: peta kerja riset =================
+// ================= 1. Ringkasan: pusat kerja =================
+const ACT_LABEL = { INSTRUMENT_UPDATE: 'Memperbarui instrumen', INSTRUMENT_VERSION: 'Membuat versi instrumen', ITEMS_IMPORT: 'Mengimpor butir', ITEM_CREATE: 'Menambah butir', ITEM_UPDATE: 'Mengubah butir',
+  SURVEY_CREATE: 'Membuat survei', SURVEY_UPDATE: 'Memperbarui survei', SURVEY_DELETE: 'Menghapus survei', PILOT_UPLOAD: 'Mengunggah hasil piloting', PILOT_DELETE: 'Menghapus dataset piloting',
+  PARAMS_UPDATE: 'Mengubah parameter', MAPPING_UPDATE: 'Mengubah peta rekomendasi', RESEARCH_EXPORT: 'Mengekspor data riset', RESEARCH_CODEBOOK: 'Mengunduh codebook' };
+const USE_LABEL = { PERIODIK: 'Dipakai: assessment triwulan', MINI: 'Dipakai: cek cepat (mini)' };
+const LEVEL = { high: ['Prioritas', '#C93C3C'], mid: ['Perlu dicek', '#E0A21A'], low: ['Info', '#0A7BD8'] };
+
 async function ringkasan(el) {
-  const [ins, surveys, prm] = await Promise.all([api.get('/api/admin/instruments'), api.get('/api/admin/lab/surveys'), api.get('/api/admin/params')]);
-  const periodic = prm.find((p) => p.key === 'periodic_instrument')?.value;
-  const main = ins.find((i) => i.code === 'WBA-34') || ins[0];
-  const rs = await api.get(`/api/admin/research/summary?instrument=${encodeURIComponent(main.code)}`);
-  const ready = Object.fromEntries(rs.readiness.map((r) => [r.key, r]));
-  const steps = [
-    ['Rancang butir', 'Susun butir per dimensi & indikator. Tambah satu per satu atau unggah Excel format BRIVANA.', ready.items.ok, 'instrumen', `${main.items.length} butir`],
-    ['Expert judgement', 'Telaah pakar (psikolog HSC, CFP, dokter) atas relevansi & keterbacaan butir; revisi di versi DRAFT.', main.status !== 'DRAFT', 'instrumen', `Status ${main.status}`],
-    ['Piloting', 'Ujikan ke sampel pegawai (status PILOT). Pantau ukuran & sebaran sampel.', ready.sample.ok && ready.coverage.ok, 'riset', ready.sample.detail],
-    ['Uji reliabilitas', "Cronbach's α tiap dimensi ≥ 0,70.", ready.alpha.ok, 'riset', ready.alpha.detail],
-    ['Revisi butir', 'Tinjau butir dengan korelasi rendah, α naik bila dihapus, atau floor/ceiling tinggi.', ready['items-quality'].ok, 'riset', ready['items-quality'].detail],
-    ['Finalisasi', 'Kunci instrumen sebagai FINAL; perubahan berikutnya melalui versi baru.', ready.final.ok, 'instrumen', ready.final.detail],
-    ['Implementasi periodik', 'Tetapkan instrumen untuk pengisian periodik (akhir setiap triwulan).', periodic === main.code, 'parameter', `Periodik: ${periodic}`],
-  ];
-  const doneN = steps.filter((s) => s[2]).length;
+  const o = await api.get('/api/admin/lab/overview');
+  const act = o.instruments.filter((i) => i.isActive);
+  const insCard = (i) => html`<div class="ins-health">
+    <div class="row between nowrap"><div><b>${i.name}</b><div class="xs muted">${i.code} · v${i.version}</div></div><span class="badge ${STATUS_BADGE[i.status]}">${i.status}</span></div>
+    ${i.use ? html`<span class="leaf mt">${USE_LABEL[i.use]}</span>` : html`<span class="xs muted mt">Belum dipakai untuk pengisian</span>`}
+    <div class="ih-stats"><div><b>${i.items}</b><span>butir aktif</span></div><div><b>${fmtNum(i.responses, 0)}</b><span>respons</span></div><div><b>${i.scales ? `${i.reliable}/${i.scales}` : '—'}</b><span>rincian α ≥ 0,70</span></div></div>
+    ${i.scales ? html`<div class="pbar" title="Rincian dengan reliabilitas memadai"><span style="width:${Math.round((i.reliable / i.scales) * 100)}%"></span></div>` : ''}
+    <div class="row gap wrap xs mt">${i.priority ? html`<span class="badge low">${i.priority} butir prioritas revisi</span>` : html`<span class="badge ok">Tidak ada butir prioritas</span>`}${i.watch ? html`<span class="badge gray">${i.watch} dipantau</span>` : ''}</div>
+    <div class="row gap mt"><a class="btn sm" href="#/ctr/lab?tab=instrumen&i=${encodeURIComponent(i.code)}">${icon('file', 14)} Butir</a>${i.responses ? html`<a class="btn sm ghost" href="#/ctr/lab?tab=riset&i=${encodeURIComponent(i.code)}">${icon('flask', 14)} Analisis</a>` : ''}</div></div>`;
   el.innerHTML = html`<div class="stack">
-    <div class="grid g4">${[['Instrumen aktif', ins.filter((i) => i.is_active).length, 'file'], ['Total butir', ins.reduce((a, i) => a + i.items.length, 0), 'clipboard'], ['Respons assessment', fmtNum(ins.reduce((a, i) => a + i.responses, 0), 0), 'users'], ['Survei berjalan', surveys.filter((s) => s.status === 'TERBIT').length, 'chat']].map(([l, v, i]) => html`<div class="card stat"><div class="row gap">${icon(i, 20)}<span class="small muted">${l}</span></div><div class="v">${v}</div></div>`)}</div>
-    <div class="card"><div class="card-head"><div><h2 class="mb0">Alur riset instrumen — ${main.name}</h2><p class="small muted mb0">${doneN} dari ${steps.length} tahap terpenuhi. Klik tahap untuk menuju tempat mengerjakannya.</p></div><span class="badge ${STATUS_BADGE[main.status]}">${main.status} · v${main.version}</span></div>
-      <ol class="lab-steps">${steps.map(([t, d, ok, go, det], i) => html`<li class="${ok ? 'ok' : ''}"><a href="#/ctr/lab?tab=${go}"><span class="ls-no">${ok ? '✓' : i + 1}</span><div><b>${t}</b><p class="small muted mb0">${d}</p><span class="xs">${det}</span></div></a></li>`)}</ol></div>
-    <div class="grid g3">${[
-      ['instrumen', 'plus', 'Tambah atau unggah butir', 'Tambah soal satu per satu, atau unggah banyak butir sekaligus memakai format Excel BRIVANA.'],
-      ['survei', 'chat', 'Adakan survei', 'Pulse survey singkat bertarget (unit kerja/tahap karier); hasil agregat anonim.'],
-      ['riset', 'flask', 'Analisis & ekspor riset', 'Reliabilitas, analisis butir, cakupan sampel, ekspor data anonim + codebook.'],
-      ['parameter', 'sliders', 'Atur parameter', 'Cut-off kategori, SLA HSC, pengingat, privasi — dengan penjelasan dampaknya.'],
-      ['instrumen', 'refresh', 'Buat versi instrumen', 'Salin instrumen menjadi versi baru (DRAFT) agar riwayat hasil tetap sebanding.'],
-      ['riset', 'download', 'Unduh format Excel', 'Satu format berkelanjutan untuk instrumen & survei.']].map(([t, i, h, d]) => html`<a class="rec lab-quick" href="#/ctr/lab?tab=${t}"><div class="rec-ico" style="background:var(--bri-50);color:#00529C">${icon(i, 22)}</div><div class="grow"><b class="small">${h}</b><div class="xs muted">${d}</div></div></a>`)}</div>
+    <div class="grid g-main">
+      <section class="card"><div class="card-head"><div><h2 class="mb0">Perlu ditindaklanjuti</h2><p class="small muted mb0">Disusun otomatis dari kualitas butir, reliabilitas, dan status survei.</p></div><span class="badge ${o.actions.some((a) => a.level === 'high') ? 'low' : o.actions.length ? 'mid' : 'ok'}">${o.actions.length || 'Beres'}</span></div>
+        ${o.actions.length ? html`<ul class="act-list">${o.actions.map((a) => html`<li><span class="act-dot" style="background:${LEVEL[a.level][1]}" title="${LEVEL[a.level][0]}"></span><span class="act-ico">${icon(a.icon, 16)}</span><span class="grow small">${a.text}</span><a class="btn sm ghost nowrap" href="${a.href}">${a.cta} ${icon('right', 14)}</a></li>`)}</ul>`
+          : empty('Tidak ada yang perlu ditindaklanjuti. Instrumen, survei, dan data riset dalam kondisi baik.', '✅')}</section>
+      <section class="card"><h3>Sekilas</h3><div class="mini-stats">
+        ${[['Instrumen aktif', act.length, 'file'], ['Respons assessment', fmtNum(act.reduce((s, i) => s + i.responses, 0), 0), 'users'], ['Survei berjalan', o.surveys.running, 'chat'], ['Dataset piloting', o.pilots.count, 'chart']]
+          .map(([l, v, ic]) => html`<div><span class="act-ico">${icon(ic, 16)}</span><span class="grow small muted">${l}</span><b>${v}</b></div>`)}</div>
+        <div class="row gap wrap mt"><a class="btn sm primary" href="#/ctr/lab?tab=survei&new=1">${icon('plus', 14)} Survei baru</a><a class="btn sm ghost" href="#/ctr/lab?tab=pilot">${icon('download', 14)} Unggah piloting</a></div>
+        ${o.pilots.latest ? html`<p class="xs muted mb0 mt">Piloting terbaru: <a href="#/ctr/pilot?id=${o.pilots.latest.id}">${o.pilots.latest.title}</a> · n=${fmtNum(o.pilots.latest.n, 0)}</p>` : ''}</section></div>
+
+    <section class="card"><div class="card-head"><div><h2 class="mb0">Kondisi instrumen</h2><p class="small muted mb0">Reliabilitas dihitung dari seluruh respons pegawai yang memberi persetujuan.</p></div></div>
+      <div class="ins-grid">${o.instruments.map(insCard)}</div></section>
+
+    <section class="card"><h3>Aktivitas terbaru</h3>${o.activity.length ? html`<div class="tbl-wrap"><table class="tbl"><tbody>${o.activity.map((a) => html`<tr><td class="small nowrap">${fmtDateTime(a.at)}</td><td class="small">${a.actor}</td><td class="small">${ACT_LABEL[a.action] || a.action}${a.ref != null ? html` <code class="xs">${a.ref}</code>` : ''}</td></tr>`)}</tbody></table></div>` : html`<p class="small muted mb0">Belum ada perubahan instrumen, survei, atau parameter yang tercatat.</p>`}</section>
   </div>`;
 }
 
 // ================= 2. Instrumen & butir =================
+const SCALE_SHORT = { LIKERT5: '1–5 setuju', AGREE4: '4 setuju', FREQ4: '4 frekuensi' };
+const ASPECT_ORDER = [...DIMS, 'CONTEXT'];
+const facetOrder = (k) => Object.keys(FACETS).indexOf(k);
 async function instrumen(el, query) {
-  const list = await api.get('/api/admin/instruments');
+  const [list, ov] = await Promise.all([api.get('/api/admin/instruments'), api.get('/api/admin/lab/overview')]);
   const cur = list.find((i) => i.code === query.i) || list.find((i) => i.code === 'WBA-34') || list[0];
+  const meta = ov.instruments.find((x) => x.id === cur.id) || {};
   const locked = cur.status === 'FINAL';
-  const byDim = [...DIMS, 'CONTEXT'].map((k) => [k, cur.items.filter((x) => x.dimension === k)]).filter(([k, its]) => k !== 'CONTEXT' || its.length);
+  // Kualitas butir dari analisis respons (bila instrumen sudah dipakai).
+  const rs = cur.responses ? await api.get(`/api/admin/research/summary?instrument=${encodeURIComponent(cur.code)}`).catch(() => null) : null;
+  const q = new Map((rs?.dims || []).flatMap((x) => x.items.map((i) => [i.code, { ...i, alpha: x.alpha }])));
+  const alphaOf = Object.fromEntries((rs?.dims || []).map((x) => [x.scale, x.alpha]));
+  const f = { find: '', facet: '', quality: '', inactive: true };
+  const facetsUsed = [...new Set(cur.items.map((x) => x.facet || x.dimension))];
+
+  const qualityBadge = (it) => { const x = q.get(it.code); if (!x || x.noData) return html`<span class="xs muted">${cur.responses ? 'belum ada data' : '—'}</span>`;
+    return x.severity === 'PRIORITAS' ? html`<span class="badge low" title="${x.issues.map((z) => z.label).join(' · ')}">Prioritas</span>` : x.severity === 'PANTAU' ? html`<span class="badge gray" title="${x.issues.map((z) => z.label).join(' · ')}">Pantau</span>` : html`<span class="badge ok">Baik</span>`; };
+  function rowsHtml() {
+    const s = f.find.trim().toLowerCase();
+    const its = cur.items.filter((it) => (f.inactive || it.is_active) && (!f.facet || (it.facet || it.dimension) === f.facet || it.dimension === f.facet)
+      && (!f.quality || q.get(it.code)?.severity === f.quality) && (!s || [it.code, it.text, it.indicator, it.tip, FACETS[it.facet]?.[1]].some((x) => String(x || '').toLowerCase().includes(s))));
+    if (!its.length) return html`<tr><td colspan="6">${empty('Tidak ada butir yang cocok dengan filter.')}</td></tr>`;
+    const out = [];
+    for (const a of ASPECT_ORDER) {
+      const ai = its.filter((x) => x.dimension === a); if (!ai.length) continue;
+      out.push(html`<tr class="grp-a"><td colspan="6" style="color:${DIMX(a).color}">${DIMX(a).happy}${a === 'CONTEXT' ? html` <span class="leaf">tidak masuk indeks</span>` : ''}</td></tr>`);
+      const fs = [...new Set(ai.map((x) => x.facet || ''))].sort((x, y) => facetOrder(x) - facetOrder(y));
+      for (const fk of fs) {
+        const fi = ai.filter((x) => (x.facet || '') === fk);
+        if (fk) out.push(html`<tr class="grp-f"><td colspan="6">${FACETS[fk]?.[1] || fk} <span class="muted">(${fk})</span> · ${fi.filter((x) => x.is_active).length} butir aktif${alphaOf[fk] != null ? html` · <span class="${alphaOf[fk] < 0.7 ? 'down' : 'up'}">α ${fmtNum(alphaOf[fk], 2)}</span>` : ''}</td></tr>`);
+        for (const it of fi) out.push(html`<tr class="${it.is_active ? '' : 'inactive'}"><td class="nowrap"><code>${it.code}</code>${it.red_flag_threshold ? html`<div><span class="badge low xs" title="Jawaban ≥ ${it.red_flag_threshold} memicu tindak lanjut HSC">red flag ≥ ${it.red_flag_threshold}</span></div>` : ''}</td>
+          <td><b class="small">${it.indicator || '—'}</b><div class="small">${it.text}</div>${it.tip ? html`<div class="xs muted tip-line" title="${it.tip}">💡 ${it.tip}</div>` : ''}</td>
+          <td class="xs nowrap">${SCALE_SHORT[it.answer_type] || scaleOf(it).label}</td><td>${it.reverse ? html`<span class="leaf">Reverse</span>` : html`<span class="xs muted">Positif</span>`}</td>
+          <td>${it.is_active ? qualityBadge(it) : html`<span class="badge gray">Nonaktif</span>`}</td>
+          <td>${locked ? '' : html`<button class="icon-btn sm" data-item="${it.id}" aria-label="Ubah ${it.code}" title="Ubah">${icon('edit', 16)}</button>`}</td></tr>`);
+      }
+    }
+    return html`${out}`;
+  }
+  const steps = ['DRAFT', 'PILOT', 'FINAL'];
   el.innerHTML = html`<div class="stack">
-    <div class="ins-pick">${list.map((i) => html`<a class="ins-card ${i.id === cur.id ? 'on' : ''}" href="#/ctr/lab?tab=instrumen&i=${encodeURIComponent(i.code)}"><b>${i.name}</b><span class="xs muted">${i.code} · v${i.version}</span><span class="row gap"><span class="badge ${STATUS_BADGE[i.status]}">${i.status}</span><span class="xs">${i.items.filter((x) => x.is_active).length} butir · ${i.responses} respons</span></span></a>`)}</div>
-    <div class="card"><div class="card-head"><div><h2 class="mb0">${cur.name}</h2><p class="small muted mb0">${cur.description || ''}</p></div>
-      <label class="small">Status <select data-status style="width:auto">${['DRAFT', 'PILOT', 'FINAL'].map((s) => html`<option ${cur.status === s ? 'selected' : ''}>${s}</option>`)}</select></label></div>
+    <div class="ins-pick">${list.map((i) => { const m = ov.instruments.find((x) => x.id === i.id) || {}; return html`<a class="ins-card ${i.id === cur.id ? 'on' : ''}" href="#/ctr/lab?tab=instrumen&i=${encodeURIComponent(i.code)}"><b>${i.name}</b><span class="xs muted">${i.code} · v${i.version}${m.use ? ` · ${m.use === 'PERIODIK' ? 'triwulan' : 'mini'}` : ''}</span><span class="row gap"><span class="badge ${STATUS_BADGE[i.status]}">${i.status}</span><span class="xs">${i.items.filter((x) => x.is_active).length} butir · ${fmtNum(i.responses, 0)} respons</span></span></a>`; })}</div>
+    <div class="card"><div class="card-head"><div><h2 class="mb0">${cur.name}</h2><p class="small muted mb0">${cur.description || ''}${meta.use ? html` · <b>${USE_LABEL[meta.use]}</b>` : ''}</p></div>
+      <div class="stepper" role="group" aria-label="Status instrumen">${steps.map((s, i) => html`<button type="button" data-status="${s}" class="${cur.status === s ? 'on' : steps.indexOf(cur.status) > i ? 'done' : ''}" ${locked && s !== 'FINAL' ? 'disabled' : ''} aria-pressed="${cur.status === s}">${s}</button>`)}</div></div>
       <div class="row gap wrap mb">
         <button class="btn primary sm" data-add ${locked ? 'disabled' : ''}>${icon('plus', 16)} Tambah soal</button>
         <button class="btn sm" data-import ${locked ? 'disabled' : ''}>${icon('download', 16)} Unggah Excel / CSV</button>
-        <button class="btn sm ghost" data-tpl>${icon('file', 16)} Unduh format Excel</button>
-        <button class="btn sm ghost" data-export>${icon('download', 16)} Ekspor butir (.xlsx)</button>
-        <button class="btn sm ghost" data-preview>${icon('eye', 16)} Pratinjau kuesioner</button>
-        <button class="btn sm ghost" data-version>${icon('refresh', 16)} Buat versi baru</button></div>
-      ${!locked && cur.responses ? html`<div class="alert">${icon('clipboard')}<div>Instrumen ini sedang dipakai (${fmtNum(cur.responses, 0)} respons). Butir baru langsung ditanyakan pada pengisian berikutnya dan baru masuk analisis setelah ada jawaban. Untuk perubahan besar, gunakan <b>Buat versi baru</b>.</div></div>` : ''}
-      ${locked ? html`<div class="alert warn">${icon('lock')}<div>Instrumen <b>FINAL</b> terkunci agar hasil antar-periode tetap sebanding. Gunakan <b>Buat versi baru</b> untuk mengubah butir.</div></div>` : ''}
-      ${byDim.map(([k, its]) => html`<h3 class="mt" style="color:${DIMX(k).color}">${DIMX(k).happy}${k === 'CONTEXT' ? html` <span class="leaf">tidak masuk indeks</span>` : ''} <span class="xs muted">· ${its.filter((x) => x.is_active).length} butir aktif</span></h3>
-        ${its.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>Kode</th><th>Subdimensi</th><th>Indikator</th><th>Pertanyaan</th><th>Skala</th><th>Arah</th><th>Red flag</th><th>Aktif</th><th></th></tr></thead><tbody>
-        ${its.map((it) => html`<tr style="${it.is_active ? '' : 'opacity:.5'}"><td>${it.order_no}</td><td><code>${it.code}</code></td><td class="small">${it.facet ? html`${FACETS[it.facet]?.[1] || ''} <span class="xs muted">(${it.facet})</span>` : '—'}</td><td class="small">${it.indicator || '—'}</td><td class="small">${it.text}${it.tip ? html`<div class="xs muted">💡 ${it.tip}</div>` : ''}</td><td class="xs">${scaleOf(it).label}</td><td>${it.reverse ? html`<span class="leaf">Reverse</span>` : 'Positif'}</td>
-          <td>${it.red_flag_threshold ? html`<span class="badge low">≥ ${it.red_flag_threshold}</span>` : ''}</td><td>${it.is_active ? '✓' : '—'}</td><td>${locked ? '' : html`<button class="btn sm ghost" data-item="${it.id}" aria-label="Ubah">${icon('edit', 16)}</button>`}</td></tr>`)}</tbody></table></div>` : html`<p class="small muted">Belum ada butir.</p>`}`)}
+        <button class="btn sm ghost" data-preview>${icon('play', 16)} Pratinjau</button>
+        <button class="btn sm ghost" data-version>${icon('refresh', 16)} Buat versi baru</button>
+        <span class="spacer"></span>
+        <button class="btn sm ghost" data-tpl title="Format Excel kosong">${icon('file', 16)} Format Excel</button>
+        <button class="btn sm ghost" data-export title="Unduh semua butir instrumen ini">${icon('download', 16)} Ekspor butir</button></div>
+      ${locked ? html`<div class="alert warn">${icon('lock')}<div>Instrumen <b>FINAL</b> terkunci agar hasil antar-periode tetap sebanding. Gunakan <b>Buat versi baru</b> untuk mengubah butir.</div></div>`
+        : cur.responses ? html`<div class="alert">${icon('clipboard')}<div>Sedang dipakai (${fmtNum(cur.responses, 0)} respons). Butir baru langsung ditanyakan pada pengisian berikutnya; untuk perubahan besar gunakan <b>Buat versi baru</b>.</div></div>` : ''}
+      <div class="row gap wrap unit-filter mt">
+        <input data-ff="find" type="search" placeholder="Cari kode, indikator, atau pertanyaan…" style="flex:1;min-width:220px">
+        <label class="small">Rincian <select data-ff="facet" style="width:auto"><option value="">Semua</option>${ASPECT_ORDER.filter((a) => cur.items.some((x) => x.dimension === a)).map((a) => html`<optgroup label="${DIMX(a).happy}"><option value="${a}">Seluruh ${DIMX(a).happy}</option>${Object.entries(FACETS).filter(([k, v]) => v[0] === a && facetsUsed.includes(k)).map(([k, v]) => html`<option value="${k}">— ${v[1]} (${k})</option>`)}</optgroup>`)}</select></label>
+        ${rs ? html`<label class="small">Kualitas <select data-ff="quality" style="width:auto"><option value="">Semua</option><option value="PRIORITAS">Prioritas revisi</option><option value="PANTAU">Dipantau</option></select></label>` : ''}
+        <label class="check small"><input type="checkbox" data-ff="inactive" checked> Tampilkan nonaktif</label></div>
+      <div class="tbl-wrap mt"><table class="tbl items-tbl"><thead><tr><th>Kode</th><th>Indikator & pertanyaan</th><th>Skala</th><th>Arah</th><th>Kualitas</th><th></th></tr></thead><tbody data-rows>${rowsHtml()}</tbody></table></div>
+      ${rs ? html`<p class="xs muted mb0 mt">Kualitas dari ${fmtNum(rs.n, 0)} respons: <b>Prioritas</b> = r item-total &lt; 0,30 atau α naik bila butir dihapus · <b>Pantau</b> = &gt; 40% jawaban di skor terendah/tertinggi. Arahkan kursor ke label untuk rinciannya.</p>` : ''}
     </div>
-    <details class="card"><summary><b>Rumus skoring</b></summary><ol class="small mt mb0"><li>Butir REVERSE dibalik: nilai' = (jumlah poin + 1) − nilai.</li><li>Skor subdimensi = rata-rata butir → 0–100. Skor pilar = rata-rata subdimensinya.</li><li>Indeks = rata-rata 4 pilar. Konteks Kerja tidak masuk indeks.</li>
+    <details class="card"><summary><b>Rumus skoring</b></summary><ol class="small mt mb0"><li>Butir REVERSE dibalik: nilai' = (jumlah poin + 1) − nilai.</li><li>Skor rincian aspek = rata-rata butir → 0–100. Skor aspek = rata-rata rinciannya.</li><li>Indeks = rata-rata 4 aspek. Konteks kerja tidak masuk indeks.</li>
       <li>Kategori mengikuti cut-off di tab Parameter & Aturan.</li><li>Red flag: jawaban ≥ ambang → tindak lanjut HSC Tingkat 2.</li></ol></details></div>`;
+  const redraw = () => { $('[data-rows]', el).innerHTML = rowsHtml(); };
+  on(el, 'input', '[data-ff="find"]', (e, x) => { f.find = x.value; redraw(); });
+  on(el, 'change', '[data-ff]', (e, x) => { const k = x.dataset.ff; if (k === 'find') return; f[k] = x.type === 'checkbox' ? x.checked : x.value; redraw(); });
 
   const itemForm = (it) => modal(html`<h2>${it ? `Ubah soal ${it.code}` : 'Tambah soal'}</h2><form>
     <div class="grid g2">${it ? html`<div class="field"><span>Kode</span><div class="static-field">${it.code}</div></div>` : html`<label class="field"><span>Kode</span><input name="code" required maxlength="10" placeholder="mis. S10"></label>`}
@@ -144,9 +190,11 @@ async function instrumen(el, query) {
   } });
   on(el, 'click', '[data-add]', () => itemForm(null));
   on(el, 'click', '[data-item]', (e, b) => itemForm(cur.items.find((x) => x.id === Number(b.dataset.item))));
-  on(el, 'change', '[data-status]', async (e, s) => {
-    if (s.value === 'FINAL' && !(await confirmBox('Kunci instrumen sebagai FINAL? Butir tidak dapat diubah lagi pada versi ini.'))) { rerender(); return; }
-    try { await api.put(`/api/admin/instruments/${cur.id}`, { status: s.value }); toast('Status instrumen diperbarui.', 'success'); } catch (ex) { toast(ex.message, 'error'); } rerender();
+  on(el, 'click', '[data-status]', async (e, b) => {
+    const st = b.dataset.status; if (st === cur.status) return;
+    const msg = st === 'FINAL' ? 'Kunci instrumen sebagai FINAL? Butir tidak dapat diubah lagi pada versi ini; perubahan berikutnya lewat versi baru.' : `Ubah status ${cur.code} menjadi ${st}?`;
+    if (!(await confirmBox(msg))) return;
+    try { await api.put(`/api/admin/instruments/${cur.id}`, { status: st }); toast('Status instrumen diperbarui.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); }
   });
   on(el, 'click', '[data-tpl]', async () => { saveFile(new Blob([await kuesionerTemplate()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'Format-Kuesioner-BRIVANA-v2.xlsx'); toast('Format Excel diunduh.', 'success'); });
   on(el, 'click', '[data-export]', async () => {
@@ -196,17 +244,32 @@ function importModal(cur) {
 }
 
 // ================= 3. Survei =================
-async function survei(el) {
+const SV_STATUS = { TERBIT: 'Berjalan', DRAF: 'Draf', SELESAI: 'Selesai' };
+async function survei(el, query) {
   const [list, ins, aud] = await Promise.all([api.get('/api/admin/lab/surveys'), api.get('/api/admin/instruments'), api.get('/api/admin/event-audience')]);
-  el.innerHTML = html`<div class="stack"><div class="card"><div class="card-head"><div><h2 class="mb0">Survei pegawai</h2><p class="small muted mb0">Pulse survey singkat untuk menangkap kebutuhan pegawai di antara periode assessment. Jawaban anonim — hasil hanya tampil agregat bila responden ≥ batas anonimitas.</p></div>
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const daysLeft = (s) => (s.end_date ? Math.round((new Date(s.end_date + 'T00:00:00') - today) / 864e5) : null);
+  let flt = ['TERBIT', 'DRAF', 'SELESAI'].includes(query.f) ? query.f : '';
+  const cards = () => { const xs = list.filter((s) => !flt || s.status === flt);
+    return xs.length ? html`<div class="grid g2">${xs.map((s) => { const left = daysLeft(s);
+      return html`<div class="survey-card"><div class="row between"><span class="badge ${STATUS_BADGE[s.status]}">${SV_STATUS[s.status]}</span>
+          <span class="xs ${s.status === 'TERBIT' && left != null && left <= 3 ? 'down bold' : 'muted'}">${s.status === 'TERBIT' && left != null ? (left > 0 ? `berakhir ${left} hari lagi` : 'berakhir hari ini') : `${s.start_date ? fmtDate(s.start_date) : 'Segera'} – ${s.end_date ? fmtDate(s.end_date) : 'tanpa batas'}`}</span></div>
+        <h3 class="mb0 mt">${s.title}</h3>${s.description ? html`<p class="small muted mb0 clamp2">${s.description}</p>` : ''}
+        <div class="row gap wrap xs mt"><span>🎯 ${s.target_label}</span><span class="muted">· ${s.questions.length} pertanyaan</span></div>
+        <div class="sv-count mt"><b>${fmtNum(s.responses, 0)}</b> respons${s.responses < 5 && s.status !== 'DRAF' ? html` <span class="xs muted">· hasil tampil setelah ≥ 5 respons</span>` : ''}</div>
+        <div class="row gap mt">${s.status !== 'DRAF' ? html`<button class="btn sm" data-res="${s.id}">${icon('chart', 14)} Hasil</button>` : ''}<button class="btn sm ghost" data-edit="${s.id}">${icon('edit', 14)} ${s.status === 'DRAF' ? 'Lanjutkan' : 'Ubah'}</button>
+          ${s.status === 'TERBIT' ? html`<button class="btn sm ghost" data-close="${s.id}">Tutup</button>` : s.status === 'DRAF' ? html`<button class="btn sm primary" data-pub="${s.id}">Terbitkan</button>` : ''}
+          ${s.responses ? '' : html`<button class="btn sm ghost" data-del="${s.id}" aria-label="Hapus">${icon('trash', 14)}</button>`}</div></div>`; })}</div>`
+      : empty(list.length ? 'Tidak ada survei dengan status ini.' : 'Belum ada survei. Buat survei pertama untuk mendengar suara pegawai.', '🗳️'); };
+  const count = (k) => list.filter((s) => !k || s.status === k).length;
+  el.innerHTML = html`<div class="stack"><div class="card"><div class="card-head"><div><h2 class="mb0">Survei pegawai</h2><p class="small muted mb0">Pulse survey singkat di antara periode assessment. Jawaban anonim; hasil tampil agregat bila responden ≥ batas anonimitas. Survei otomatis ditutup setelah tanggal berakhir.</p></div>
       <button class="btn primary" data-new>${icon('plus', 18)} Survei baru</button></div>
-    ${list.length ? html`<div class="grid g2">${list.map((s) => html`<div class="survey-card"><div class="row between"><span class="badge ${STATUS_BADGE[s.status]}">${s.status === 'TERBIT' ? 'Berjalan' : s.status === 'SELESAI' ? 'Selesai' : 'Draf'}</span><span class="xs muted">${s.start_date ? fmtDate(s.start_date) : 'Segera'} – ${s.end_date ? fmtDate(s.end_date) : 'tanpa batas'}</span></div>
-        <h3 class="mb0 mt">${s.title}</h3><p class="small muted mb0">${s.description || ''}</p>
-        <div class="xs mt" style="color:var(--bri-700)">🎯 ${s.target_label}</div><div class="xs muted">${s.questions.length} pertanyaan · <b>${s.responses}</b> respons</div>
-        <div class="row gap mt"><button class="btn sm" data-res="${s.id}">${icon('chart', 14)} Hasil</button><button class="btn sm ghost" data-edit="${s.id}">${icon('edit', 14)} Ubah</button>
-          ${s.status === 'TERBIT' ? html`<button class="btn sm ghost" data-close="${s.id}">Tutup survei</button>` : s.status === 'DRAF' ? html`<button class="btn sm ghost" data-pub="${s.id}">Terbitkan</button>` : ''}
-          ${s.responses ? '' : html`<button class="btn sm ghost" data-del="${s.id}" aria-label="Hapus">${icon('trash', 14)}</button>`}</div></div>`)}</div>` : empty('Belum ada survei. Buat survei pertama untuk mendengar suara pegawai.', '🗳️')}</div></div>`;
+    <div class="seg-mini mb" role="group" aria-label="Filter status">${[['', 'Semua'], ['TERBIT', 'Berjalan'], ['DRAF', 'Draf'], ['SELESAI', 'Selesai']].map(([k, l]) => html`<button type="button" data-flt="${k}" class="${flt === k ? 'on' : ''}">${l} (${count(k)})</button>`)}</div>
+    <div data-cards>${cards()}</div></div></div>`;
+  on(el, 'click', '[data-flt]', (e, b) => { flt = b.dataset.flt; $$('[data-flt]', el).forEach((x) => x.classList.toggle('on', x === b)); $('[data-cards]', el).innerHTML = cards(); });
   on(el, 'click', '[data-new]', () => surveyEditor(null, ins, aud));
+  if (query.new) surveyEditor(null, ins, aud);
+
   on(el, 'click', '[data-edit]', (e, b) => surveyEditor(list.find((x) => x.id === Number(b.dataset.edit)), ins, aud));
   on(el, 'click', '[data-res]', (e, b) => surveyResults(Number(b.dataset.res)));
   const setStatus = async (id, status, msg) => { try { await api.put(`/api/admin/lab/surveys/${id}`, { status, notify: status === 'TERBIT' }); toast(msg, 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } };
@@ -280,46 +343,82 @@ async function surveyResults(id) {
     <p class="xs muted mt mb0">Responden yang menarik persetujuan penggunaan data dikecualikan. Jawaban teks diacak & tanpa identitas.</p>`, { size: 'lg', label: 'Hasil survei' });
 }
 
-// ================= 4. Piloting & riset =================
+// ================= 4. Analisis butir (data respons sistem) =================
 async function riset(el, query) {
   const ins = await api.get('/api/admin/instruments');
   const code = query.i || 'WBA-34'; const period = query.period || ''; const target = query.target || '';
   const d = await api.get(`/api/admin/research/summary?instrument=${encodeURIComponent(code)}&period=${period}&target=${target}`);
-  const alphaBadge = (a) => (a == null ? html`<span class="badge gray">n/a</span>` : a >= 0.7 ? html`<span class="badge ok">α ${a}</span>` : a >= 0.6 ? html`<span class="badge mid">α ${a}</span>` : html`<span class="badge low">α ${a}</span>`);
-  const red = (cond) => (cond ? 'color:var(--low);font-weight:800' : '');
+  const ready = Object.fromEntries(d.readiness.map((r) => [r.key, r]));
+  const f = { scale: '', show: query.only === 'PRIORITAS' ? 'PRIORITAS' : 'ISSUE' };
+  const all = d.dims.flatMap((x) => x.items.filter((i) => !i.noData).map((i) => ({ ...i, scale: x.scale, scaleLabel: x.label, dimension: x.dimension, scaleAlpha: x.alpha })));
+  const fresh = d.dims.flatMap((x) => x.items.filter((i) => i.noData));
+  const sev = { PRIORITAS: 0, PANTAU: 1 };
+  const pri = all.filter((i) => i.severity === 'PRIORITAS').length; const watch = all.filter((i) => i.severity === 'PANTAU').length;
+  const alphas = d.dims.filter((x) => x.alpha != null);
+  const n2 = (v) => (v == null ? '—' : fmtNum(v, 2));
+  const pill = (ok, label, det) => html`<div class="q-pill ${ok ? 'ok' : 'warn'}"><span>${ok ? '✓' : '!'}</span><div><b class="small">${label}</b><div class="xs muted">${det}</div></div></div>`;
+  const alphaBar = (a) => (a == null ? html`<span class="xs muted">n/a</span>` : html`<div class="a-bar" title="α ${n2(a)} (acuan 0,70)"><span style="width:${Math.max(0, Math.min(100, a * 100))}%;background:${a >= 0.7 ? '#1E8E5A' : a >= 0.6 ? '#E0A21A' : '#C93C3C'}"></span><i style="left:70%"></i></div><b class="small ${a < 0.7 ? 'down' : ''}">${n2(a)}</b>`);
+  const red = (c) => (c ? 'down bold' : '');
+
+  function itemRows() {
+    const list = all.filter((i) => (!f.scale || i.scale === f.scale) && (f.show === 'ALL' || (f.show === 'ISSUE' ? i.severity : i.severity === 'PRIORITAS')))
+      .sort((a, b) => (sev[a.severity] ?? 2) - (sev[b.severity] ?? 2) || (a.citc ?? 1) - (b.citc ?? 1));
+    return list.length ? html`${list.map((i) => html`<tr><td class="nowrap"><code>${i.code}</code>${i.reverse ? html` <span class="leaf">R</span>` : ''}</td><td class="small">${i.indicator ? html`<b>${i.indicator}</b><br>` : ''}${i.text}</td><td class="xs">${i.scaleLabel}</td>
+      <td class="num">${n2(i.mean)}</td><td class="num">${n2(i.sd)}</td><td class="num ${red(i.citc != null && i.citc < 0.3)}">${n2(i.citc)}</td><td class="num ${red(i.issues?.some((z) => z.code === 'ALPHA'))}">${n2(i.alphaIfDeleted)}</td>
+      <td class="num ${red(i.floor > 40)}">${fmtNum(i.floor, 1)}%</td><td class="num ${red(i.ceiling > 40)}">${fmtNum(i.ceiling, 1)}%</td>
+      <td>${i.severity ? html`<span class="badge ${i.severity === 'PRIORITAS' ? 'low' : 'gray'}">${i.severity === 'PRIORITAS' ? 'Prioritas' : 'Pantau'}</span><div class="xs muted">${i.issues.map((z) => z.label).join(' · ')}</div>` : html`<span class="badge ok">Baik</span>`}</td></tr>`)}`
+      : html`<tr><td colspan="10">${empty(f.show === 'ALL' ? 'Tidak ada butir.' : 'Tidak ada butir bermasalah pada pilihan ini. 👍')}</td></tr>`;
+  }
   el.innerHTML = html`<div class="stack">
     <div class="card pad-sm"><div class="row gap wrap"><label class="small">Instrumen <select data-i style="width:auto">${ins.map((i) => html`<option value="${i.code}" ${i.code === code ? 'selected' : ''}>${i.name} (${i.code})</option>`)}</select></label>
       <label class="small">Periode <select data-p style="width:auto"><option value="">Semua</option>${d.periods.map((p) => html`<option ${p === period ? 'selected' : ''}>${p}</option>`)}</select></label>
-      <label class="small">Target sampel <input data-t type="number" min="10" max="100000" value="${d.target}" style="width:110px"></label>
+      <label class="small">Target sampel <input data-t type="number" min="10" max="100000" value="${d.target}" style="width:100px"></label>
       <span class="badge ${STATUS_BADGE[d.instrument.status]}">${d.instrument.status} · v${d.instrument.version}</span><span class="spacer"></span>
-      <button class="btn primary sm" data-export>${icon('download', 16)} Data anonim (CSV)</button><button class="btn sm" data-codebook>${icon('file', 16)} Codebook (CSV)</button><button class="btn sm ghost" data-tpl>${icon('file', 16)} Format Excel</button></div></div>
+      <button class="btn sm" data-xls>${icon('download', 16)} Analisis (Excel)</button><button class="btn primary sm" data-export>${icon('download', 16)} Data anonim (CSV)</button><button class="btn sm ghost" data-codebook>${icon('file', 16)} Codebook</button></div></div>
+
+    <div class="q-pills">
+      ${pill(ready.sample.ok, `${fmtNum(d.n, 0)} responden`, `target ${fmtNum(d.target, 0)} · ${ready.sample.progress}%`)}
+      ${pill(alphas.length && alphas.every((x) => x.alpha >= 0.7), `${alphas.filter((x) => x.alpha >= 0.7).length}/${d.dims.length} rincian reliabel`, 'α ≥ 0,70')}
+      ${pill(!pri, pri ? `${pri} butir prioritas revisi` : 'Tanpa butir prioritas', `${watch} butir dipantau`)}
+      ${pill(ready.coverage.ok, ready.coverage.ok ? 'Sampel merata' : 'Ada kelompok kecil', `kelompok < ${d.minN} disembunyikan`)}
+      ${pill(d.dims.every((x) => x.k >= 3), d.dims.every((x) => x.k >= 3) ? 'Butir per rincian cukup' : 'Ada rincian < 3 butir', 'α kurang stabil bila butir sedikit')}</div>
+
     <div class="grid g-main">
-      <div class="card"><h3>Kesiapan instrumen</h3><ul class="lab-ready">${d.readiness.map((r) => html`<li class="${r.ok ? 'ok' : ''}"><span>${r.ok ? '✓' : '!'}</span><div><b class="small">${r.label}</b><div class="xs muted">${r.detail}</div>${r.progress != null ? html`<div class="pbar mt"><span style="width:${r.progress}%"></span></div>` : ''}</div></li>`)}</ul></div>
-      <div class="card"><h3>Cakupan sampel</h3><p class="xs muted">Kelompok &lt; ${d.minN} responden disembunyikan.</p>${[['gender', 'Jenis kelamin'], ['age', 'Usia'], ['tenure', 'Masa kerja'], ['region', 'Wilayah']].map(([k, l]) => html`<div class="small mt"><b>${l}</b></div><div class="row gap wrap">${d.coverage[k].map((g) => html`<span class="leaf">${g.group}: ${g.n ?? '<' + d.minN}</span>`)}</div>`)}
-        <p class="small mt mb0"><b>${fmtNum(d.n, 0)}</b> responden dianalisis.</p></div></div>
-    <div class="grid g4">${d.dims.map((x) => html`<div class="card stat"><div class="row between"><b style="color:${DIMX(x.dimension).color}">${x.label}</b>${alphaBadge(x.alpha)}</div><div class="l mt">${x.k} butir · n=${x.n}</div></div>`)}</div>
-    ${d.flagged.length ? html`<div class="card"><h3>Kandidat revisi butir (${d.flagged.length})</h3><p class="small muted">Bahas pada expert judgement: perbaiki redaksi, ganti, atau nonaktifkan di versi berikutnya.</p><ul class="small">${d.flagged.map((i) => html`<li><code>${i.code}</code> (${i.scaleLabel || dimLabel(i.dimension)}) — ${i.text}<span class="xs muted"> · r=${i.citc} · floor ${i.floor}% · ceiling ${i.ceiling}%</span></li>`)}</ul></div>` : ''}
-    ${d.dims.map((x) => html`<div class="card"><h3 style="color:${DIMX(x.dimension).color}">${x.label} <span class="xs muted">· ${DIMX(x.dimension).label}</span> — analisis butir</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kode</th><th>Butir</th><th class="num">Mean</th><th class="num">SD</th><th class="num">r item-total</th><th class="num">α jika dihapus</th><th class="num">Floor (1)</th><th class="num">Ceiling (${x.points || 5})</th></tr></thead><tbody>
-      ${x.items.map((i) => i.noData ? html`<tr style="opacity:.6"><td><code>${i.code}</code></td><td class="small">${i.text}</td><td colspan="6" class="xs muted">Butir baru — belum ada jawaban, belum dianalisis</td></tr>` : html`<tr><td><code>${i.code}</code>${i.reverse ? html` <span class="leaf">R</span>` : ''}${i.redFlag ? html` <span class="badge low xs">red flag</span>` : ''}</td><td class="small">${i.text}</td><td class="num">${i.mean}</td><td class="num">${i.sd}</td>
-        <td class="num" style="${red(i.citc != null && i.citc < 0.3)}">${i.citc}</td><td class="num" style="${red(i.alphaIfDeleted != null && x.alpha != null && i.alphaIfDeleted > x.alpha)}">${i.alphaIfDeleted}</td><td class="num" style="${red(i.floor > 15)}">${i.floor ?? '-'}%</td><td class="num" style="${red(i.ceiling > 15)}">${i.ceiling ?? '-'}%</td></tr>`)}</tbody></table></div></div>`)}
-    <details class="card"><summary><b>Panduan protokol riset & piloting</b></summary><ol class="small mt">
-      <li><b>Tujuan & hipotesis</b> — rumuskan konstruk yang diukur per aspek (Physic, Soul, Social, Financial) dan indikatornya.</li>
-      <li><b>Etika & persetujuan</b> — hanya data pegawai yang memberi persetujuan; penarikan persetujuan otomatis mengecualikan data. Ekspor memakai ID pseudonim.</li>
-      <li><b>Expert judgement</b> — minimal 3 pakar menilai relevansi butir (mis. Content Validity Index ≥ 0,78), keterbacaan, dan bias.</li>
-      <li><b>Uji keterbacaan</b> — 10–20 pegawai lintas unit membaca butir; catat istilah yang membingungkan.</li>
-      <li><b>Piloting</b> — sampel ≥ 5–10 × jumlah butir, tersebar lintas jenis kelamin, usia, masa kerja, dan wilayah.</li>
-      <li><b>Reliabilitas</b> — α ≥ 0,70 per dimensi; tinjau butir dengan r item-total &lt; 0,30 atau floor/ceiling &gt; 15%.</li>
-      <li><b>Validitas konstruk</b> — ekspor data anonim + codebook untuk CFA (R lavaan / JASP / Mplus); periksa CFI ≥ 0,90, RMSEA ≤ 0,08.</li>
-      <li><b>Norma & cut-off</b> — tetapkan batas kategori berdasarkan distribusi skor & pertimbangan klinis HSC, lalu atur di Parameter.</li>
-      <li><b>Finalisasi</b> — kunci FINAL; perubahan berikutnya lewat versi baru agar tren antar-periode sebanding.</li></ol></details>
+      <section class="card"><div class="card-head"><div><h3 class="mb0">Reliabilitas per rincian aspek</h3><p class="xs muted mb0">Klik baris untuk melihat butirnya. Garis tipis = acuan 0,70.</p></div></div>
+        <div class="tbl-wrap"><table class="tbl rel-tbl"><thead><tr><th>Rincian</th><th class="num">Butir</th><th class="num">n</th><th style="min-width:170px">α Cronbach</th><th class="num">Prioritas</th><th class="num">Pantau</th></tr></thead><tbody>
+        ${[...d.dims].sort((a, b) => ASPECT_ORDER.indexOf(a.dimension) - ASPECT_ORDER.indexOf(b.dimension)).map((x) => html`<tr data-scale="${x.scale}" class="clickable" tabindex="0"><td><b class="small" style="color:${DIMX(x.dimension).color}">${x.label}</b><div class="xs muted">${DIMX(x.dimension).happy}</div></td><td class="num">${x.k}${x.k < 3 ? html` <span class="xs muted" title="α cenderung rendah pada skala 2 butir">⚠</span>` : ''}</td><td class="num">${fmtNum(x.n, 0)}</td>
+          <td><div class="row gap nowrap">${alphaBar(x.alpha)}</div></td><td class="num">${x.items.filter((i) => i.severity === 'PRIORITAS').length || ''}</td><td class="num">${x.items.filter((i) => i.severity === 'PANTAU').length || ''}</td></tr>`)}</tbody></table></div></section>
+      <section class="card"><h3>Cakupan sampel</h3><p class="xs muted">Kelompok &lt; ${d.minN} responden disembunyikan.</p>
+        ${[['gender', 'Jenis kelamin'], ['age', 'Usia'], ['tenure', 'Masa kerja'], ['region', 'Wilayah']].map(([k, l]) => { const g = d.coverage[k]; const tot = g.reduce((s, x) => s + (x.n || 0), 0) || 1;
+          return html`<div class="small mt"><b>${l}</b></div><div class="cov-bar">${g.map((x, i) => html`<span style="flex:${x.n || 1};background:${['#0A7BD8', '#3F86CF', '#8DB8E6', '#F37021', '#1E8E5A'][i % 5]}" title="${x.group}: ${x.n ?? '< ' + d.minN}">${x.n && x.n / tot > 0.12 ? x.group : ''}</span>`)}</div>
+            <div class="xs muted">${g.map((x) => `${x.group} ${x.n == null ? `< ${d.minN}` : fmtNum(x.n, 0)}`).join(' · ')}</div>`; })}</section></div>
+
+    <section class="card"><div class="card-head"><div><h3 class="mb0">Analisis butir</h3><p class="xs muted mb0"><b>Prioritas</b>: r item-total &lt; 0,30 atau α naik ≥ 0,01 bila butir dihapus — bahas di telaah pakar. <b>Pantau</b>: &gt; 40% jawaban di skor terendah/tertinggi.</p></div></div>
+      <div class="row gap wrap unit-filter mb"><label class="small">Rincian <select data-ff="scale" style="width:auto"><option value="">Semua</option>${d.dims.map((x) => html`<option value="${x.scale}">${x.label}</option>`)}</select></label>
+        <div class="seg-mini" role="group" aria-label="Tampilkan">${[['ISSUE', `Perlu perhatian (${pri + watch})`], ['PRIORITAS', `Prioritas (${pri})`], ['ALL', `Semua (${all.length})`]].map(([v, l]) => html`<button type="button" data-show="${v}" class="${f.show === v ? 'on' : ''}">${l}</button>`)}</div></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kode</th><th>Butir</th><th>Rincian</th><th class="num">Mean</th><th class="num">SD</th><th class="num">r item-total</th><th class="num">α jika dihapus</th><th class="num">Lantai</th><th class="num">Atap</th><th>Catatan</th></tr></thead><tbody data-items>${itemRows()}</tbody></table></div>
+      ${fresh.length ? html`<p class="xs muted mb0 mt">${fresh.length} butir baru belum memiliki jawaban: ${fresh.map((i) => i.code).join(', ')}.</p>` : ''}</section>
   </div>`;
-  const go = (extra = {}) => { const q = { i: $('[data-i]', el).value, period: $('[data-p]', el).value, target: $('[data-t]', el).value, ...extra }; location.hash = `#/ctr/lab?tab=riset&i=${encodeURIComponent(q.i)}&period=${q.period}&target=${q.target}`; };
+  const redraw = () => { $('[data-items]', el).innerHTML = itemRows(); $$('[data-show]', el).forEach((b) => b.classList.toggle('on', b.dataset.show === f.show)); };
+  const go = (extra = {}) => { const x = { i: $('[data-i]', el).value, period: $('[data-p]', el).value, target: $('[data-t]', el).value, ...extra }; location.hash = `#/ctr/lab?tab=riset&i=${encodeURIComponent(x.i)}&period=${x.period}&target=${x.target}`; };
   on(el, 'change', '[data-i]', () => go({ period: '' }));
   on(el, 'change', '[data-p]', () => go());
   on(el, 'change', '[data-t]', () => go());
+  on(el, 'change', '[data-ff="scale"]', (e, s) => { f.scale = s.value; redraw(); });
+  on(el, 'click', '[data-show]', (e, b) => { f.show = b.dataset.show; redraw(); });
+  const pickScale = (r) => { f.scale = r.dataset.scale; f.show = 'ALL'; $('[data-ff="scale"]', el).value = f.scale; redraw(); $('[data-items]', el).closest('section').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  on(el, 'click', '[data-scale]', (e, r) => pickScale(r));
+  on(el, 'keydown', '[data-scale]', (e, r) => { if (e.key === 'Enter') pickScale(r); });
   on(el, 'click', '[data-export]', () => download(`/api/admin/research/export.csv?instrument=${encodeURIComponent(code)}&period=${period}`));
   on(el, 'click', '[data-codebook]', () => download(`/api/admin/lab/codebook.csv?instrument=${encodeURIComponent(code)}`));
-  on(el, 'click', '[data-tpl]', async () => saveFile(new Blob([await kuesionerTemplate()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'Format-Kuesioner-BRIVANA-v2.xlsx'));
+  on(el, 'click', '[data-xls]', async () => {
+    const sheets = [
+      { name: 'Info', titleRows: [0], widths: [24, 70], rows: [['Analisis butir'], ['Instrumen', `${d.instrument.name} (${d.instrument.code} v${d.instrument.version})`], ['Periode', period || 'Semua'], ['Responden', d.n], ['Kriteria', 'Prioritas: r item-total < 0,30 atau α naik ≥ 0,01 bila dihapus; Pantau: > 40% jawaban ekstrem'], ['Catatan', 'Statistik agregat dari pegawai yang memberi persetujuan.']] },
+      { name: 'Reliabilitas', header: true, widths: [36, 10, 10, 10], rows: [['Rincian', 'Butir', 'n', 'Alpha'], ...d.dims.map((x) => [x.label, x.k, x.n, x.alpha ?? ''])] },
+      { name: 'Butir', header: true, widths: [10, 60, 30, 10, 10, 12, 12, 10, 10, 12, 40], rows: [['Kode', 'Butir', 'Rincian', 'Mean', 'SD', 'r item-total', 'Alpha jika dihapus', '% lantai', '% atap', 'Status', 'Catatan'],
+        ...all.map((i) => [i.code, i.text, i.scaleLabel, i.mean, i.sd, i.citc ?? '', i.alphaIfDeleted ?? '', i.floor, i.ceiling, i.severity || 'BAIK', (i.issues || []).map((z) => z.label).join('; ')])] }];
+    saveFile(new Blob([await writeXlsx(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Analisis-Butir-${d.instrument.code}${period ? '-' + period : ''}.xlsx`);
+  });
 }
 
 // ================= 5. Parameter & aturan (intuitif) =================

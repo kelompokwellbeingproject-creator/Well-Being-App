@@ -233,6 +233,15 @@ router.put('/instruments/:id', SUPER, (req, res) => {
   const b = { ...i, ...req.body };
   if (!['DRAFT', 'PILOT', 'FINAL'].includes(b.status)) return res.status(400).json({ error: 'Status tidak valid.' });
   if (i.status === 'FINAL' && b.status !== 'FINAL') return res.status(409).json({ error: 'Instrumen FINAL tidak dapat dikembalikan ke DRAFT/PILOT. Buat versi baru.' });
+  // Naik ke PILOT/FINAL hanya bila instrumen layak diujikan: ada butir aktif, setiap rincian aspek ≥ 2 butir aktif, dan setiap butir bertanya.
+  if (b.status !== i.status && ['PILOT', 'FINAL'].includes(b.status)) {
+    const its = db.all('SELECT code, text, facet, dimension FROM items WHERE instrument_id=? AND is_active=1', i.id);
+    if (!its.length) return res.status(409).json({ error: 'Instrumen belum memiliki butir aktif.' });
+    const per = {}; its.forEach((x) => { const k = x.facet || x.dimension; per[k] = (per[k] || 0) + 1; });
+    const thin = Object.entries(per).filter(([, n]) => n < 2).map(([k]) => k);
+    if (thin.length) return res.status(409).json({ error: `Setiap rincian aspek perlu minimal 2 butir aktif agar reliabilitas dapat dihitung. Kurang: ${thin.join(', ')}.` });
+    if (its.some((x) => !String(x.text || '').trim())) return res.status(409).json({ error: 'Masih ada butir tanpa teks pertanyaan.' });
+  }
   if (b.is_active === false && params.str('periodic_instrument') === i.code) return res.status(409).json({ error: 'Instrumen ini dipakai untuk pengisian periodik. Ganti parameter instrumen periodik terlebih dahulu.' });
   db.run('UPDATE instruments SET name=?, version=?, status=?, description=?, is_active=? WHERE id=?', b.name, b.version, b.status, b.description, b.is_active ? 1 : 0, i.id);
   audit(req, 'INSTRUMENT_UPDATE', null, { id: i.id, status: b.status, version: b.version }); res.json({ ok: true });

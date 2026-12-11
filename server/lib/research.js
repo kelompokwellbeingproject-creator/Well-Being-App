@@ -6,6 +6,8 @@ const R = require('./rules');
 const A = require('./analytics');
 const S = require('./stats');
 
+const ITEM_EXTREME = 40; // % jawaban ekstrem per butir yang dianggap efek lantai/atap
+
 function researchRows(code, period) {
   const ins = db.get('SELECT * FROM instruments WHERE code=?', code);
   if (!ins) return null;
@@ -58,13 +60,25 @@ function summary(code, period, { target } = {}) {
   };
   const k = d.items.filter((i) => i.is_active).length;
   const tgt = target || Math.max(100, k * 5);
-  const flagged = dims.flatMap((x) => x.items.filter((i) => (i.citc != null && i.citc < 0.3) || (i.alphaIfDeleted != null && x.alpha != null && i.alphaIfDeleted > x.alpha) || (i.floor != null && i.floor > 15) || (i.ceiling != null && i.ceiling > 15)).map((i) => ({ ...i, dimension: x.dimension, scale: x.scale, scaleLabel: x.label })));
+  // Kualitas butir, dua tingkat:
+  //  PRIORITAS — r item-total < 0,30 atau α naik ≥ 0,01 bila butir dihapus (butir melemahkan skala).
+  //  PANTAU    — > 40% responden di jawaban terendah/tertinggi (efek lantai/atap pada skala 4–5 poin).
+  for (const x of dims) for (const i of x.items) {
+    if (i.noData) continue;
+    const iss = [];
+    if (i.citc != null && i.citc < 0.3) iss.push({ code: 'CITC', label: 'r item-total < 0,30', severity: 'PRIORITAS' });
+    if (i.alphaIfDeleted != null && x.alpha != null && i.alphaIfDeleted - x.alpha >= 0.01) iss.push({ code: 'ALPHA', label: 'α naik bila dihapus', severity: 'PRIORITAS' });
+    if (i.floor != null && i.floor > ITEM_EXTREME) iss.push({ code: 'FLOOR', label: `lantai ${String(i.floor).replace('.', ',')}%`, severity: 'PANTAU' });
+    if (i.ceiling != null && i.ceiling > ITEM_EXTREME) iss.push({ code: 'CEILING', label: `atap ${String(i.ceiling).replace('.', ',')}%`, severity: 'PANTAU' });
+    i.issues = iss; i.severity = iss.some((z) => z.severity === 'PRIORITAS') ? 'PRIORITAS' : iss.length ? 'PANTAU' : null;
+  }
+  const flagged = dims.flatMap((x) => x.items.filter((i) => i.severity).map((i) => ({ ...i, dimension: x.dimension, scale: x.scale, scaleLabel: x.label })));
   const alphas = dims.filter((x) => x.alpha != null);
   const readiness = [
     { key: 'items', label: 'Butir per (sub)dimensi cukup (≥ 3)', ok: dims.every((x) => x.k >= 3), detail: dims.map((x) => `${x.scale} ${x.k}`).join(' · ') },
     { key: 'sample', label: `Ukuran sampel mencapai target (${tgt})`, ok: d.rows.length >= tgt, detail: `${d.rows.length} dari ${tgt} responden (${Math.min(100, Math.round((d.rows.length / tgt) * 100))}%)`, progress: Math.min(100, Math.round((d.rows.length / tgt) * 100)) },
     { key: 'alpha', label: 'Reliabilitas setiap (sub)dimensi α ≥ 0,70', ok: alphas.length === dims.length && alphas.every((x) => x.alpha >= 0.7), detail: dims.map((x) => `${x.scale} ${x.alpha ?? '-'}`).join(' · ') },
-    { key: 'items-quality', label: 'Tidak ada butir bermasalah (r < 0,30, α naik bila dihapus, floor/ceiling > 15%)', ok: flagged.length === 0, detail: flagged.length ? `${flagged.length} butir kandidat revisi` : 'Semua butir memenuhi' },
+    { key: 'items-quality', label: 'Tidak ada butir prioritas revisi (r < 0,30 atau α naik bila dihapus)', ok: !flagged.some((i) => i.severity === 'PRIORITAS'), detail: flagged.length ? `${flagged.filter((i) => i.severity === 'PRIORITAS').length} prioritas · ${flagged.filter((i) => i.severity === 'PANTAU').length} dipantau` : 'Semua butir memenuhi' },
     { key: 'coverage', label: 'Cakupan kelompok merata (semua kelompok ≥ n minimal)', ok: Object.values(coverage).every((g) => g.every((x) => x.n != null)), detail: 'Lihat tabel cakupan sampel' },
     { key: 'final', label: 'Instrumen dikunci FINAL setelah expert judgement', ok: d.ins.status === 'FINAL', detail: `Status saat ini ${d.ins.status}` },
   ];

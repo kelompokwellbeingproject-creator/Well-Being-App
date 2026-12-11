@@ -113,6 +113,7 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | POST | /instruments/:id/items/import `{rows, mode: append\|upsert, dryRun}` | Impor butir dari Excel/CSV (divalidasi per baris; dry-run untuk pratinjau) |
 | POST | /instruments/:id/version `{version, name}` | Salin instrumen menjadi versi baru (DRAFT) |
 | GET | /codebook.csv?instrument= | Kamus data riset |
+| GET | /overview | Ringkasan kerja Instrumen & Riset: kondisi instrumen, daftar tindak lanjut, aktivitas terbaru (agregat) |
 | GET | /pilots | `{minN, schema, datasets}` daftar dataset hasil piloting |
 | GET | /pilots/:id | Dataset agregat (ambang anonimitas terkini ditegakkan ulang) · audit `PILOT_VIEW` |
 | POST | /pilots | Simpan dataset agregat `BRIVANA-PILOT v1` hasil olahan peramban; server memvalidasi ulang & membuang kelompok/unit n < minimal + supresi komplementer · audit `PILOT_UPLOAD` |

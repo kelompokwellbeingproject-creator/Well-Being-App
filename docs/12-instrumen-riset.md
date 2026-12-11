@@ -1,14 +1,24 @@
 # 12 · Instrumen & Riset (menu gabungan CTR)
 
-Menu **Instrumen & Riset** menggabungkan *Piloting & Riset*, *Instrumen*, dan *Parameter & Aturan* menjadi satu tempat kerja dengan 5 tab.
+Menu **Instrumen & Riset** adalah pusat kerja CTR untuk instrumen, analisis, survei, dan parameter. Tidak lagi menampilkan alur/tahap pengerjaan assessment; yang ditampilkan adalah **apa yang perlu ditindaklanjuti**.
 
 | Tab | Untuk apa |
 |---|---|
-| Ringkasan | Peta kerja 7 tahap riset instrumen (rancang butir → expert judgement → piloting → reliabilitas → revisi → finalisasi → implementasi periodik) dengan status otomatis & tautan ke tempat mengerjakannya |
-| Instrumen & Butir | Kelola butir: **Tambah soal** (indikator, pertanyaan, tips, arah, red flag), **Unggah Excel/CSV**, unduh format, ekspor butir, pratinjau kuesioner, status DRAFT/PILOT/FINAL, **Buat versi baru** |
-| Survei | Pulse survey bertarget (jenis unit kerja / tahap karier), tipe pertanyaan Skala 1–5 · Pilihan · Isian teks, ambil dari bank butir atau impor Excel, hasil agregat |
-| Piloting & Riset | Kesiapan instrumen, cakupan sampel, α per dimensi, analisis butir (r item-total, α jika dihapus, floor/ceiling), kandidat revisi, ekspor data anonim + codebook, panduan protokol riset |
-| Parameter & Aturan | Parameter dikelompokkan dengan penjelasan dampak, slider, nilai bawaan + tombol kembalikan, pencarian, visual batas kategori, tinjau perubahan sebelum simpan; peta rekomendasi (pilih & urutkan program); penjadwal notifikasi |
+| Ringkasan | **Perlu ditindaklanjuti** (otomatis: butir prioritas revisi, rincian α < 0,70, instrumen DRAFT, survei berakhir ≤ 7 hari, draf survei, hasil survei siap dibaca) · **Sekilas** (instrumen aktif, respons, survei berjalan, dataset piloting + tombol cepat) · **Kondisi instrumen** (pemakaian triwulan/mini, butir aktif, respons, rincian reliabel, butir prioritas/pantau) · **Aktivitas terbaru** (dari audit). Satu panggilan `GET /api/admin/lab/overview` |
+| Instrumen & Butir | Daftar butir dikelompokkan **aspek → rincian** (dengan α rincian), kolom ringkas (kode, indikator & pertanyaan, skala, arah, kualitas). **Cari**, filter rincian, filter kualitas (Prioritas/Pantau), sembunyikan nonaktif. Status lewat **stepper DRAFT → PILOT → FINAL** (dengan konfirmasi). Tambah soal, unggah Excel/CSV, pratinjau, versi baru, format & ekspor |
+| Analisis Butir | Ringkasan kualitas (sampel, rincian reliabel, butir prioritas, sebaran sampel, jumlah butir per rincian) · tabel **reliabilitas per rincian** (batang α dengan garis acuan 0,70; klik untuk melihat butirnya) · **cakupan sampel** (batang proporsi) · **analisis butir** dengan filter *Perlu perhatian / Prioritas / Semua*. Unduh **Analisis (Excel)**, data anonim (CSV), codebook |
+| Hasil Piloting | Unggah workbook piloting & daftar dataset (lihat [14](14-hasil-piloting.md)) |
+| Survei | Filter *Semua / Berjalan / Draf / Selesai*, sisa hari, jumlah respons; editor & hasil agregat. Survei **ditutup otomatis** oleh penjadwal setelah tanggal berakhir (`surveyClose`) |
+| Parameter & Aturan | Parameter dengan penjelasan dampak, peta rekomendasi, penjadwal notifikasi |
+
+### Kriteria kualitas butir
+- **Prioritas** — r item-total < 0,30, atau α rincian naik ≥ 0,01 bila butir dihapus. Bahas di telaah pakar; perbaiki/ganti di versi baru.
+- **Pantau** — > 40% responden memilih skor terendah (lantai) atau tertinggi (atap). Pada skala 4 poin, ambang lama 15% terlalu sensitif (26 dari 34 butir tertandai) sehingga menutupi butir yang benar-benar bermasalah.
+- Rincian dengan 2 butir diberi tanda ⚠: α cenderung rendah pada skala sangat pendek.
+
+### Aturan proses
+- Naik ke **PILOT/FINAL** hanya bila setiap rincian aspek punya ≥ 2 butir aktif dan semua butir bertanya (server menolak dengan 409 dan menyebut rincian yang kurang).
+- FINAL terkunci; perubahan lewat **Buat versi baru**. Instrumen periodik/mini harus aktif & berstatus PILOT/FINAL.
 
 ## Format Kuesioner BRIVANA v2 (berkelanjutan)
 File `.xlsx` dari tombol **Unduh format Excel** berisi sheet **Butir** (dengan daftar pilihan/dropdown), **Petunjuk**, dan **Referensi**. Satu format dipakai untuk instrumen dan survei.

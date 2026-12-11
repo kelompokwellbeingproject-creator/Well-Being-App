@@ -62,6 +62,6 @@ Prinsip: hanya data agregat (unit kecil tetap "disembunyikan"), teks panjang dip
 
 - **Laporan TW**: tombol **Pratinjau PowerPoint** menampilkan seluruh slide (latar template resmi, navigasi panah & thumbnail) sebelum mengunduh.
 - **Program**: tampilan **Katalog** (kartu per aspek) dan **Tabel**.
-- **Instrumen & Riset** (CTR): satu menu dengan tab Ringkasan · Instrumen & Butir · Survei · Piloting & Riset · Parameter & Aturan (lihat docs/12).
+- **Instrumen & Riset** (CTR): satu menu dengan tab Ringkasan (perlu ditindaklanjuti) · Instrumen & Butir · Analisis Butir · Hasil Piloting · Survei · Parameter & Aturan (lihat docs/12).
 - **Laporan Wellbeing Pribadi** (pegawai, `#/my-report`): booklet A4 bergaya BRIVANA ±12 halaman — sampul sapaan ("Halo, Nama!"), kondisimu saat ini (label pesan utama, skor 4 aspek, cuaca hati 30 hari, kekuatan vs yang perlu dirawat), peta 4 aspek (tabel skor, grafik perkembangan, cara membaca skor), konteks kerjamu (tuntutan & sumber daya kerja, tidak masuk skor), satu halaman per aspek sesuai prioritas (pesan utama, makna, rincian aspek beserta makna & langkahnya, kekuatan, indikator & tips, langkah awal, program & kegiatan BRI), Wellbeing Self-Care + kurva tekanan, rencana 30 hari, ke mana mencari bantuan (layanan internal + kontak darurat), dan penutup. Tombol **Unduh PDF** (cetak A4 tanpa margin). Laporan bukan diagnosis dan bersifat rahasia.
 - **Survei pegawai**: kartu di beranda → `#/survey/:id` (skala 1–5 berupa tombol besar, pilihan, isian).
