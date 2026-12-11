@@ -45,8 +45,11 @@ const swapServerModules = {
 `);
   let html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
   fs.copyFileSync(path.join(pub, 'manifest.webmanifest'), path.join(OUT, 'manifest.webmanifest'));
+  // Penanda versi (hash isi) agar browser tidak memakai CSS/JS lama dari cache setelah deploy baru.
+  const hash = (f) => require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(OUT, f))).digest('hex').slice(0, 10);
   html = html
-    .replace('<script type="module" src="js/app.js"></script>', '<script src="app.js" defer></script>')
+    .replace('<script type="module" src="js/app.js"></script>', `<script src="app.js?v=${hash('app.js')}" defer></script>`)
+    .replace('href="css/app.css"', `href="css/app.css?v=${hash('css/app.css')}"`)
     .replace('<title>BRIVANA — Your Journey to Better Living</title>', '<title>BRIVANA (Demo)</title>');
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
