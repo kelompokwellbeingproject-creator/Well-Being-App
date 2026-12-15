@@ -30,20 +30,19 @@ export async function login(root) {
         <h1 class="auth-title">Selamat datang di <span>BRIVANA</span></h1>
         <p class="auth-sub">Ruang tumbuh yang teduh untuk merawat diri — fisik, mental, sosial, dan finansial.</p>
       </header>
-      <div class="hero-mascots auth-mascots" aria-hidden="true">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.18}s" title="${DIM[d].happy}">${mascot(d, 64)}<small>${DIM[d].happy.replace('Happy ', '')}</small></div>`)}</div>
       <div class="speech" aria-live="polite"><span data-speech></span><i class="caret" aria-hidden="true"></i></div>
       <form novalidate class="auth-card">
+        <div class="hero-mascots auth-mascots" aria-hidden="true">${DIMS.map((d, n) => html`<div class="m-wrap" style="--delay:${n * 0.18}s" title="${DIM[d].happy}">${mascot(d, 52)}</div>`)}</div>
         <h2>Masuk ke akunmu</h2>
-        <p class="muted small">Gunakan Personal Number (PN) dan password yang sama dengan SSO BRI. Admin CTR/RO masuk dengan ID akun fungsional (8 digit).</p>
+        <p class="muted small mb0">Pakai Personal Number (PN) & password SSO BRI. Admin CTR/RO: ID akun fungsional.</p>
         <label class="field"><span>Personal Number / ID akun fungsional (8 digit)</span><input name="pn" inputmode="numeric" autocomplete="username" maxlength="8" pattern="\\d{8}" required placeholder="contoh: 12345678" autofocus></label>
         <label class="field"><span>Password SSO</span><input name="password" type="password" autocomplete="current-password" required></label>
         <div class="alert danger" data-err hidden></div>
-        <button class="btn primary block mt" type="submit">Masuk</button>
-        ${demos.length ? html`<details class="mt"><summary class="small bold" style="cursor:pointer">Akun demo prototipe (password: Wellbeing@2026)</summary>
+        <button class="btn primary block" type="submit">Masuk</button>
+        ${demos.length ? html`<details class="auth-demo"><summary class="small bold" style="cursor:pointer">Akun demo prototipe (password: Wellbeing@2026)</summary>
           <div class="demo-list">${demos.map((d) => html`<button type="button" data-pn="${d.pn}"><b>${d.pn}</b> — ${d.label}</button>`)}</div></details>` : ''}
-        <p class="xs muted mt mb0">Prototipe — data pegawai bersifat dummy (simulasi HRIS).</p>
       </form>
-      <p class="auth-note">🔒 Hasil wellbeing-mu hanya bisa dilihat olehmu sendiri.</p>
+      <p class="auth-note">🔒 Hasil wellbeing-mu hanya bisa dilihat olehmu sendiri · Prototipe — data pegawai dummy (simulasi HRIS).</p>
     </main></div>`;
   // Kalimat sambutan bergantian dengan efek ketik
   const el = $('[data-speech]', root);

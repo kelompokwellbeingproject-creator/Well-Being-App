@@ -5,6 +5,7 @@ import { icon, mascot, weather, scene } from '../art.js';
 import { moodModal } from './mood.js';
 import { refreshMe, rerender, setUnread } from '../app.js';
 import { renderBlocks, blocksOf } from '../program-blocks.js';
+import { itemHtml, detailHtml, markRead } from '../notif.js';
 
 const KIND_ICON = { CHALLENGE: 'trophy', MCU: 'activity', PENGINGAT: 'bell', BOOKING: 'phone', KOMUNITAS: 'users', INFO: 'file', EDUKASI: 'book', EVENT: 'calendar', KALKULATOR: 'wallet' };
 const KIND_LABEL = { CHALLENGE: 'Challenge', MCU: 'Pemeriksaan', PENGINGAT: 'Pengingat', BOOKING: 'Layanan', KOMUNITAS: 'Komunitas', INFO: 'Informasi', EDUKASI: 'Edukasi', EVENT: 'Kegiatan', KALKULATOR: 'Kalkulator' };
@@ -405,14 +406,16 @@ export async function timeline(view) {
 }
 
 // ================= Notifikasi =================
-const NTYPE = { EVENT: ['📅', 'Kegiatan'], BIRTHDAY: ['🎂', 'Ulang tahun'], NUDGE: ['🌱', 'Pengingat'], SUPPORT_REMINDER: ['💙', 'Dukungan'], ASSESSMENT: ['📝', 'Assessment'], UNIT_ALERT: ['⚠️', 'Perlu intervensi'], REFERRAL: ['🩺', 'Rujukan'], BOOKING: ['🗓️', 'Booking'], INFO: ['📣', 'Informasi'], PROGRAM: ['✨', 'Program'] };
 export async function notifications(view) {
   const list = await api.get('/api/notifications');
-  view.innerHTML = html`<div class="card" style="max-width:820px"><div class="card-head"><p class="muted mb0">Notifikasi dipersonalisasi sesuai role dan minatmu.</p><button class="btn sm ghost" data-all>Tandai semua dibaca</button></div>
-    ${list.length ? html`<div class="list">${list.map((n) => html`<a class="rec" href="${safeHref(n.link, '#/notifications')}" data-id="${n.id}" style="${n.read_at ? '' : 'background:var(--bri-50);border-color:#BFD7F6'}">
-      <div class="rec-ico" style="background:${n.type === 'UNIT_ALERT' ? 'var(--low-bg)' : 'var(--bri-100)'};font-size:1.3rem">${(NTYPE[n.type] || ['🔔'])[0]}</div>
-      <div class="grow"><div class="row between"><b>${n.title}</b><span class="xs muted">${relTime(n.created_at)}</span></div><p class="small muted mb0">${n.body}</p><span class="leaf">${(NTYPE[n.type] || ['', n.type])[1]}</span></div></a>`)}</div>` : empty('Belum ada notifikasi.', '🔔')}</div>`;
-  on(view, 'click', '[data-id]', (e, a) => { api.post(`/api/notifications/${a.dataset.id}/read`); });
+  view.innerHTML = html`<div class="card" style="max-width:820px"><div class="card-head"><p class="muted mb0">Klik notifikasi untuk melihat rinciannya. Notifikasi juga bisa dibuka cepat dari lonceng di pojok kanan atas.</p>${state.unread ? html`<button class="btn sm ghost" data-all>Tandai semua dibaca</button>` : ''}</div>
+    ${list.length ? html`<div class="n-list n-page">${list.map(itemHtml)}</div>` : empty('Belum ada notifikasi.', '🔔')}</div>`;
+  // Rincian dibuka di jendela (tanpa pindah halaman); tombol "Buka halaman terkait" bila ada tautan.
+  on(view, 'click', '[data-nid]', (e, b) => {
+    const n = list.find((x) => x.id === Number(b.dataset.nid)); if (!n) return;
+    markRead(n, setUnread); b.classList.remove('unread'); b.querySelector('.n-dot')?.remove();
+    modal(detailHtml(n), { label: 'Rincian notifikasi', onMount: (m, close) => on(m, 'click', '[data-nclose]', () => close()) });
+  });
   on(view, 'click', '[data-all]', async () => { await api.post('/api/notifications/read-all'); setUnread(0); rerender(); });
 }
 

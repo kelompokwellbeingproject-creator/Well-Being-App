@@ -1,5 +1,6 @@
 // Shell aplikasi: autentikasi, navigasi per role, router, mood check-in harian, notifikasi real-time.
 import { api, html, state, $, on, toast, has, initials, ymd, BRAND, wordmark } from './core.js';
+import { mountNotifPanel } from './notif.js';
 import { icon, mascot } from './art.js';
 import { moodModal } from './pages/mood.js';
 
@@ -144,13 +145,14 @@ function shell() {
         <button class="icon-btn" data-drawer aria-label="Buka/ringkas menu samping" title="Buka/ringkas menu samping">${icon('menu')}</button>
         <a class="icon-btn" data-back hidden aria-label="Kembali">${icon('back')}</a>
         <h1 id="page-title">Beranda</h1>
-        <a class="icon-btn bell" href="#/notifications" aria-label="Notifikasi" data-bell>${icon('bell')}<span class="dot" data-unread hidden></span></a>
+        <div class="npop-wrap"><button type="button" class="icon-btn bell" aria-label="Notifikasi" aria-haspopup="dialog" aria-expanded="false" data-bell>${icon('bell')}<span class="dot" data-unread hidden></span></button>
+          <div class="npop" data-npop role="dialog" aria-label="Notifikasi" hidden></div></div>
         <div class="acct">
           <button type="button" class="acct-btn" data-acct aria-haspopup="menu" aria-expanded="false" aria-controls="acct-menu" title="Akun saya"><span class="avatar sm">${initials(u.name)}</span><span class="acct-name hide-sm">${u.name.split(' ')[0]}</span>${icon('right', 14)}</button>
           <div class="acct-menu" id="acct-menu" role="menu" hidden>
             <div class="acct-head"><span class="avatar">${initials(u.name)}</span><div style="min-width:0"><b>${u.name}</b><div class="xs muted">${u.account_type === 'FUNGSIONAL' ? `ID ${u.pn} · Akun fungsional` : `PN ${u.pn} · ${u.unit_name || u.position}`}</div></div></div>
             <a role="menuitem" href="#/profile">${icon('user', 16)} Profil saya</a>
-            <a role="menuitem" href="#/notifications">${icon('bell', 16)} Notifikasi <span class="count" data-unread hidden></span></a>
+            <button type="button" role="menuitem" data-open-notif>${icon('bell', 16)} Notifikasi <span class="count" data-unread hidden></span></button>
             <a role="menuitem" href="#/profile?s=tampilan">${icon('settings', 16)} Tampilan & aksesibilitas</a>
             ${u.unit_id ? html`<a role="menuitem" href="#/profile?s=privasi">${icon('shield', 16)} Privasi & data saya</a>` : ''}
             <hr><button type="button" role="menuitem" data-logout>${icon('logout', 16)} Keluar</button>
@@ -178,6 +180,9 @@ function shell() {
   document.addEventListener('click', (e) => { if (!acctMenu.hidden && !e.target.closest('.acct')) setAcct(false); });
   acctMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setAcct(false); acctBtn.focus(); } });
   on(acctMenu, 'click', '[role=menuitem]', () => setAcct(false));
+  // Panel notifikasi mengambang dari lonceng; menu akun "Notifikasi" membuka panel yang sama.
+  const npanel = mountNotifPanel($('.npop-wrap', app), { setUnread, markSeen: markBellSeen });
+  on(app, 'click', '[data-open-notif]', (e) => { e.stopPropagation(); setAcct(false); npanel.open(); });
   on(app, 'click', '[data-logout]', async () => { await api.post('/api/auth/logout'); state.me = null; es?.close(); location.hash = '#/login'; });
   setUnread(state.me.unread);
 }
@@ -199,7 +204,7 @@ export async function setNavMode(mode) {
 
 // Lonceng bergoyang selama ada notifikasi belum dibaca yang BELUM dilihat; berhenti setelah halaman/menu
 // notifikasi dibuka, dan bergoyang lagi hanya bila ada notifikasi baru (jumlah naik melewati yang sudah dilihat).
-const bellKey = () => `wb-bell-seen-${state.me?.user?.id || 0}`;
+const bellKey = () => `wb-bell-seen2-${state.me?.user?.id || 0}`; // v2: patokan lama direset agar lonceng terlihat bergoyang lagi
 const bellSeen = () => { try { return Number(localStorage.getItem(bellKey())) || 0; } catch { return state.bellSeen || 0; } };
 function markBellSeen() { state.bellSeen = state.unread || 0; try { localStorage.setItem(bellKey(), String(state.bellSeen)); } catch { /* penyimpanan diblokir: cukup di memori */ } updateBell(); }
 function updateBell() {
@@ -219,14 +224,14 @@ function connectStream() {
   es?.close();
   if (window.WB_DEMO) {
     window.WB_DEMO.onEvent((type, data) => {
-      if (type === 'notification') { setUnread(state.unread + 1); toast(`🔔 ${data.title}`); }
+      if (type === 'notification') { setUnread(state.unread + 1); toast(`🔔 ${data.title}`); window.dispatchEvent(new CustomEvent('wb-notif')); }
       if (type === 'chat') window.dispatchEvent(new CustomEvent('wb-chat', { detail: data }));
     });
     return;
   }
   if (!window.EventSource) return;
   es = new EventSource('/api/stream');
-  es.addEventListener('notification', (e) => { const n = JSON.parse(e.data); setUnread(state.unread + 1); toast(`🔔 ${n.title}`); });
+  es.addEventListener('notification', (e) => { const n = JSON.parse(e.data); setUnread(state.unread + 1); toast(`🔔 ${n.title}`); window.dispatchEvent(new CustomEvent('wb-notif')); });
   es.addEventListener('chat', (e) => window.dispatchEvent(new CustomEvent('wb-chat', { detail: JSON.parse(e.data) })));
 }
 
