@@ -139,7 +139,7 @@ export async function programsAdmin(view, params, query) {
   const list = await api.get('/api/admin/programs');
   let mode = query.v === 'table' ? 'table' : 'cards'; let dim = DIMS.includes(query.dim) ? query.dim : ''; let q = ''; let showOff = true;
   view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Program inisiatif wellbeing</h2><p class="small muted mb0">${isSuper() ? 'Atur katalog program nasional & RO: urutan tampil, program unggulan, dan status aktif. Perubahan langsung terlihat di aplikasi pegawai.' : 'Program nasional tampil sesuai pengaturan CTR. Anda dapat menambah & mengatur program khusus wilayah Anda.'}</p></div><button class="btn primary" data-new>${icon('plus', 18)} Program baru</button></div>
-    <div class="row gap wrap mb between"><div class="chips"><button class="chip" data-dim="" aria-pressed="${String(!dim)}">Semua</button>${DIMS.map((k) => html`<button class="chip" data-dim="${k}" aria-pressed="${String(dim === k)}">${DIM[k].happy}</button>`)}</div>
+    <div class="row gap wrap mb between"><div class="chips scroll"><button class="chip" data-dim="" aria-pressed="${String(!dim)}">Semua</button>${DIMS.map((k) => html`<button class="chip" data-dim="${k}" aria-pressed="${String(dim === k)}">${DIM[k].happy}</button>`)}</div>
       <div class="row gap"><input data-q placeholder="Cari program…" style="width:200px"><label class="check small"><input type="checkbox" data-off checked> Tampilkan nonaktif</label>
       <div class="seg-tabs" style="margin:0">${[['cards', 'grid', 'Katalog'], ['table', 'list', 'Tabel']].map(([k, i, l]) => html`<a href="#" data-mode="${k}" class="${mode === k ? 'on' : ''}">${icon(i, 16)} ${l}</a>`)}</div></div></div>
     <div data-plist></div></div>`;

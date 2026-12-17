@@ -38,7 +38,7 @@ export async function home(view) {
         ${L ? html`<a class="small bold" href="#/history">Riwayat hasil</a>` : ''}</div>
       <div class="cond-grid">${DIMS.map((k) => L?.dims[k] ? html`<a class="cond" href="#/result/${L.id}/${k}" style="--c:${DIM[k].color};--s:${DIM[k].soft}">
           ${mascot(k, 46)}<div class="cond-body"><b>${DIM[k].happy}</b><div class="cond-score">${Math.round(L.dims[k].score)}<small>/100</small></div>${catBadge(L.dims[k].category)}</div>
-          <div class="progress"><i style="width:${L.dims[k].score}%;background:${DIM[k].color}"></i></div><span class="cond-more">${SUPPORT_SHORT[L.dims[k].category]} · Lihat rincian ›</span></a>`
+          <div class="progress"><i style="width:${L.dims[k].score}%;background:${DIM[k].color}"></i></div><span class="cond-more">${SUPPORT_SHORT[L.dims[k].category]}<span class="hide-sm"> · Lihat rincian</span> ›</span></a>`
         : html`<a class="cond empty-cond" href="#/assessment" style="--c:${DIM[k].color};--s:${DIM[k].soft}">${mascot(k, 46)}<span class="dot-new" aria-hidden="true">!</span>
           <div class="cond-body"><b>${DIM[k].happy}</b><div class="small muted">Belum diisi</div></div><span class="cond-more">Isi assessment ›</span></a>`)}</div>
       ${missing.length === 4 ? html`<a class="btn orange mt" href="#/assessment">${icon('clipboard', 18)} Isi assessment (±3 menit)</a>` : ''}</section>
@@ -71,7 +71,7 @@ export async function explore(view, params, query) {
       <div class="grid g-auto">${list.filter((p) => p.dimension === k).map((p) => recCard(p, p.joined ? html`<span class="badge ok xs">Sudah diikuti</span>` : html`<span class="leaf">${KIND_LABEL[p.kind]}</span>`))}</div></div>`)}`;
   };
   view.innerHTML = html`<div class="card"><p class="muted">Semua program wellbeing BRI dalam satu daftar — terbuka untuk seluruh Insan BRILiaN. Pilih aspek untuk menyaring.</p>
-    <div class="chips"><button class="chip" aria-pressed="${!dim}" data-dim="">Semua</button>${DIMS.map((k) => html`<button class="chip" aria-pressed="${dim === k}" data-dim="${k}">${DIM[k].happy}</button>`)}</div>
+    <div class="chips scroll"><button class="chip" aria-pressed="${!dim}" data-dim="">Semua</button>${DIMS.map((k) => html`<button class="chip" aria-pressed="${dim === k}" data-dim="${k}">${DIM[k].happy}</button>`)}</div>
     <div data-list></div></div>`;
   on(view, 'click', '[data-dim]', (e, b) => { dim = b.dataset.dim; $$('[data-dim]', view).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
   draw();
@@ -209,8 +209,8 @@ export async function contents(view, params, query) {
     ${query.series ? html`<p><span class="badge">Seri: ${query.series}</span> <a class="small" href="#/content">Hapus filter</a></p>` : ''}
     ${query.stage ? html`<p><span class="badge">Tahap: ${{ EARLY: 'Early Career', MID: 'Mid Career', PRE: 'Pre-retirement' }[query.stage]}</span> <a class="small" href="#/content">Hapus filter</a></p>` : ''}
     <div class="row gap mb"><input type="search" placeholder="Cari artikel, video, podcast…" data-q style="max-width:340px" aria-label="Cari konten">
-      <div class="chips">${['', ...DIMS].map((k) => html`<button class="chip" data-dim="${k}" aria-pressed="${f.dim === k}">${k ? DIM[k].label : 'Semua'}</button>`)}</div>
-      <div class="chips">${['', 'ARTIKEL', 'VIDEO', 'AUDIO', 'PODCAST'].map((t) => html`<button class="chip" data-type="${t}" aria-pressed="${!t}">${t || 'Semua format'}</button>`)}</div></div>
+      <div class="chips scroll">${['', ...DIMS].map((k) => html`<button class="chip" data-dim="${k}" aria-pressed="${f.dim === k}">${k ? DIM[k].label : 'Semua'}</button>`)}</div>
+      <div class="chips scroll">${['', 'ARTIKEL', 'VIDEO', 'AUDIO', 'PODCAST'].map((t) => html`<button class="chip" data-type="${t}" aria-pressed="${!t}">${t || 'Semua format'}</button>`)}</div></div>
     <div class="grid g3" data-list></div></div>`;
   const draw = () => {
     const q = $('[data-q]', view).value.toLowerCase();
@@ -291,7 +291,7 @@ export async function communities(view, params, query = {}) {
     <div class="card"><div class="card-head"><div><h2 class="mb0">Komunitas BRILiaN 🤝</h2><p class="small muted mb0">Temukan teman satu hobi — ngobrol di aplikasi, gabung grup, dan ikuti kegiatannya.</p></div>
       <div class="seg-mini"><button type="button" data-ctab="saya">Komunitasku (${joined.length})</button><button type="button" data-ctab="jelajahi">Jelajahi (${list.length})</button></div></div>
       <div class="row gap wrap mt" data-filters><input type="search" data-find placeholder="Cari komunitas (lari, yoga, investasi…)" aria-label="Cari komunitas" style="flex:1;min-width:200px">
-        <div class="chips">${[['', 'Semua'], ...DIMS.map((d) => [d, DIM[d].happy.replace('Happy ', '')])].map(([k, l]) => html`<button type="button" class="chip" data-cdim="${k}" aria-pressed="${k === ''}">${l}</button>`)}</div></div></div>
+        <div class="chips scroll">${[['', 'Semua'], ...DIMS.map((d) => [d, DIM[d].happy.replace('Happy ', '')])].map(([k, l]) => html`<button type="button" class="chip" data-cdim="${k}" aria-pressed="${k === ''}">${l}</button>`)}</div></div></div>
     <div data-list></div>
     <p class="xs muted center">${icon('shield', 12)} Grup WhatsApp/Telegram & media sosial berada di luar aplikasi. Kebijakan media sosial BRI tetap berlaku.</p></div>`;
   paint();

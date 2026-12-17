@@ -60,7 +60,7 @@ export async function assessment(view, params, query) {
         <button class="link-btn" data-skip style="color:#fff;text-decoration:underline;margin-top:6px">Lewati dulu, lihat-lihat aplikasinya</button></div></div></div>` : ''}
       <div class="card mb pad-sm"><div class="row between"><b>${a.instrument.name}</b><span class="small muted" data-saved>${done}/${total} terjawab · draf tersimpan otomatis</span></div>
         <div class="progress mt" aria-label="Progres"><i style="width:${(done / total) * 100}%"></i></div>
-        <div class="chips mt">${pages.map((x, k) => html`<button class="chip" aria-pressed="${k === page}" data-go="${k}">${DX(x.dim).happy} ${x.items.every((i) => answers[i.id]) ? '✓' : ''}</button>`)}</div></div>
+        <div class="chips scroll mt">${pages.map((x, k) => html`<button class="chip" aria-pressed="${k === page}" data-go="${k}">${DX(x.dim).happy} ${x.items.every((i) => answers[i.id]) ? '✓' : ''}</button>`)}</div></div>
       <div class="row gap nowrap mb">${DIM[p.dim] ? mascot(p.dim, 56) : html`<div class="rec-ico" style="background:${CTX.soft};color:${CTX.color};width:56px;height:56px">${icon('briefcase', 28)}</div>`}<div><h2 class="mb0" style="color:${DX(p.dim).color}">${DX(p.dim).happy}</h2><p class="muted small mb0">${DIM[p.dim] ? 'Pilih jawaban yang paling sesuai dengan kondisimu akhir-akhir ini. Tidak ada jawaban benar atau salah.' : 'Gambaran beban dan dukungan dalam pekerjaanmu. Tidak memengaruhi skor pilar.'}</p></div></div>
       ${p.items.map((it) => html`<div class="q-card ${answers[it.id] ? 'answered' : ''}" data-item="${it.id}">
         <div class="q-num">PERTANYAAN ${a.items.indexOf(it) + 1} DARI ${total}</div><p class="lead mb0" id="q${it.id}">${it.text}</p>
@@ -229,7 +229,7 @@ export async function dimDetail(view, params) {
   const count = (st) => d.indicators.filter((i) => i.status === st).length;
   const diff = d.prev ? Math.round((d.score - d.prev.score) * 10) / 10 : null;
   view.innerHTML = html`<div class="stack" style="max-width:960px">
-    <div class="chips">${DIMS.map((x) => html`<a class="chip" href="#/result/${d.id}/${x}" aria-pressed="${x === k}">${DIM[x].happy}</a>`)}</div>
+    <div class="chips scroll">${DIMS.map((x) => html`<a class="chip" href="#/result/${d.id}/${x}" aria-pressed="${x === k}">${DIM[x].happy}</a>`)}</div>
     <div class="card" style="background:${DIM[k].soft};border:0"><div class="row gap">
       ${mascot(k, 80, 'bounce')}<div style="flex:1;min-width:220px"><p class="small muted mb0">${d.instrument} · ${d.periodLabel}</p><h2 class="mb0" style="color:${DIM[k].color}">${DIM[k].happy}</h2>
         <div class="row" style="margin-top:6px">${catBadge(d.category)}${d.prev ? html`<span class="trend ${diff >= 5 ? 'naik' : diff <= -5 ? 'turun' : 'tetap'}">${diff > 0 ? '▲ +' : diff < 0 ? '▼ ' : '● '}${fmtNum(diff, 1)} vs ${d.prev.periodLabel}</span>` : ''}</div>

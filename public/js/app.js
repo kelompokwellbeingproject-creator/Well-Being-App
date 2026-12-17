@@ -1,6 +1,7 @@
 // Shell aplikasi: autentikasi, navigasi per role, router, mood check-in harian, notifikasi real-time.
 import { api, html, state, $, on, toast, has, initials, ymd, BRAND, wordmark } from './core.js';
 import { mountNotifPanel } from './notif.js';
+import { openFeatureSheet, startTour, tourDone } from './discover.js';
 import { icon, mascot } from './art.js';
 import { moodModal } from './pages/mood.js';
 
@@ -8,20 +9,20 @@ const P = (file, fn) => () => import(`./pages/${file}.js`).then((m) => m[fn]);
 const ROUTES = [
   { path: '/login', page: P('auth', 'login'), bare: true, public: true },
   { path: '/welcome', page: P('auth', 'welcome'), bare: true, title: 'Selamat Datang' },
-  { path: '/consent', page: P('auth', 'consent'), title: 'Persetujuan Penggunaan Data' },
+  { path: '/consent', page: P('auth', 'consent'), short: 'Persetujuan Data', title: 'Persetujuan Penggunaan Data' },
   { path: '/assessment', page: P('assess', 'assessment'), title: 'Wellbeing Assessment' },
   { path: '/result/:id', page: P('assess', 'result'), title: 'Hasil Wellbeing-mu', back: '#/history' },
-  { path: '/result/:id/:dim', page: P('assess', 'dimDetail'), title: 'Rincian Hasil per Pilar', back: '#/result/latest' },
+  { path: '/result/:id/:dim', page: P('assess', 'dimDetail'), short: 'Rincian Hasil', title: 'Rincian Hasil per Pilar', back: '#/result/latest' },
   { path: '/history', page: P('assess', 'history'), title: 'Hasil & Riwayat' },
-  { path: '/my-report', page: P('assess', 'myReport'), title: 'Laporan Wellbeing Pribadi', back: '#/history' },
+  { path: '/my-report', page: P('assess', 'myReport'), short: 'Laporan Pribadi', title: 'Laporan Wellbeing Pribadi', back: '#/history' },
   { path: '/support/:id', page: P('assess', 'support'), title: 'Kami di Sini untukmu' },
   { path: '/home', page: P('employee', 'home'), title: 'Beranda' },
-  { path: '/explore', page: P('employee', 'explore'), title: 'Jelajahi Semua Program', back: '#/home' },
+  { path: '/explore', page: P('employee', 'explore'), short: 'Semua Program', title: 'Jelajahi Semua Program', back: '#/home' },
   { path: '/pillar/:dim', page: P('employee', 'pillar'), title: 'Wellbeing Corner' },
   { path: '/program/:code', page: P('employee', 'program'), title: 'Program', back: '#/explore' },
   { path: '/challenge/:code', page: P('employee', 'challenge'), title: 'Challenge', back: '#/explore' },
   { path: '/booking/:type', page: P('employee', 'booking'), title: 'Booking Layanan', back: '#/explore' },
-  { path: '/my-bookings', page: P('employee', 'myBookings'), title: 'Booking & Kegiatan Saya' },
+  { path: '/my-bookings', page: P('employee', 'myBookings'), short: 'Booking Saya', title: 'Booking & Kegiatan Saya' },
   { path: '/content', page: P('employee', 'contents'), title: 'Konten Edukasi' },
   { path: '/content/:id', page: P('employee', 'contentDetail'), title: 'Konten Edukasi', back: '#/content' },
   { path: '/finance', page: P('finance', 'financeHome'), title: 'Kalkulator Finansial', back: '#/pillar/FINANCIAL?tab=ringkasan' },
@@ -37,25 +38,25 @@ const ROUTES = [
   { path: '/admin/home', page: P('dash', 'adminHome'), title: 'Beranda', roles: ['SUPER_ADMIN', 'ADMIN_RO'] },
   { path: '/ro/monitoring', page: P('monitoring', 'roMonitoring'), title: 'Monitoring & Laporan', roles: ['ADMIN_RO'] },
   { path: '/ctr/monitoring', page: P('monitoring', 'ctrMonitoring'), title: 'Monitoring & Laporan', roles: ['SUPER_ADMIN'] },
-  { path: '/report', page: P('monitoring', 'report'), title: 'Laporan Wellbeing per Triwulan', roles: ['ADMIN_RO', 'SUPER_ADMIN', 'ATASAN'] },
-  { path: '/ro/dashboard', page: P('dash', 'roDash'), title: 'Dashboard Regional Office', roles: ['ADMIN_RO'] },
+  { path: '/report', page: P('monitoring', 'report'), short: 'Laporan Triwulan', title: 'Laporan Wellbeing per Triwulan', roles: ['ADMIN_RO', 'SUPER_ADMIN', 'ATASAN'] },
+  { path: '/ro/dashboard', page: P('dash', 'roDash'), short: 'Dashboard RO', title: 'Dashboard Regional Office', roles: ['ADMIN_RO'] },
   { path: '/ops', page: P('admin', 'opsHub'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/ro/events', page: P('admin', 'opsEvents'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/ro/program-builder', page: P('admin', 'programBuilder'), title: 'Program Builder', roles: ['ADMIN_RO', 'SUPER_ADMIN'], back: '#/ops?tab=program' },
   { path: '/ro/programs', page: P('admin', 'opsPrograms'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/ro/feedback', page: P('admin', 'opsFeedback'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
   { path: '/broadcast', page: P('admin', 'opsBroadcast'), title: 'Program & Kegiatan', roles: ['ADMIN_RO', 'SUPER_ADMIN'] },
-  { path: '/provider', page: P('admin', 'provider'), title: 'Klien & Jadwal Layanan', roles: ['PIHAK_KETIGA', 'ADMIN_RO'] },
-  { path: '/ctr/dashboard', page: P('dash', 'ctrDash'), title: 'Dashboard HC — Monitoring Wellbeing', roles: ['SUPER_ADMIN'] },
+  { path: '/provider', page: P('admin', 'provider'), short: 'Klien & Jadwal', title: 'Klien & Jadwal Layanan', roles: ['PIHAK_KETIGA', 'ADMIN_RO'] },
+  { path: '/ctr/dashboard', page: P('dash', 'ctrDash'), short: 'Dashboard HC', title: 'Dashboard HC — Monitoring Wellbeing', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/lab', page: P('lab', 'lab'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
-  { path: '/ctr/pilot', page: P('pilot', 'pilotDash'), title: 'Dashboard Hasil Piloting', roles: ['SUPER_ADMIN'], back: '#/ctr/lab?tab=pilot' },
+  { path: '/ctr/pilot', page: P('pilot', 'pilotDash'), short: 'Hasil Piloting', title: 'Dashboard Hasil Piloting', roles: ['SUPER_ADMIN'], back: '#/ctr/lab?tab=pilot' },
   { path: '/ctr/research', page: P('lab', 'labResearch'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/instrument', page: P('lab', 'labInstrument'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/rules', page: P('lab', 'labRules'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/survey/:id', page: P('survey', 'surveyPage'), title: 'Survei', back: '#/home' },
-  { path: '/ctr/content', page: P('admin', 'contentAdmin'), title: 'Kelola Konten Edukasi', roles: ['SUPER_ADMIN'] },
-  { path: '/ctr/users', page: P('admin', 'usersAdmin'), title: 'Pengguna & Hak Akses', roles: ['SUPER_ADMIN'] },
-  { path: '/ctr/privacy', page: P('admin', 'privacyAdmin'), title: 'Privasi, Audit & Izin Akses', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/content', page: P('admin', 'contentAdmin'), short: 'Kelola Konten', title: 'Kelola Konten Edukasi', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/users', page: P('admin', 'usersAdmin'), short: 'Pengguna & Akses', title: 'Pengguna & Hak Akses', roles: ['SUPER_ADMIN'] },
+  { path: '/ctr/privacy', page: P('admin', 'privacyAdmin'), short: 'Privasi & Audit', title: 'Privasi, Audit & Izin Akses', roles: ['SUPER_ADMIN'] },
 ];
 
 // Sub-menu per aspek (dropdown). Ringkasan/Program/Kegiatan/Komunitas/Konten adalah tab di halaman pilar.
@@ -127,8 +128,8 @@ function applyPrefs() {
 
 function shell() {
   const u = state.me.user;
-  const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Program'], ['#/history', 'clipboard', 'Hasil'], ['#/calendar', 'calendar', 'Kalender'], ['#/community', 'users', 'Komunitas']]
-    : has('SUPER_ADMIN') ? [['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ctr/dashboard', 'chart', 'Dashboard'], ['#/ctr/lab', 'flask', 'Riset']]
+  const bottom = u.unit_id ? [['#/home', 'home', 'Beranda'], ['#/explore', 'compass', 'Program'], ['#/history', 'clipboard', 'Hasil'], ['#/community', 'users', 'Komunitas']]
+    : has('SUPER_ADMIN') ? [['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ctr/dashboard', 'chart', 'Dashboard']]
     : has('ADMIN_RO') ? [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring', ['#/report']], ['#/ops', 'calendar', 'Program', OPS_LINK[3]], ['#/ro/dashboard', 'chart', 'Dashboard']]
     : [['#/provider', 'clipboard', 'Klien'], ['#/notifications', 'bell', 'Notifikasi'], ['#/profile', 'user', 'Profil']];
   $('#root').innerHTML = html`
@@ -145,6 +146,7 @@ function shell() {
         <button class="icon-btn" data-drawer aria-label="Buka/ringkas menu samping" title="Buka/ringkas menu samping">${icon('menu')}</button>
         <a class="icon-btn" data-back hidden aria-label="Kembali">${icon('back')}</a>
         <h1 id="page-title">Beranda</h1>
+        <button type="button" class="icon-btn desk-only" data-allfeat aria-haspopup="dialog" aria-label="Semua fitur" title="Semua fitur">${icon('grid')}</button>
         <div class="npop-wrap"><button type="button" class="icon-btn bell" aria-label="Notifikasi" aria-haspopup="dialog" aria-expanded="false" data-bell>${icon('bell')}<span class="dot" data-unread hidden></span></button>
           <div class="npop" data-npop role="dialog" aria-label="Notifikasi" hidden></div></div>
         <div class="acct">
@@ -155,12 +157,13 @@ function shell() {
             <button type="button" role="menuitem" data-open-notif>${icon('bell', 16)} Notifikasi <span class="count" data-unread hidden></span></button>
             <a role="menuitem" href="#/profile?s=tampilan">${icon('settings', 16)} Tampilan & aksesibilitas</a>
             ${u.unit_id ? html`<a role="menuitem" href="#/profile?s=privasi">${icon('shield', 16)} Privasi & data saya</a>` : ''}
+            <button type="button" role="menuitem" data-tour>${icon('help', 16)} Panduan fitur</button>
             <hr><button type="button" role="menuitem" data-logout>${icon('logout', 16)} Keluar</button>
           </div></div>
       </header>
       <main id="view" tabindex="-1"></main>
     </div>
-    <nav class="bottomnav" aria-label="Navigasi bawah" style="grid-template-columns:repeat(${bottom.length},1fr)">${bottom.map(([h, i, l, also]) => html`<a href="${h}"${also ? html` data-also="${also.join(' ')}"` : ''}>${icon(i, 22)}<span>${l}</span></a>`)}</nav>
+    <nav class="bottomnav" aria-label="Navigasi bawah" style="grid-template-columns:repeat(${bottom.length + 1},1fr)">${bottom.map(([h, i, l, also]) => html`<a href="${h}"${also ? html` data-also="${also.join(' ')}"` : ''}>${icon(i, 22)}<span>${l}</span></a>`)}<button type="button" data-allfeat aria-haspopup="dialog">${icon('grid', 22)}<span>Semua fitur</span></button></nav>
   </div>`;
   const app = $('#app');
   applyNavMode();
@@ -183,6 +186,10 @@ function shell() {
   // Panel notifikasi mengambang dari lonceng; menu akun "Notifikasi" membuka panel yang sama.
   const npanel = mountNotifPanel($('.npop-wrap', app), { setUnread, markSeen: markBellSeen });
   on(app, 'click', '[data-open-notif]', (e) => { e.stopPropagation(); setAcct(false); npanel.open(); });
+  // Penemuan fitur: lembar "Semua fitur" + tur panduan (juga dapat diputar ulang).
+  const tour = () => startTour(state.me);
+  on(app, 'click', '[data-allfeat]', () => openFeatureSheet(state.me, navGroups(), tour));
+  on(app, 'click', '[data-tour]', () => { setAcct(false); setTimeout(tour, 150); });
   on(app, 'click', '[data-logout]', async () => { await api.post('/api/auth/logout'); state.me = null; es?.close(); location.hash = '#/login'; });
   setUnread(state.me.unread);
 }
@@ -278,7 +285,7 @@ async function router() {
   if (m.route.bare) { shellReady = false; const root = freshRoot(); const fn = await m.route.page(); return fn(root, m.params, m.query); }
   if (!shellReady || !$('#view')) { freshRoot(); shell(); shellReady = true; connectStream(); }
   markActive(hash);
-  $('#page-title').textContent = m.route.title || 'BRIVANA';
+  $('#page-title').textContent = (isMobile() && m.route.short) || m.route.title || 'BRIVANA';
   document.title = `${m.route.title || 'Beranda'} · BRIVANA`;
   const back = $('[data-back]'); back.hidden = !m.route.back; if (m.route.back) back.href = m.route.back;
   // Elemen #view diganti baru setiap navigasi agar event listener halaman sebelumnya tidak menumpuk.
@@ -292,8 +299,31 @@ async function router() {
     console.error(e);
     view.innerHTML = html`<div class="card"><div class="alert danger">${icon('x')}<div><b>Halaman tidak dapat dimuat.</b><br>${e.message}</div></div></div>`;
   }
-  maybeMood(p);
+  if (!tourDone(me) && ['/home', '/admin/home', '/provider', '/unit'].includes(p)) setTimeout(() => { if (!document.querySelector('.modal-wrap, .tour') && location.hash.split('?')[0] === hash.split('?')[0]) startTour(me); }, 700);
+  else maybeMood(p);
 }
+
+// Petunjuk gulir horizontal: tabel dibungkus agar bisa digeser, dan tepi yang masih berlanjut diberi efek pudar.
+const HS = '.tbl-wrap, .tabs, .chips.scroll, .seg-tabs';
+function hsUpdate(el) { const max = el.scrollWidth - el.clientWidth; el.classList.toggle('more-r', max > 4 && el.scrollLeft < max - 4); el.classList.toggle('more-l', max > 4 && el.scrollLeft > 4); }
+function enhanceScroll() {
+  document.querySelectorAll('#view table, .modal table').forEach((t) => {
+    if (t.closest('.tbl-wrap, .cal, .bk-page, [data-no-wrap]') || /auto|scroll/.test(getComputedStyle(t.parentElement).overflowX)) return;
+    const w = document.createElement('div'); w.className = 'tbl-wrap'; t.replaceWith(w); w.append(t);
+  });
+  document.querySelectorAll(HS).forEach((el) => {
+    if (!el.dataset.hs) {
+      el.dataset.hs = '1'; el.addEventListener('scroll', () => hsUpdate(el), { passive: true });
+      const act = el.querySelector('.active, .on, [aria-pressed="true"], [aria-current="page"]');
+      const d = act ? act.getBoundingClientRect().right - el.getBoundingClientRect().right : 0;
+      if (d > 0) el.scrollLeft += d + 32;
+    }
+    hsUpdate(el);
+  });
+}
+let hsRaf = 0;
+new MutationObserver(() => { cancelAnimationFrame(hsRaf); hsRaf = requestAnimationFrame(enhanceScroll); }).observe(document.body, { childList: true, subtree: true });
+window.addEventListener('resize', () => document.querySelectorAll(HS).forEach(hsUpdate));
 
 // BR-19: pulse/mood check-in muncul maksimal 1x per hari saat membuka app.
 function maybeMood(path) {

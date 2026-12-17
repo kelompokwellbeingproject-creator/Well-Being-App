@@ -142,6 +142,11 @@ export function chart(canvas, config) {
   const reduce = document.documentElement.dataset.motion === 'reduce';
   window.Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   window.Chart.defaults.color = '#4A5878';
+  // Layar sempit: label sumbu tidak dimiringkan & huruf sedikit lebih kecil agar grafik tetap terbaca.
+  const narrow = window.innerWidth < 600;
+  window.Chart.defaults.font.size = narrow ? 11 : 12;
+  if (window.Chart.defaults.scale?.ticks) { window.Chart.defaults.scale.ticks.maxRotation = narrow ? 0 : 50; window.Chart.defaults.scale.ticks.autoSkipPadding = narrow ? 10 : 3; }
+  if (window.Chart.defaults.plugins?.legend?.labels) window.Chart.defaults.plugins.legend.labels.boxWidth = narrow ? 10 : 40;
   const c = new window.Chart(canvas, { ...config, options: { responsive: true, maintainAspectRatio: false, animation: reduce ? false : { duration: 600 }, ...config.options } });
   charts.set(canvas, c);
   return c;

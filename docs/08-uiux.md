@@ -93,3 +93,13 @@ Lonceng di pojok kanan atas membuka **panel mengambang** (bukan pindah halaman):
 
 ## Login muat satu layar
 Pada zoom 100% kolom PN, password, dan tombol *Masuk* selalu terlihat tanpa scroll: maskot "mengintip" di atas kartu (tidak lagi satu baris sendiri), teks pengantar dipersingkat, dan pada layar pendek (tinggi ≤ 820/700/600 px) hiasan dipangkas bertahap. Diuji di 1920×1080 (juga zoom 125%), 1536×864, 1440×900, 1366×768, 1280×720, dan ponsel 390/360 px.
+
+## Mobile rapi & fitur mudah ditemukan
+Tujuan: pengguna mengenal semua fitur tanpa perlu diberi tahu.
+- **Tombol "Semua fitur"** — item terakhir di bilah bawah (mobile) dan ikon kotak-kotak di topbar (desktop). Membuka lembar berisi seluruh fitur sesuai peran, dikelompokkan (Mulai di sini · 4 aspek · Layanan & dukungan · Aktivitas saya · menu peran admin/atasan · Akun), tiap fitur dengan satu baris penjelasan, plus kolom **cari fitur**. Di ponsel tampil sebagai *bottom sheet*.
+- **Tur panduan (coach marks)** — muncul sekali saat pertama membuka beranda (pegawai, admin, atasan, penyedia layanan): kartu 4 aspek, check-in mood, menu utama, Semua fitur, lonceng, menu akun. Bisa dilewati (Esc) dan **diputar ulang** dari menu akun → "Panduan fitur" atau dari lembar fitur. Pegawai baru di alur sambutan tidak diganggu tur. Status tur disimpan di perangkat (localStorage, aman bila diblokir).
+- **Gulir horizontal berpetunjuk** — tab, chip filter, segmen menu, dan tabel yang lebih lebar dari layar dapat digeser; tepi yang masih berlanjut memudar sebagai isyarat, dan tab aktif otomatis terlihat. Semua tabel di halaman/modal otomatis dibungkus agar halaman tidak pernah bergeser ke samping; tabel ≥ 4 kolom diberi lebar minimum agar isi tidak terpecah per kata.
+- **Kartu kegiatan & booking** — di ponsel status/aksi (mis. "Lihat & daftar", "Batalkan") turun ke baris bawah sehingga judul tidak terhimpit.
+- **Topbar** — tombol ☰ disembunyikan di mobile (semua menu ada di "Semua fitur"), judul halaman memakai versi ringkas (mis. "Semua Program", "Dashboard HC").
+- **Lain-lain** — kartu 4 aspek beranda dengan maskot di atas label (label tidak terpotong), tombol laporan pribadi selebar layar, ukuran teks minimal ±12 px, label sumbu grafik tidak dimiringkan di layar sempit, judul modal tidak tertimpa tombol tutup.
+- **Verifikasi** — audit otomatis 46 halaman × 5 peran pada lebar 390 px dan 360 px: 0 halaman dengan geser horizontal; uji e2e tur & lembar fitur 23 cek.
