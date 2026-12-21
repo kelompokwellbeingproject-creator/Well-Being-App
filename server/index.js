@@ -37,6 +37,7 @@ function createApp() {
   app.use('/api/provider', requireAuth, require('./routes/provider'));
   app.use('/api/admin', requireAuth, require('./routes/admin'));
   app.use('/api/monitoring', requireAuth, require('./routes/monitoring').router);
+  app.use('/api', requireAuth, require('./routes/initiatives'));
   app.use('/api', requireAuth, require('./routes/employee'));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint tidak ditemukan.' }));
   app.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Terjadi kesalahan pada server.' }); });

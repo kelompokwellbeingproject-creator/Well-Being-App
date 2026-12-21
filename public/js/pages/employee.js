@@ -7,8 +7,8 @@ import { refreshMe, rerender, setUnread } from '../app.js';
 import { renderBlocks, blocksOf } from '../program-blocks.js';
 import { itemHtml, detailHtml, markRead } from '../notif.js';
 
-const KIND_ICON = { CHALLENGE: 'trophy', MCU: 'activity', PENGINGAT: 'bell', BOOKING: 'phone', KOMUNITAS: 'users', INFO: 'file', EDUKASI: 'book', EVENT: 'calendar', KALKULATOR: 'wallet' };
-const KIND_LABEL = { CHALLENGE: 'Challenge', MCU: 'Pemeriksaan', PENGINGAT: 'Pengingat', BOOKING: 'Layanan', KOMUNITAS: 'Komunitas', INFO: 'Informasi', EDUKASI: 'Edukasi', EVENT: 'Kegiatan', KALKULATOR: 'Kalkulator' };
+const KIND_ICON = { CHALLENGE: 'trophy', MCU: 'activity', PENGINGAT: 'bell', BOOKING: 'phone', KOMUNITAS: 'users', INFO: 'file', EDUKASI: 'book', EVENT: 'calendar', KALKULATOR: 'wallet', SCREENING: 'clipboard', PROGRAM: 'star' };
+const KIND_LABEL = { CHALLENGE: 'Challenge', MCU: 'Pemeriksaan', PENGINGAT: 'Pengingat', BOOKING: 'Layanan', KOMUNITAS: 'Komunitas', INFO: 'Informasi', EDUKASI: 'Edukasi', EVENT: 'Kegiatan', KALKULATOR: 'Kalkulator', SCREENING: 'Skrining', PROGRAM: 'Program' };
 const recCard = (p, extra = '') => html`<a class="rec" href="${safeHref(p.action, '#/program/' + p.code)}">
   <div class="rec-ico" style="background:${DIM[p.dimension].soft};color:${DIM[p.dimension].color}">${icon(KIND_ICON[p.kind] || 'sparkle', 22)}</div>
   <div class="grow"><h4>${p.name}</h4><p class="small muted mb0">${p.reason || p.description}</p>${extra}</div>${icon('right', 18)}</a>`;
@@ -77,6 +77,16 @@ export async function explore(view, params, query) {
   draw();
 }
 
+// Program unggulan (Kertas Kerja Program Inisiatif 2.0) — pintu masuk langsung dari ringkasan pilar.
+const FEATURED = {
+  PHYSIC: [['#/fit', '🏃', 'FIT Journey', 'Program sesuai tahap kariermu'], ['#/gmcu', '🩺', 'GMCU', 'Riwayat & saran MCU'], ['#/donor', '🩸', 'Donor Darah', 'Pilih jam & kuota'], ['#/wellness-day', '🌿', 'Wellness Day', 'Booth & kupon barcode'], ['#/community?dim=PHYSIC', '🤝', 'BRILiaN Community', 'Komunitas olahraga']],
+  SOUL: [['#/soul-profile', '🧭', 'Soul Profile', 'Skrining kondisi psikologis'], ['#/learning/SOUL', '📚', 'Soul Library', '7 topik · video, modul, kuis'], ['#/soul-journey', '🌱', 'Soul Journey', 'Self-care & challenge harian'], ['#/teman-cerita', '💬', 'Teman Cerita', 'Konseling psikolog']],
+  SOCIAL: [['#/talks', '🎤', 'BRILiaN Talks Center', 'Agenda, on-demand, challenge'], ['#/sobat', '🏅', 'Si SoBat', 'Poin, badge & peringkat'], ['#/community?dim=SOCIAL', '🎭', 'Komunitas Seni & Sosial', 'Penampilan, lomba, aksi sosial']],
+  FINANCIAL: [['#/finance', '🧮', 'Happy Financial Hub', '6 kalkulator & simulasi'], ['#/learning/FINANCIAL', '🎓', 'Financial Learning', '4 journey sesuai tahap karier'], ['#/booking/CFP', '🤝', 'BRIght Future', 'Ngobrol dengan CFP/RFP']],
+};
+export const featuredHtml = (k) => html`<section class="card fp-card"><div class="card-head"><h3 class="mb0">Program unggulan ${DIM[k].happy}</h3></div>
+  <div class="fp-grid">${FEATURED[k].map(([href, e, t, d]) => html`<a class="fp" href="${href}" style="--c:${DIM[k].color};--s:${DIM[k].soft}"><span class="fp-e" aria-hidden="true">${e}</span><b>${t}</b><small>${d}</small></a>`)}</div></section>`;
+
 const TABS = [['ringkasan', 'Ringkasan'], ['program', 'Program & layanan'], ['kegiatan', 'Kegiatan'], ['komunitas', 'Komunitas'], ['konten', 'Konten']];
 export async function pillar(view, params, query) {
   const k = params.dim;
@@ -92,7 +102,7 @@ export async function pillar(view, params, query) {
     const evs = events.filter((e) => e.dimension === k);
     const recs = detail?.recommendations?.length ? detail.recommendations : progs.slice(0, 3);
     const weak = detail ? detail.indicators.filter((i) => i.status === 'PERHATIAN') : [];
-    body = html`<div class="grid g-main">
+    body = html`${featuredHtml(k)}<div class="grid g-main">
       <section class="card"><h3>Kondisimu di aspek ini</h3>
         ${detail ? html`<div class="row gap nowrap"><div class="score-ring" style="--v:${detail.score};--c:${DIM[k].color}"><span>${Math.round(detail.score)}</span></div>
             <div><div class="row">${catBadge(detail.category)}<span class="xs muted">${detail.periodLabel}</span></div>
@@ -103,7 +113,6 @@ export async function pillar(view, params, query) {
       <section class="card"><h3>Di aspek ini ada</h3><div class="list">
         ${[['program', 'grid', `${progs.length} program & layanan`], ['kegiatan', 'calendar', `${evs.length} kegiatan dalam 60 hari`], ['komunitas', 'users', 'Komunitas sesuai minat'], ['konten', 'book', `${contents.length} artikel, video & audio`]]
           .map(([t, i, l]) => html`<a class="rec" href="#/pillar/${k}?tab=${t}"><div class="rec-ico" style="background:${DIM[k].soft};color:${DIM[k].color}">${icon(i, 20)}</div><div class="grow"><b class="small">${l}</b></div>${icon('right', 18)}</a>`)}
-        ${k === 'FINANCIAL' ? html`<a class="rec" href="#/finance"><div class="rec-ico" style="background:${DIM[k].soft};color:${DIM[k].color}">${icon('wallet', 20)}</div><div class="grow"><b class="small">Kalkulator finansial sesuai tahap kariermu</b></div>${icon('right', 18)}</a>` : ''}
       </div></section></div>`;
   } else if (tab === 'program') {
     const progs = await api.get(`/api/programs?dim=${k}`);
@@ -113,8 +122,8 @@ export async function pillar(view, params, query) {
     body = html`<section class="card"><div class="list">${evs.length ? evs.map((e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div style="min-width:0;flex:1"><b>${e.emoji || ''} ${e.title}</b><div class="small muted">${fmtTime(e.start_at)} · ${e.location}</div></div>${e.my_status && e.my_status !== 'BATAL' ? html`<span class="badge ok">${e.my_status}</span>` : html`<span class="badge">Lihat & daftar</span>`}</a>`) : empty('Belum ada kegiatan dalam 60 hari ke depan.', '📅')}</div></section>`;
   } else if (tab === 'komunitas') {
     const comms = (await api.get('/api/communities')).filter((c) => c.dimension === k);
-    body = html`<section class="card"><p class="small muted">Gabung komunitas, lalu buka saluran chat-nya kapan saja dari kartu di bawah.</p><div class="grid g-auto">${comms.map((c) => html`<div class="rec"><div class="rec-ico" style="background:${DIM[k].soft};font-size:1.5rem">${c.emoji}</div><div class="grow"><b class="small">${c.name}</b><div class="xs muted">${c.description}</div><div class="xs muted">${c.members} anggota</div></div>
-      ${c.joined ? html`<a class="btn sm" href="#/community/${c.id}">Buka chat</a>` : html`<button class="btn sm primary" data-join="${c.id}">Gabung</button>`}</div>`)}</div>${comms.length ? '' : empty('Belum ada komunitas di aspek ini.')}</section>`;
+    body = html`<section class="card"><div class="card-head"><p class="small muted mb0">Gabung komunitas — pendaftaran disetujui Humas komunitas. Boleh ikut lebih dari satu.</p>${comms.length ? html`<a class="btn sm" href="#/community?dim=${k}">${icon('users', 14)} Buka BRILiaN Community</a>` : ''}</div><div class="grid g-auto mt">${comms.map((c) => html`<div class="rec"><a class="rec-ico" href="#/community/${c.id}" style="background:${DIM[k].soft};font-size:1.5rem;text-decoration:none">${c.emoji}</a><a class="grow" href="#/community/${c.id}" style="color:inherit;text-decoration:none;min-width:0"><b class="small">${c.name}</b><div class="xs muted clamp2">${c.description}</div><div class="xs muted">${c.members} anggota</div></a>
+      ${c.joined ? html`<a class="btn sm" href="#/community/${c.id}">Buka</a>` : c.my_status === 'MENUNGGU' ? html`<span class="badge mid xs">Menunggu</span>` : c.my_status === 'DITOLAK' ? html`<span class="badge gray xs">Belum disetujui</span>` : html`<button class="btn sm primary" data-join="${c.id}">Gabung</button>`}</div>`)}</div>${comms.length ? '' : empty('Belum ada komunitas di aspek ini.')}</section>`;
   } else {
     const contents = await api.get(`/api/contents?dim=${k}`);
     body = html`<section class="card"><div class="grid g3">${contents.map(contentCard)}</div>${contents.length ? '' : empty('Belum ada konten.')}</section>`;
@@ -227,9 +236,56 @@ export async function contentDetail(view, params) {
   view.innerHTML = html`<article class="card" style="max-width:820px">
     <div class="row"><span class="badge" style="background:${DIM[c.dimension].soft};color:${DIM[c.dimension].color}">${DIM[c.dimension].happy}</span><span class="leaf">${c.type} · ${c.duration_min} menit</span>${c.series ? html`<span class="leaf">${c.series}</span>` : ''}</div>
     <h1 class="mt">${c.title}</h1><p class="muted small">${fmtDate(c.published_at, { dateStyle: 'long' })}</p>
-    ${c.type !== 'ARTIKEL' ? html`<div class="video-ph mb"><div class="center">${icon('play', 48)}<p class="small mb0">Pemutar ${c.type.toLowerCase()} (prototipe — media dari BRILiaN TV/CMS)</p></div></div>` : ''}
+    <div data-meta></div>
+    ${c.type !== 'ARTIKEL' ? html`<div class="video-ph mb" data-player><div class="center">${icon('play', 48)}<p class="small mb0">Pemutar ${c.type.toLowerCase()} (prototipe — media dari BRILiaN TV/CMS)</p></div></div>` : ''}
+    <div data-points></div>
     <div class="article-body">${c.body}</div>
+    <div data-quizbox></div>
     <div class="row gap mt"><a class="btn ghost" href="#/content?dim=${c.dimension}">Konten ${DIM[c.dimension].label} lainnya</a></div></article>`;
+  const meta = await api.get(`/api/contents/${c.id}/meta`).catch(() => null);
+  if (meta) contentExtras(view, c, meta);
+}
+
+// Bookmark, poin penting, pemutar tersimulasi (posisi terakhir tersimpan + poin tonton Talks), progres baca & kuis.
+function contentExtras(view, c, meta) {
+  const dur = Math.max(60, (c.duration_min || 1) * 60);
+  const fmtS = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+  let bm = meta.bookmarked, pos = Math.min(meta.progress?.pos_sec || 0, dur), done = (meta.progress?.pct || 0) >= 80;
+  const paintMeta = () => { $('[data-meta]', view).innerHTML = String(html`<div class="row gap wrap mb"><button class="btn sm ${bm ? 'primary' : 'ghost'}" data-bm aria-pressed="${String(bm)}">🔖 ${bm ? 'Tersimpan' : 'Simpan'}</button>
+    ${meta.progress ? html`<span class="badge ${done ? 'ok' : ''} xs">${done ? '✓ Selesai' : `Progres ${meta.progress.pct}%`}</span>` : ''}${meta.talks && meta.watch_points ? html`<span class="leaf">🏅 +${meta.watch_points} poin Si SoBat bila ditonton ≥ 80%</span>` : ''}</div>`); };
+  paintMeta();
+  on(view, 'click', '[data-bm]', async () => { try { bm = (await api.post(`/api/contents/${c.id}/bookmark`, { on: !bm })).bookmarked; paintMeta(); toast(bm ? 'Disimpan ke daftar bacaanmu.' : 'Dihapus dari simpanan.'); } catch (ex) { toast(ex.message, 'error'); } });
+  if (meta.points?.length) $('[data-points]', view).innerHTML = String(html`<div class="keypoints"><b class="small">Poin penting</b><ul>${meta.points.map((x) => html`<li>${x}</li>`)}</ul></div>`);
+  const save = async (pct) => { try { const r = await api.post(`/api/contents/${c.id}/progress`, { pct, pos_sec: Math.round(pos) }); if (r.points) toast(`+${r.points} poin Si SoBat — terima kasih sudah menonton!`, 'success'); else if (r.note && pct >= 80) toast(r.note); return r; } catch { return null; } };
+  const box = $('[data-player]', view);
+  if (box) {
+    let timer = null, lastSave = 0;
+    const speed = Math.max(1, Number(meta.demo_speed) || 1);
+    const paint = () => { box.innerHTML = String(html`<div class="sim-player"><button class="sim-play" data-pp aria-label="${timer ? 'Jeda' : 'Putar'}">${timer ? '❚❚' : icon('play', 30)}</button>
+      <div class="grow"><div class="sim-bar"><i style="width:${(pos / dur) * 100}%"></i></div><div class="row between xs"><span>${fmtS(pos)} / ${fmtS(dur)}</span><span class="muted">${pos > 0 && !timer ? 'Lanjutkan dari posisi terakhir' : `Prototipe · diputar ${speed}× lebih cepat`}</span></div></div></div>`); };
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; save(Math.round((pos / dur) * 100)); } };
+    const tick = () => {
+      pos = Math.min(dur, pos + speed);
+      const pct = Math.round((pos / dur) * 100);
+      if (pos >= dur) { clearInterval(timer); timer = null; done = true; save(100).then(paintMeta); }
+      else if (Date.now() - lastSave > 5000) { lastSave = Date.now(); save(pct); }
+      if (!box.isConnected) { clearInterval(timer); timer = null; return; }
+      paint();
+    };
+    paint();
+    on(box, 'click', '[data-pp]', () => { if (timer) stop(); else { if (pos >= dur) pos = 0; lastSave = Date.now(); if (!meta.progress) save(0); timer = setInterval(tick, 1000); } paint(); });
+    window.addEventListener('hashchange', () => { if (timer) stop(); }, { once: true });
+  } else if (!done) {
+    // Artikel: tercatat selesai dibaca saat pembaca mencapai akhir tulisan.
+    const end = $('[data-quizbox]', view);
+    const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); done = true; save(100).then(() => { meta.progress = { pct: 100 }; paintMeta(); }); } });
+    setTimeout(() => { if (end.isConnected) io.observe(end); }, 1500);
+  }
+  if (meta.quiz) {
+    const q = meta.quiz;
+    $('[data-quizbox]', view).innerHTML = String(html`<div class="quiz-cta mt"><div class="grow"><b>${q.title}</b><div class="xs muted">${q.questions} soal${q.attempts ? ` · terbaik ${q.best}%` : ''}</div></div><button class="btn primary sm" data-quiz="${q.code}">${q.attempts ? 'Ulangi kuis' : 'Kerjakan kuis'}</button></div>`);
+    on(view, 'click', '[data-quiz]', async (e, b) => (await import('./soul.js')).openQuiz(b.dataset.quiz, () => rerender()));
+  } else $('[data-quizbox]', view).innerHTML = '<span aria-hidden="true"></span>';
 }
 
 // ================= Komunitas =================
@@ -242,32 +298,8 @@ const groupHtml = (c, sm = true) => (!c.group ? '' : c.group.locked
   : extLink(c.group, `btn ${sm ? 'sm' : ''} grp-btn p-${c.group.type.toLowerCase()}`, html`Gabung grup ${PLAT[c.group.type]} `));
 const nextEv = (c) => (c.next_event ? html`<span class="xs">📅 ${fmtDate(c.next_event, { day: 'numeric', month: 'short' })}</span>` : '');
 
-/** Alur gabung komunitas di tempat: baca aturan main → setuju → langkah berikutnya (chat & grup sosmed). */
-export async function joinCommunityFlow(id) {
-  const c = (await api.get('/api/communities')).find((x) => x.id === Number(id));
-  if (!c) return toast('Komunitas tidak ditemukan.', 'error');
-  modal(html`<div data-step><div class="row gap"><div class="rec-ico" style="background:${DIM[c.dimension].soft};font-size:1.6rem">${c.emoji}</div><div><h2 class="mb0">${c.name}</h2><p class="small muted mb0">${c.members} anggota${c.schedule ? ` · ${c.schedule}` : ''}</p></div></div>
-    <p class="mt">${c.description}</p>
-    <div class="rules-box"><b class="small">Aturan main komunitas</b><ul>${c.rules.split('\n').filter(Boolean).map((r) => html`<li>${r}</li>`)}</ul></div>
-    <label class="agree mt small"><input type="checkbox" data-agree> <span>Saya sudah membaca dan setuju menjaga ruang komunitas tetap aman & nyaman.</span></label>
-    <div class="row gap mt"><button class="btn primary" data-do disabled>Gabung komunitas</button><button class="btn ghost" data-x>Nanti saja</button></div></div>`, { label: `Gabung ${c.name}`, onMount: (m, close) => {
-    on(m, 'change', '[data-agree]', (e, b) => { $('[data-do]', m).disabled = !b.checked; });
-    on(m, 'click', '[data-x]', () => close());
-    on(m, 'click', '[data-done]', () => { close(); rerender(); });
-    on(m, 'click', '[data-do]', async (e, b) => {
-      b.disabled = true;
-      try {
-        const r = await api.post(`/api/communities/${c.id}/join`); const k = r.community || c;
-        $('[data-step]', m).innerHTML = html`<div class="center"><div style="font-size:2.4rem">🎉</div><h2>Kamu sudah bergabung!</h2><p class="muted">Langkah berikutnya untuk kenal lebih dekat dengan ${k.name}:</p></div>
-          <ol class="next-steps"><li><b>Sapa anggota</b> di saluran chat aplikasi.<div class="mt-xs"><a class="btn sm" href="#/community/${k.id}">${icon('chat', 14)} Buka chat</a></div></li>
-            ${k.group ? html`<li><b>Gabung grup ${PLAT[k.group.type]}</b> untuk info cepat & koordinasi kegiatan. <span class="xs muted">Nomor HP-mu akan terlihat oleh anggota grup.</span><div class="mt-xs">${groupHtml(k)}</div></li>` : ''}
-            ${k.socials?.length ? html`<li><b>Ikuti media sosial</b> komunitas.${socialsHtml(k)}</li>` : ''}
-            ${k.schedule ? html`<li><b>Datang ke kegiatan rutin:</b> ${k.schedule}</li>` : ''}</ol>
-          <div class="row gap mt"><button class="btn primary" data-done>Selesai</button></div>`;
-      } catch (ex) { b.disabled = false; toast(ex.message, 'error'); }
-    });
-  } });
-}
+/** Alur gabung komunitas: formulir pendaftaran → persetujuan Humas (lihat pages/community.js). */
+export async function joinCommunityFlow(id) { return (await import('./community.js')).joinFlow(id); }
 
 export async function communities(view, params, query = {}) {
   const list = await api.get('/api/communities');
@@ -312,7 +344,7 @@ export async function communityChat(view, params) {
         ${d.community.group ? html`<div class="mt">${groupHtml(d.community, false)}<div class="xs muted mt-xs">Nomor HP-mu akan terlihat oleh anggota grup.</div></div>` : ''}
         ${d.community.socials?.length ? html`<div class="mt"><b class="xs muted">Media sosial</b>${socialsHtml(d.community)}</div>` : ''}
         <details class="mt"><summary class="small bold" style="cursor:pointer">Aturan main</summary><ul class="small rules-list">${d.community.rules.split('\n').filter(Boolean).map((r) => html`<li>${r}</li>`)}</ul></details>
-        <button class="btn sm ghost mt" data-leave>Keluar dari komunitas</button></div>
+        <div class="row gap wrap mt"><a class="btn sm" href="#/community/${params.id}">${icon('users', 14)} Profil & timeline</a><button class="btn sm ghost" data-leave>Keluar dari komunitas</button></div></div>
       <div class="card"><h3>Kegiatan komunitas</h3>${d.events.length ? d.events.map((e) => html`<a class="ev-item mb" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none;margin-bottom:8px">${evDate(e.start_at)}<div><b class="small">${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div></div></a>`) : html`<p class="small muted">Belum ada kegiatan terjadwal.</p>`}
         <p class="xs muted mb0">Pengingat H-1 otomatis dikirim untuk kegiatan komunitas yang kamu ikuti.</p></div>
       <div class="alert xs">${icon('shield', 16)}<div>Jaga etika berkomunikasi. Jangan membagikan data pribadi, data nasabah, atau informasi rahasia bank.</div></div></div></div>`;

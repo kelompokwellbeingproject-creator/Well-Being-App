@@ -108,25 +108,8 @@ const REC_MAP = [
   ['FINANCIAL', 'DUKUNGAN', ['CALC', 'TALKS-FIN', 'CFP']],
 ];
 
-const COMMUNITIES = [
-  ['RUN', 'Brilian Runners', 'OLAHRAGA', 'PHYSIC', 'Lari bareng tiap akhir pekan. Semua pace welcome!', '🏃'],
-  ['CYC', 'Brilian Cycling', 'OLAHRAGA', 'PHYSIC', 'Gowes santai sampai fun ride antarkota.', '🚴'],
-  ['BDM', 'Brilian Badminton', 'OLAHRAGA', 'PHYSIC', 'Main badminton rutin setiap Rabu sore.', '🏸'],
-  ['PDL', 'Brilian Padel', 'OLAHRAGA', 'PHYSIC', 'Komunitas padel untuk pemula hingga mahir.', '🎾'],
-  ['FTS', 'Brilian Futsal', 'OLAHRAGA', 'PHYSIC', 'Futsal antarunit dan fun match.', '⚽'],
-  ['YGA', 'Brilian Yoga', 'OLAHRAGA', 'PHYSIC', 'Yoga & stretching untuk pekerja kantoran.', '🧘'],
-  ['HIK', 'Brilian Hiking', 'OLAHRAGA', 'PHYSIC', 'Jelajah alam dan pendakian ringan.', '⛰️'],
-  ['MND', 'Mindfulness Circle', 'MENTAL', 'SOUL', 'Latihan napas, meditasi, dan berbagi cerita dengan aman.', '🌿'],
-  ['ART', 'Art Journaling Club', 'MENTAL', 'SOUL', 'Menggambar, menulis, dan berkreasi untuk relaksasi.', '🎨'],
-  ['ROH', 'Kerohanian Lintas Iman', 'MENTAL', 'SOUL', 'Kegiatan kerohanian sesuai keyakinan masing-masing.', '🙏'],
-  ['PHO', 'Brilian Photography', 'HOBI', 'SOCIAL', 'Hunting foto dan belajar fotografi bersama.', '📷'],
-  ['MUS', 'Brilian Music', 'HOBI', 'SOCIAL', 'Band, paduan suara, dan jamming session.', '🎸'],
-  ['BOK', 'Brilian Book Club', 'HOBI', 'SOCIAL', 'Satu buku sebulan, diskusi santai.', '📚'],
-  ['VOL', 'Relawan Bakti BUMN', 'SOSIAL', 'SOCIAL', 'Aksi sosial, donor darah, dan kerelawanan.', '🤝'],
-  ['COK', 'Brilian Cooking', 'HOBI', 'SOCIAL', 'Berbagi resep sehat dan masak bersama.', '🍳'],
-  ['MNY', 'Brilian Smart Money', 'FINANSIAL', 'FINANCIAL', 'Diskusi budgeting, dana darurat, dan bebas utang.', '💰'],
-  ['INV', 'Brilian Investor Club', 'FINANSIAL', 'FINANCIAL', 'Belajar investasi yang aman dan sesuai profil risiko.', '📈'],
-];
+// 29 BRILiaN Community resmi (Kertas Kerja Program Inisiatif 2.0) — lihat catalog-initiatives.js
+const COMMUNITIES = require('./catalog-initiatives').COMMUNITIES;
 
 // title, type, dimension, summary, duration, stage, series, program_code
 const CONTENTS = [
@@ -249,13 +232,10 @@ function indicatorOf(code) {
 
 // Contoh tautan & jadwal rutin untuk prototipe (DUMMY — ganti dengan tautan resmi komunitas lewat menu Program & Kegiatan → Komunitas).
 const COMMUNITY_EXTRAS = {
-  RUN: { schedule: 'Sabtu 06.00 · GBK Senayan & kota masing-masing', pic: 'Koordinator Brilian Runners (dummy)', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianRunners' }, socials: [{ type: 'INSTAGRAM', url: 'https://www.instagram.com/contoh.brilianrunners' }, { type: 'STRAVA', url: 'https://www.strava.com/clubs/contoh-brilian-runners' }] } },
+  RUN: { schedule: 'Sabtu 06.00 · GBK Senayan & kota masing-masing', pic: 'Humas BRILiaN Runners Club (dummy)', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianRunners' }, socials: [{ type: 'INSTAGRAM', url: 'https://www.instagram.com/contoh.brilianrunners' }, { type: 'STRAVA', url: 'https://www.strava.com/clubs/contoh-brilian-runners' }] } },
   CYC: { schedule: 'Minggu 06.00 · fun ride', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianCycling' }, socials: [{ type: 'STRAVA', url: 'https://www.strava.com/clubs/contoh-brilian-cycling' }] } },
   BDM: { schedule: 'Rabu 17.30', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianBadminton' }, socials: [] } },
-  YGA: { schedule: 'Selasa & Kamis 17.15 · daring', links: { group: { type: 'TELEGRAM', url: 'https://t.me/contoh_brilian_yoga' }, socials: [{ type: 'YOUTUBE', url: 'https://www.youtube.com/@contoh-brilian-yoga' }] } },
-  MND: { schedule: 'Jumat 12.15 · daring 20 menit', links: { group: { type: 'TELEGRAM', url: 'https://t.me/contoh_mindfulness_circle' }, socials: [] } },
   PHO: { schedule: 'Hunting foto tiap bulan', links: { group: { type: 'WHATSAPP', url: 'https://chat.whatsapp.com/ContohBrilianPhoto' }, socials: [{ type: 'INSTAGRAM', url: 'https://www.instagram.com/contoh.brilianphotography' }] } },
-  BOK: { schedule: 'Diskusi buku Kamis terakhir tiap bulan', links: { group: { type: 'DISCORD', url: 'https://discord.gg/contoh-brilian-bookclub' }, socials: [] } },
   MNY: { schedule: 'Kelas daring dua mingguan', links: { group: { type: 'TELEGRAM', url: 'https://t.me/contoh_brilian_smartmoney' }, socials: [{ type: 'YOUTUBE', url: 'https://www.youtube.com/@contoh-brilian-smartmoney' }] } },
 };
 

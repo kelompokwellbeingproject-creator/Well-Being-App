@@ -79,6 +79,23 @@ function migrate() {
   if (!all('PRAGMA table_info(events)').some((c) => c.name === 'target')) exec('ALTER TABLE events ADD COLUMN target TEXT');
   const ccols = all('PRAGMA table_info(communities)').map((c) => c.name); // tautan grup & sosmed, jadwal rutin, PIC, aturan main
   for (const [c, def] of [['links', 'TEXT'], ['schedule', 'TEXT'], ['pic', 'TEXT'], ['rules', 'TEXT'], ['is_active', 'INTEGER NOT NULL DEFAULT 1']]) if (!ccols.includes(c)) exec(`ALTER TABLE communities ADD COLUMN ${c} ${def}`);
+  // Program Inisiatif 2.0: kolom tambahan (aditif)
+  const addCols = (table, list) => { const have = all(`PRAGMA table_info(${table})`).map((c) => c.name); for (const [c, def] of list) if (!have.includes(c)) exec(`ALTER TABLE ${table} ADD COLUMN ${c} ${def}`); };
+  addCols('programs', [['life_stage', 'TEXT']]);
+  addCols('communities', [['requires_approval', 'INTEGER NOT NULL DEFAULT 0'], ['structure', 'TEXT'], ['wall', 'TEXT']]);
+  addCols('events', [['kind', 'TEXT'], ['meta', 'TEXT'], ['checkin_code', 'TEXT']]);
+  addCols('event_regs', [['slot_id', 'INTEGER'], ['coupon', 'TEXT']]);
+  addCols('contents', [['topic', 'TEXT'], ['module_code', 'TEXT'], ['points', 'TEXT']]);
+  // Program Inisiatif 2.0 pada database lama: tambahkan program, komunitas resmi, dan konten yang belum ada (tidak mengubah data yang sudah ada).
+  if (get("SELECT 1 FROM programs WHERE code='CTR' OR code='WAM' LIMIT 1")) {
+    const INI = require('./catalog-initiatives');
+    for (const [code, name, dim, kind, desc, prov, rec, effort, stage, action, life] of INI.PROGRAMS)
+      run('INSERT OR IGNORE INTO programs(code,name,dimension,kind,description,provider,recurring,effort,career_stage,action,life_stage) VALUES(?,?,?,?,?,?,?,?,?,?,?)', code, name, dim, kind, desc, prov, rec, effort, stage, action, life);
+    for (const [code, name, cat, dim, desc, emoji] of INI.COMMUNITIES)
+      run('INSERT OR IGNORE INTO communities(code,name,category,dimension,description,emoji,requires_approval) VALUES(?,?,?,?,?,?,1)', code, name, cat, dim, desc, emoji);
+    if (!get('SELECT 1 FROM contents WHERE module_code IS NOT NULL LIMIT 1')) for (const [title, type, dim, summary, dur, topic, mod, pcode, series, points] of INI.CONTENTS)
+      run('INSERT INTO contents(title,type,dimension,summary,body,media_url,duration_min,series,program_code,published_at,topic,module_code,points) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', title, type, dim, summary, `${summary}\n\n${points.map((x) => `• ${x}`).join('\n')}`, type === 'ARTIKEL' ? null : 'demo', dur, series, pcode, new Date().toISOString(), topic, mod, JSON.stringify(points));
+  }
   const { indicatorOf } = require('./catalog');
   for (const it of all('SELECT id, code FROM items WHERE indicator IS NULL')) { const x = indicatorOf(it.code); if (x.indicator) run('UPDATE items SET indicator=?, tip=? WHERE id=?', x.indicator, x.tip, it.id); }
   // Deskripsi instrumen yang tampil ke pegawai dipersingkat (versi lama berisi detail teknis psikometri).

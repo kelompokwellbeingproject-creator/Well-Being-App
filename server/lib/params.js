@@ -27,6 +27,26 @@ const DEFAULTS = [
   ['new_hire_days', '90', 'Pegawai dianggap baru (fitur welcoming) selama', 'hari', 'Onboarding', 'Welcoming'],
   ['session_idle_minutes', '30', 'Sesi otomatis berakhir bila tidak aktif', 'menit', 'Keamanan', 'Keamanan'],
   ['data_retention_years', '5', 'Masa simpan data assessment sebelum dianonimkan permanen', 'tahun', 'Privasi', 'Keamanan'],
+  ['community_approval_days', '7', 'Batas waktu Humas memproses pendaftaran komunitas sebelum diingatkan', 'hari', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['community_reapply_days', '30', 'Jeda daftar ulang setelah pendaftaran komunitas ditolak', 'hari', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['sobat_daily_target', '30', 'Target poin harian Si SoBat BRILiaN (poin di atas target pada hari itu tidak dihitung)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['sobat_badge_bronze', '150', 'Ambang badge Bronze (akumulasi poin setahun)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['sobat_badge_silver', '500', 'Ambang badge Silver (akumulasi poin setahun)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['sobat_badge_gold', '1200', 'Ambang badge Gold (akumulasi poin setahun)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_talks_attend', '30', 'Poin hadir agenda BRILiaN Talks (check-in)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_talks_watch', '10', 'Poin menonton rekaman (min. 80% durasi, sekali per video)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_talks_watch_daily', '3', 'Maksimal video berpoin per hari', 'video', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_talks_challenge', '20', 'Poin menyelesaikan challenge agenda', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_talks_quiz_max', '20', 'Poin maksimal quiz (sesuai skor, hanya percobaan pertama)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['talks_challenge_days', '14', 'Masa berlaku challenge agenda setelah sesi', 'hari', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_comm_join', '20', 'Poin keanggotaan disetujui (sekali per komunitas)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_comm_join_max', '3', 'Maksimal komunitas yang memberi poin keanggotaan per tahun', 'komunitas', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_comm_attend', '30', 'Poin hadir kegiatan/latihan komunitas (check-in Humas)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_comm_compete', '40', 'Poin ikut sparing, turnamen, atau penampilan/lomba', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['pts_comm_post', '5', 'Poin membuat postingan di timeline komunitas (maks. 1 per hari)', 'poin', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['video_demo_speed', '60', 'Kecepatan pemutar video simulasi (prototipe; 1 = waktu nyata untuk produksi)', 'kali', 'Komunitas & SoBat', 'Program Inisiatif'],
+  ['wellness_reg_open_days', '3', 'Pendaftaran Wellness Day dibuka H-sekian sebelum acara', 'hari', 'Kegiatan', 'Program Inisiatif'],
+  ['soul_screening_interval_days', '30', 'Jeda minimal pengisian ulang Soul Profile', 'hari', 'Kegiatan', 'Program Inisiatif'],
   ['demo_date', '', 'Tanggal simulasi untuk demo/UAT (kosong = tanggal sebenarnya, format YYYY-MM-DD)', 'tanggal', 'Demo', 'UAT'],
 ];
 
@@ -84,6 +104,10 @@ const META = {
   new_hire_days: { icon: 'sparkle', help: 'Selama periode ini pegawai baru mendapat alur welcoming (perkenalan aplikasi).', type: 'number' },
   session_idle_minutes: { icon: 'lock', help: 'Sesi keluar otomatis bila tidak ada aktivitas — menjaga keamanan di perangkat bersama.', type: 'number' },
   data_retention_years: { icon: 'shield', help: 'Lama data assessment disimpan sebelum dianonimkan permanen (sesuai kebijakan retensi data).', type: 'number' },
+  sobat_daily_target: { icon: 'trophy', help: 'Setiap hari pegawai punya target poin; setelah tercapai, poin tambahan hari itu tidak dihitung dan progres kembali ke nol esok hari (WIB).', type: 'number' },
+  video_demo_speed: { icon: 'play', help: 'Hanya untuk prototipe: pemutar rekaman disimulasikan lebih cepat. Setel 1 saat video asli digunakan agar validasi durasi tonton berlaku penuh.', type: 'number' },
+  wellness_reg_open_days: { icon: 'calendar', help: 'Pendaftaran Wellness Day dapat diakses mulai H-sekian sebelum acara hingga acara dimulai.', type: 'number' },
+  soul_screening_interval_days: { icon: 'refresh', help: 'Agar tidak menjadi beban asesmen berulang, Soul Profile dapat diisi ulang setelah jeda ini (ditetapkan dengan pertimbangan psikolog).', type: 'number' },
   demo_date: { icon: 'calendar', help: 'Khusus uji coba/UAT: mensimulasikan tanggal sistem. Kosongkan untuk tanggal sebenarnya.', type: 'date' },
 };
 const GROUP_META = {
@@ -97,6 +121,8 @@ const GROUP_META = {
   Financial: { icon: 'wallet', desc: 'Penentuan tahap karier untuk rekomendasi finansial.' },
   Onboarding: { icon: 'sparkle', desc: 'Pengalaman pegawai baru.' },
   Keamanan: { icon: 'lock', desc: 'Keamanan sesi pengguna.' },
+  'Komunitas & SoBat': { icon: 'trophy', desc: 'Persetujuan komunitas, poin, target harian & badge Si SoBat BRILiaN.' },
+  Kegiatan: { icon: 'calendar', desc: 'Pendaftaran kegiatan & jeda screening.' },
   Demo: { icon: 'calendar', desc: 'Pengaturan khusus uji coba.' },
 };
 

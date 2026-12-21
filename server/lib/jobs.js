@@ -19,7 +19,31 @@ function eventReminders(now) {
     const time = new Date(e.start_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     const users = new Set(db.all("SELECT user_id FROM event_regs WHERE event_id=? AND status='TERDAFTAR'", e.id).map((r) => r.user_id));
     if (e.community_id) db.all('SELECT user_id FROM community_members WHERE community_id=?', e.community_id).forEach((r) => users.add(r.user_id));
-    for (const uid of users) c += notify(uid, { type: 'EVENT', title: `Besok: ${e.title}`, body: `Pukul ${time} · ${e.location || ''}`, link: `#/calendar?event=${e.id}`, key: `h1:${e.id}:${uid}` }) ? 1 : 0;
+    for (const uid of users) c += notify(uid, { type: 'EVENT', title: `Besok: ${e.title}`, body: `Pukul ${time} · ${e.location || ''}`, link: e.kind === 'DONOR' ? '#/donor' : e.kind === 'WELLNESS' ? '#/wellness-day' : e.kind === 'TALKS' ? '#/talks' : `#/calendar?event=${e.id}`, key: `h1:${e.id}:${uid}` }) ? 1 : 0;
+  }
+  return c;
+}
+
+/** Pengingat hari-H donor darah & Wellness Day (selain pop-up di beranda). */
+function dayHReminders(now) {
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()), to = new Date(+from + 864e5);
+  let c = 0;
+  for (const r of db.all(`SELECT r.user_id, e.id, e.title, e.kind, e.location, coalesce(s.start_at, e.start_at) at FROM event_regs r JOIN events e ON e.id=r.event_id LEFT JOIN event_slots s ON s.id=r.slot_id
+    WHERE r.status='TERDAFTAR' AND e.kind IN ('DONOR','WELLNESS') AND e.start_at>=? AND e.start_at<?`, from.toISOString(), to.toISOString())) {
+    const time = new Date(r.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    c += notify(r.user_id, { type: 'EVENT', title: `Hari ini: ${r.title}`, body: `${r.kind === 'DONOR' ? 'Jam donormu' : 'Mulai'} pukul ${time} · ${r.location || ''}${r.kind === 'WELLNESS' ? ' · siapkan kupon barcode-mu' : ''}`, link: r.kind === 'DONOR' ? '#/donor' : '#/wellness-day', key: `hH:${r.id}:${r.user_id}` }) ? 1 : 0;
+  }
+  return c;
+}
+
+/** Pengingat ke Humas bila pendaftaran komunitas belum diproses ≥ N hari [community_approval_days]. */
+function communityRequestReminders(now) {
+  const days = params.num('community_approval_days');
+  const CF = require('./community-flow');
+  let c = 0;
+  for (const r of db.all("SELECT r.id, r.community_id, c.name, c.structure FROM community_requests r JOIN communities c ON c.id=r.community_id WHERE r.status='MENUNGGU' AND r.reminded_at IS NULL AND r.created_at<=?", new Date(+now - days * 864e5).toISOString())) {
+    for (const h of CF.humasOf(r)) c += notify(h.id, { type: 'KOMUNITAS', title: `Pendaftaran ${r.name} menunggu > ${days} hari`, body: 'Mohon segera setujui atau tolak pendaftaran anggota.', link: `#/community/${r.community_id}?tab=kelola`, key: `crem:${r.id}:${h.id}` }) ? 1 : 0;
+    db.run('UPDATE community_requests SET reminded_at=? WHERE id=?', now.toISOString(), r.id);
   }
   return c;
 }
@@ -115,7 +139,7 @@ function surveyClose(now) {
   return Number(r.changes || 0);
 }
 
-const JOBS = { surveyClose, eventReminders, birthdays, periodReminders, nudges, tier1Reminders, referralSla, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
+const JOBS = { surveyClose, eventReminders, dayHReminders, communityRequestReminders, birthdays, periodReminders, nudges, tier1Reminders, referralSla, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
 
 function runAll() {
   const now = params.now();

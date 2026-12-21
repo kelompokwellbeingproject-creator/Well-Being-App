@@ -609,8 +609,12 @@ test('[KOMUNITAS] Tautan grup & sosmed: host sesuai platform, undangan grup hany
   let c = (await emp.get('/api/communities')).body.find((x) => x.id === run.id);
   assert.equal(c.group.locked, true); assert.ok(!c.group.url, 'URL undangan grup tidak bocor ke non-anggota');
   assert.equal(c.socials[0].url, 'https://www.strava.com/clubs/uji');
-  const j = (await emp.post(`/api/communities/${run.id}/join`)).body;
-  assert.equal(j.community.group.url, 'https://chat.whatsapp.com/UjiGrup123');
+  // Gabung = pendaftaran → Humas menyetujui (Program Inisiatif 2.0); undangan grup baru terbuka setelah disetujui
+  const j = (await emp.post(`/api/communities/${run.id}/join`, { wa: '081234567890', reason: 'Ingin rutin lari bersama', agree: true })).body;
+  assert.equal(j.status, 'MENUNGGU'); assert.ok(!j.community.group.url, 'undangan grup belum terbuka saat menunggu persetujuan');
+  const humas = await login('12345678');
+  const reqId = (await humas.get(`/api/communities/${run.id}/manage`)).body.requests.find((r) => r.status === 'MENUNGGU' && r.pn === '23456789').id;
+  assert.equal((await humas.post(`/api/community-requests/${reqId}/decide`, { approve: true })).status, 200);
   c = (await emp.get('/api/communities')).body.find((x) => x.id === run.id);
   assert.equal(c.group.url, 'https://chat.whatsapp.com/UjiGrup123');
   // Komunitas nonaktif tidak tampil & tidak bisa digabungi
@@ -620,4 +624,61 @@ test('[KOMUNITAS] Tautan grup & sosmed: host sesuai platform, undangan grup hany
   await ctr.put(`/api/admin/communities/${run.id}`, { ...base, is_active: true });
   const db = require('../server/db');
   assert.ok(db.get("SELECT count(*) n FROM audit_logs WHERE action='COMMUNITY_UPDATE'").n >= 3, 'perubahan komunitas tercatat di audit');
+});
+
+test('[INISIATIF] Data Soul Profile & MCU hanya milik pegawai; temuan MCU berat tidak ditampilkan', async () => {
+  const rina = await login('12345678'); const other = await login('23456789'); const hsc = await login('90000005');
+  const prof = (await rina.get('/api/soul/profile')).body;
+  const answers = Object.fromEntries(prof.sections.flatMap((s) => s.items.map((it) => [it.code, 0])));
+  assert.equal((await rina.post('/api/soul/screening', { answers: { ...answers, [prof.sections[0].items[0].code]: 9 } })).status, 400, 'nilai di luar skala ditolak');
+  const r = await rina.post('/api/soul/screening', { answers });
+  assert.equal(r.status, 200);
+  const mine = await rina.get(`/api/soul/screenings/${r.body.id}`);
+  assert.equal(mine.status, 200); assert.ok(!('answers' in mine.body), 'jawaban mentah tidak dikirim balik');
+  assert.equal((await other.get(`/api/soul/screenings/${r.body.id}`)).status, 404, 'pegawai lain tidak dapat membaca hasil');
+  assert.ok([403, 404].includes((await hsc.get(`/api/soul/screenings/${r.body.id}`)).status), 'konselor HSC tidak menerima rincian skrining');
+  const g = await rina.get('/api/gmcu');
+  assert.equal(g.status, 200); assert.ok(!JSON.stringify(g.body).includes('BERAT'), 'temuan berat disembunyikan');
+});
+
+test('[INISIATIF] Kuis tanpa kunci jawaban; poin Si SoBat unik & dibatasi', async () => {
+  const rina = await login('12345678');
+  const q = (await rina.get('/api/quiz/SL-STRES')).body;
+  assert.ok(q.items.length && q.items.every((it) => Object.keys(it).sort().join() === 'i,options,text'), 'kunci jawaban tidak bocor');
+  assert.equal((await rina.post('/api/quiz/SL-STRES', { answers: [0] })).status, 400, 'jawaban tidak lengkap ditolak');
+  const run = (await rina.get('/api/communities')).body.find((c) => c.code === 'RUN');
+  const p1 = await rina.post(`/api/communities/${run.id}/posts`, { body: 'Uji poin postingan pertama' });
+  const p2 = await rina.post(`/api/communities/${run.id}/posts`, { body: 'Uji poin postingan kedua' });
+  assert.equal(p1.status, 200); assert.equal(p2.body.points, 0, 'poin postingan maksimal 1x per hari');
+  assert.equal((await rina.post(`/api/communities/${run.id}/posts`, { body: '<script>x</script>'.repeat(1) })).status, 200);
+});
+
+test('[INISIATIF] Komunitas: hanya anggota memposting, hanya Humas memutuskan, tautan WA aman', async () => {
+  const rina = await login('12345678'); const emp = await login('90000003');
+  const list = (await emp.get('/api/communities')).body;
+  const bnd = list.find((c) => !c.joined && !c.is_pengurus); const run = list.find((c) => c.code === 'RUN');
+  assert.ok(bnd && !run.joined);
+  assert.equal((await emp.post(`/api/communities/${bnd.id}/posts`, { body: 'Bukan anggota' })).status, 403);
+  assert.equal((await emp.get(`/api/communities/${bnd.id}/manage`)).status, 403, 'bukan pengurus tidak bisa membuka kelola');
+  assert.equal((await emp.post(`/api/communities/${run.id}/join`, { wa: '12', reason: 'Ingin ikut', agree: true })).status, 400, 'nomor WA tidak valid');
+  assert.equal((await emp.post(`/api/communities/${run.id}/join`, { wa: '081298765432', reason: 'Ingin ikut' })).status, 400, 'wajib setuju aturan');
+  const j = await emp.post(`/api/communities/${run.id}/join`, { wa: '081298765432', reason: 'Ingin ikut lari', agree: true });
+  if (j.body.wa_link) assert.ok(/^https:\/\/wa\.me\/62\d+\?text=/.test(j.body.wa_link), 'tautan WA hanya wa.me via safeLink');
+  const m = (await rina.get(`/api/communities/${run.id}/manage`)).body;
+  const rq = m.requests.find((x) => x.status === 'MENUNGGU');
+  assert.ok(m.requests.every((x) => !x.wa_link || x.wa_link.startsWith('https://wa.me/')));
+  assert.equal((await emp.post(`/api/community-requests/${rq.id}/decide`, { approve: true })).status, 403, 'hanya Humas yang memutuskan');
+  assert.equal((await rina.post(`/api/community-requests/${rq.id}/decide`, { approve: false, reason: 'x' })).status, 400, 'penolakan wajib beralasan');
+});
+
+test('[INISIATIF] Akun fungsional tanpa fitur pribadi; admin Si SoBat/Talks terbatas peran', async () => {
+  const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('12345678');
+  for (const u of ['/api/sobat', '/api/soul/profile', '/api/community-feed', '/api/donor']) assert.equal((await ctr.get(u)).status, 403, u);
+  assert.equal((await emp.get('/api/admin/initiatives/sobat')).status, 403);
+  const t = (await ro.get('/api/admin/initiatives/talks')).body;
+  assert.ok(t.events.every((e) => e.checkin_code === undefined), 'kode check-in tidak dibagikan ke Admin RO');
+  assert.ok(t.quizzes.every((q) => q.avg === null || q.participants >= t.min_n), 'rerata kuis hanya bila n ≥ batas anonimitas');
+  assert.equal((await ro.post('/api/admin/initiatives/sobat/adjust', { pn: '12345678', points: 10, reason: 'uji koreksi' })).status, 403);
+  assert.equal((await ctr.post('/api/admin/initiatives/sobat/adjust', { pn: '12345678', points: 10, reason: 'x' })).status, 400);
+  assert.equal((await ctr.put('/api/admin/communities/1/structure', { structure: [{ role: 'HUMAS', pn: '80000001' }] })).status, 400, 'akun fungsional tidak boleh jadi pengurus');
 });

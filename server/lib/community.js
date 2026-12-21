@@ -56,7 +56,7 @@ function parseLinks(raw) {
 }
 /** Bentuk yang dikirim ke pegawai: undangan grup hanya untuk anggota. Tautan disaring ulang saat keluar. */
 function publicCommunity(c, isMember) {
-  const { links, ...rest } = c;
+  const { links, structure, wall, ...rest } = c; // struktur (id pengguna) tidak dikirim; nama pengurus lewat profil komunitas
   const l = parseLinks(links);
   const safe = (x) => (x && PLATFORMS[x.type] && safeLink(x.url) && hostOk(x.url, PLATFORMS[x.type].hosts) ? x : null);
   const g = safe(l.group);

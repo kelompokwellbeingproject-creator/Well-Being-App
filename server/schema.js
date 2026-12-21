@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS programs(
   kind TEXT NOT NULL, description TEXT, provider TEXT, recurring INTEGER NOT NULL DEFAULT 0,
   effort INTEGER NOT NULL DEFAULT 2, career_stage TEXT, ro_id TEXT, action TEXT,
   is_active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER, featured INTEGER NOT NULL DEFAULT 0,
-  config TEXT, target TEXT, status TEXT NOT NULL DEFAULT 'TERBIT', start_date TEXT, end_date TEXT); -- config: blok halaman (Program Builder)
+  config TEXT, target TEXT, status TEXT NOT NULL DEFAULT 'TERBIT', start_date TEXT, end_date TEXT, life_stage TEXT); -- config: blok halaman (Program Builder)
 
 CREATE TABLE IF NOT EXISTS recommendation_map(
   id INTEGER PRIMARY KEY, dimension TEXT NOT NULL, category TEXT NOT NULL,
@@ -95,7 +95,8 @@ CREATE TABLE IF NOT EXISTS recommendation_map(
 
 CREATE TABLE IF NOT EXISTS communities(
   id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
-  dimension TEXT NOT NULL, description TEXT, emoji TEXT, links TEXT, schedule TEXT, pic TEXT, rules TEXT, is_active INTEGER NOT NULL DEFAULT 1);
+  dimension TEXT NOT NULL, description TEXT, emoji TEXT, links TEXT, schedule TEXT, pic TEXT, rules TEXT, is_active INTEGER NOT NULL DEFAULT 1,
+  requires_approval INTEGER NOT NULL DEFAULT 0, structure TEXT, wall TEXT); -- structure: [{role,user_id}] pengurus/Humas; wall: Wall of Fame
 CREATE TABLE IF NOT EXISTS community_members(
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, joined_at TEXT NOT NULL,
@@ -109,11 +110,13 @@ CREATE TABLE IF NOT EXISTS events(
   program_id INTEGER REFERENCES programs(id), community_id INTEGER REFERENCES communities(id),
   ro_id TEXT, start_at TEXT NOT NULL, end_at TEXT, location TEXT, mode TEXT, quota INTEGER,
   target TEXT, -- JSON target audiens {types:[...], units:[...]}; kosong = semua pegawai dalam cakupan penyelenggara
-  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL);
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL,
+  kind TEXT, meta TEXT, checkin_code TEXT); -- kind: DONOR|WELLNESS|TALKS|LATIHAN|SPARING|TURNAMEN|PENAMPILAN; meta: JSON (booth, challenge, dll.)
 CREATE TABLE IF NOT EXISTS event_regs(
   event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, status TEXT NOT NULL,
   registered_at TEXT NOT NULL, checkin_at TEXT, feedback_rating INTEGER, feedback_text TEXT,
+  slot_id INTEGER, coupon TEXT,
   PRIMARY KEY(event_id, user_id));
 
 CREATE TABLE IF NOT EXISTS provider_slots(
@@ -138,7 +141,7 @@ CREATE TABLE IF NOT EXISTS challenge_logs(
 CREATE TABLE IF NOT EXISTS contents(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL, dimension TEXT NOT NULL,
   summary TEXT, body TEXT, media_url TEXT, duration_min INTEGER, career_stage TEXT, series TEXT,
-  program_code TEXT, published_at TEXT NOT NULL);
+  program_code TEXT, published_at TEXT NOT NULL, topic TEXT, module_code TEXT, points TEXT);
 CREATE TABLE IF NOT EXISTS content_views(
   content_id INTEGER NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, viewed_at TEXT NOT NULL,
@@ -201,6 +204,46 @@ CREATE TABLE IF NOT EXISTS surveys(
 CREATE TABLE IF NOT EXISTS survey_responses(
   survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   answers TEXT NOT NULL, submitted_at TEXT NOT NULL, PRIMARY KEY(survey_id, user_id));
+-- ===== Program Inisiatif 2.0 =====
+CREATE TABLE IF NOT EXISTS community_requests( -- pendaftaran komunitas yang disetujui Humas
+  id INTEGER PRIMARY KEY, community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, wa TEXT, experience TEXT, reason TEXT,
+  status TEXT NOT NULL, decided_by INTEGER REFERENCES users(id), decided_at TEXT, reject_reason TEXT, reminded_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_creq ON community_requests(community_id, status);
+CREATE TABLE IF NOT EXISTS community_posts(
+  id INTEGER PRIMARY KEY, community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, body TEXT NOT NULL,
+  official INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, hidden_by INTEGER, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS community_post_reports(
+  post_id INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT, created_at TEXT NOT NULL, PRIMARY KEY(post_id, user_id));
+CREATE TABLE IF NOT EXISTS event_slots(
+  id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, start_at TEXT NOT NULL, quota INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mcu_results( -- hanya ditampilkan ke pegawai ybs; temuan berat tidak ditampilkan
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, exam_date TEXT NOT NULL, provider TEXT, items TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS soul_screenings( -- hasil Soul Profile: hanya pegawai ybs
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, answers_enc TEXT, scores TEXT NOT NULL, level TEXT NOT NULL, crisis INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS selfcare_logs(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, activity TEXT NOT NULL, date TEXT NOT NULL,
+  minutes INTEGER NOT NULL DEFAULT 0, note_enc TEXT, mood_after INTEGER, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS selfcare_challenges(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, code TEXT NOT NULL, started_at TEXT NOT NULL, PRIMARY KEY(user_id, code));
+CREATE TABLE IF NOT EXISTS content_bookmarks(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, content_id INTEGER NOT NULL REFERENCES contents(id) ON DELETE CASCADE, created_at TEXT NOT NULL, PRIMARY KEY(user_id, content_id));
+CREATE TABLE IF NOT EXISTS content_progress(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, content_id INTEGER NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  pct INTEGER NOT NULL DEFAULT 0, pos_sec INTEGER NOT NULL DEFAULT 0, started_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT, PRIMARY KEY(user_id, content_id));
+CREATE TABLE IF NOT EXISTS quiz_attempts(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, quiz_code TEXT NOT NULL, correct INTEGER NOT NULL, total INTEGER NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS talks_challenge_done(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, reflection TEXT, created_at TEXT NOT NULL, PRIMARY KEY(user_id, event_id));
+CREATE TABLE IF NOT EXISTS sobat_points( -- Si SoBat BRILiaN: satu aktivitas = satu entri (unik)
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, source TEXT NOT NULL, pillar TEXT, activity TEXT NOT NULL, ref TEXT NOT NULL,
+  label TEXT, raw INTEGER NOT NULL, points INTEGER NOT NULL, day TEXT NOT NULL, year INTEGER NOT NULL, voided INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(user_id, activity, ref));
+CREATE INDEX IF NOT EXISTS ix_sobat_year ON sobat_points(year, user_id);
+CREATE TABLE IF NOT EXISTS sobat_winners( -- pemenang tahunan Si SoBat (nasional & per RO)
+  year INTEGER NOT NULL, scope TEXT NOT NULL, rank INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  total INTEGER NOT NULL, announced_at TEXT NOT NULL, PRIMARY KEY(year, scope, rank));
 `;
 
 module.exports = SCHEMA;

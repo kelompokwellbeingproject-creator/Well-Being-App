@@ -70,3 +70,20 @@ export function arusKas({ dana, penarikan, returnPct = 5, inflasiPct = 4, maxTah
   }
   return { bulan, tahun: bulan / 12, habis: saldo <= 0, series };
 }
+/** Budget: bandingkan alokasi aktual dengan pola 50/30/20 (kebutuhan/keinginan/tabungan & investasi). */
+export function budget({ penghasilan, kebutuhan = 0, keinginan = 0, tabungan = 0 }) {
+  const inc = Math.max(0, Number(penghasilan) || 0);
+  const pct = (x) => (inc ? (x / inc) * 100 : 0);
+  const ideal = { kebutuhan: inc * 0.5, keinginan: inc * 0.3, tabungan: inc * 0.2 };
+  const sisa = inc - kebutuhan - keinginan - tabungan;
+  const status = sisa < 0 ? 'DEFISIT' : pct(tabungan) >= 20 && pct(kebutuhan) <= 50 ? 'SEHAT' : 'PERLU_PENYESUAIAN';
+  return { ideal, aktual: { kebutuhan: pct(kebutuhan), keinginan: pct(keinginan), tabungan: pct(tabungan) }, sisa, status };
+}
+/** Utang: estimasi lama pelunasan & total bunga (anuitas, bunga efektif per tahun). */
+export function utang({ saldo, bungaPct = 12, cicilan, penghasilan = 0, maxBulan = 600 }) {
+  const r = Math.max(0, bungaPct) / 100 / 12;
+  let s = Math.max(0, saldo), bulan = 0, bunga = 0;
+  if (cicilan <= s * r) return { lunas: false, bulan: null, totalBunga: null, minimal: Math.ceil(s * r) + 1, rasio: penghasilan ? (cicilan / penghasilan) * 100 : null };
+  while (s > 0.5 && bulan < maxBulan) { const i = s * r; bunga += i; s = s + i - cicilan; bulan++; }
+  return { lunas: s <= 0.5, bulan, tahun: bulan / 12, totalBunga: bunga, totalBayar: saldo + bunga, rasio: penghasilan ? (cicilan / penghasilan) * 100 : null };
+}

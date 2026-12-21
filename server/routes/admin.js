@@ -14,6 +14,9 @@ const { notify } = require('../lib/notify');
 const AUD = require('../lib/audience');
 const RS = require('../lib/research');
 const CM = require('../lib/community');
+const CF = require('../lib/community-flow');
+const INI = require('../catalog-initiatives');
+const I = require('../lib/initiatives');
 
 const router = express.Router();
 const iso = () => params.now().toISOString();
@@ -247,13 +250,14 @@ router.get('/ops/summary', ADMIN, (req, res) => {
 
 // ---------------- Komunitas BRILiaN (tautan grup & sosmed) ----------------
 // Admin hanya melihat jumlah anggota (agregat), tidak pernah daftar nama anggota.
-const COMM_CATS = ['OLAHRAGA', 'MENTAL', 'HOBI', 'SOSIAL', 'FINANSIAL'];
+const COMM_CATS = ['OLAHRAGA', 'SENI', 'SOSIAL', 'KEAGAMAAN', 'HOBI', 'MENTAL', 'FINANSIAL'];
 router.get('/communities', ADMIN, (req, res) => {
   const rows = db.all(`SELECT c.*, (SELECT count(*) FROM community_members m WHERE m.community_id=c.id) members,
     (SELECT count(*) FROM messages g WHERE g.community_id=c.id AND g.created_at>=?) msgs30,
     (SELECT count(*) FROM events e WHERE e.community_id=c.id AND e.start_at>=?) upcoming FROM communities c ORDER BY c.is_active DESC, c.dimension, c.name`,
   new Date(+params.now() - 30 * 864e5).toISOString(), iso());
-  res.json({ communities: rows.map((c) => ({ ...c, links: CM.parseLinks(c.links), rules: c.rules || '' })), platforms: CM.platformList(), categories: COMM_CATS, defaultRules: CM.DEFAULT_RULES, canEdit: isSuper(req) });
+  res.json({ communities: rows.map((c) => ({ ...c, structure: undefined, wall: undefined, links: CM.parseLinks(c.links), rules: c.rules || '', pengurus: CF.structureView(c),
+    pending: db.get("SELECT count(*) n FROM community_requests WHERE community_id=? AND status='MENUNGGU'", c.id).n })), platforms: CM.platformList(), categories: COMM_CATS, defaultRules: CM.DEFAULT_RULES, canEdit: isSuper(req), roles: CF.ROLES });
 });
 function communityInput(b) {
   const str = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -281,6 +285,106 @@ router.put('/communities/:id', SUPER, (req, res) => {
     f.name, f.category, f.dimension, f.description, f.emoji, f.schedule, f.pic, f.rules, f.links, f.is_active, c.id);
   audit(req, 'COMMUNITY_UPDATE', null, { id: c.id, name: f.name, op: 'update' });
   res.json({ ok: true });
+});
+
+// Admin divisi (Happy Physic / Happy Social — dipetakan ke Super Admin CTR) menetapkan pengurus & Humas komunitas via PN.
+// Riwayat persetujuan tetap tersimpan saat Humas berganti (decided_by di community_requests tidak diubah).
+router.get('/communities/:id/structure', SUPER, (req, res) => {
+  const c = db.get('SELECT * FROM communities WHERE id=?', req.params.id); if (!c) return res.status(404).json({ error: 'Komunitas tidak ditemukan.' });
+  const s = CF.parseStructure(c);
+  const users = s.length ? db.all(`SELECT id, pn, name FROM users WHERE id IN (${s.map(() => '?').join(',')})`, ...s.map((x) => x.user_id)) : [];
+  const decided = db.get("SELECT count(*) n FROM community_requests WHERE community_id=? AND status IN ('DISETUJUI','DITOLAK')", c.id).n;
+  res.json({ structure: s.map((x) => ({ role: x.role, ...users.find((u) => u.id === x.user_id) })).filter((x) => x.pn), roles: CF.ROLES, decided });
+});
+router.put('/communities/:id/structure', SUPER, (req, res) => {
+  const c = db.get('SELECT * FROM communities WHERE id=?', req.params.id); if (!c) return res.status(404).json({ error: 'Komunitas tidak ditemukan.' });
+  const list = Array.isArray(req.body?.structure) ? req.body.structure.slice(0, 30) : null;
+  if (!list) return res.status(400).json({ error: 'Struktur tidak valid.' });
+  const out = [];
+  for (const x of list) {
+    if (!CF.ROLES[x?.role]) return res.status(400).json({ error: 'Jabatan tidak dikenal.' });
+    const u = db.get("SELECT id FROM users WHERE pn=? AND is_active=1 AND account_type='PERSONAL'", String(x.pn || '').trim());
+    if (!u) return res.status(400).json({ error: `PN ${String(x.pn || '').slice(0, 8)} tidak ditemukan (harus akun pribadi aktif).` });
+    if (!out.some((y) => y.role === x.role && y.user_id === u.id)) out.push({ role: x.role, user_id: u.id });
+  }
+  if (!out.some((x) => x.role === 'HUMAS') && c.requires_approval) return res.status(400).json({ error: 'Tetapkan minimal satu Humas untuk memproses pendaftaran anggota.' });
+  db.run('UPDATE communities SET structure=? WHERE id=?', JSON.stringify(out), c.id);
+  audit(req, 'COMMUNITY_STRUCTURE', null, { id: c.id, roles: out.map((x) => x.role) });
+  res.json({ ok: true });
+});
+
+// ---------------- Talks Center & Si SoBat (admin) ----------------
+const TALKS_SQL = "SELECT e.* FROM events e JOIN programs p ON p.id=e.program_id WHERE p.code IN ('TALKS','TALKS-FIN')";
+const minN = () => params.num('anonymity_min_n');
+router.get('/initiatives/talks', ADMIN, (req, res) => {
+  const evs = db.all(`${TALKS_SQL} AND e.start_at>=? ORDER BY e.start_at LIMIT 40`, new Date(+params.now() - 60 * 864e5).toISOString()).map((e) => ({
+    id: e.id, title: e.title, start_at: e.start_at, end_at: e.end_at, mode: e.mode, location: e.location, checkin_code: isSuper(req) ? e.checkin_code : undefined,
+    challenge: (() => { try { return JSON.parse(e.meta || '{}').challenge || null; } catch { return null; } })(),
+    registered: db.get("SELECT count(*) n FROM event_regs WHERE event_id=? AND status!='BATAL'", e.id).n,
+    attended: db.get("SELECT count(*) n FROM event_regs WHERE event_id=? AND status='HADIR'", e.id).n,
+    challenges: db.get('SELECT count(*) n FROM talks_challenge_done WHERE event_id=?', e.id).n,
+  }));
+  const videos = db.all("SELECT c.id, c.title, c.duration_min, (SELECT count(*) FROM content_progress p WHERE p.content_id=c.id) started, (SELECT count(*) FROM content_progress p WHERE p.content_id=c.id AND p.pct>=80) completed FROM contents c WHERE c.series='BRILiaN Talks' ORDER BY c.published_at DESC");
+  const quizzes = Object.entries(INI.TALKS_QUIZ).map(([title, code]) => {
+    const a = db.get('SELECT count(*) n, avg(q.correct*100.0/q.total) avg FROM quiz_attempts q WHERE q.quiz_code=? AND q.id=(SELECT min(x.id) FROM quiz_attempts x WHERE x.user_id=q.user_id AND x.quiz_code=q.quiz_code)', code);
+    return { code, title: INI.QUIZZES[code].title, session: title, participants: a.n, avg: a.n >= minN() ? Math.round(a.avg) : null }; // rerata hanya bila n ≥ batas anonimitas
+  });
+  res.json({ events: evs, videos, quizzes, canEdit: isSuper(req), min_n: minN() });
+});
+router.post('/initiatives/talks', SUPER, (req, res) => {
+  const b = req.body || {};
+  const title = String(b.title || '').trim().slice(0, 120); if (title.length < 5) return res.status(400).json({ error: 'Judul agenda minimal 5 karakter.' });
+  if (!V.isYmd(b.date) || !/^\d{2}:\d{2}$/.test(String(b.time || ''))) return res.status(400).json({ error: 'Tanggal/jam tidak valid.' });
+  const start = new Date(`${b.date}T${b.time}:00`); if (isNaN(start) || start < params.now()) return res.status(400).json({ error: 'Waktu agenda harus di masa depan.' });
+  const mins = V.intIn(b.minutes ?? 90, 15, 480); if (!mins) return res.status(400).json({ error: 'Durasi 15–480 menit.' });
+  const mode = ['ONLINE', 'OFFLINE', 'HYBRID'].includes(b.mode) ? b.mode : 'ONLINE';
+  const challenge = String(b.challenge || '').trim().slice(0, 300) || null;
+  const prog = db.get("SELECT id FROM programs WHERE code=?", b.series === 'FIN' ? 'TALKS-FIN' : 'TALKS');
+  const code = `TALK${require('node:crypto').randomInt(1000, 9999)}`;
+  const id = Number(db.run('INSERT INTO events(title,description,dimension,program_id,start_at,end_at,location,mode,created_by,created_at,kind,meta,checkin_code) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    title, String(b.description || '').slice(0, 600) || null, b.series === 'FIN' ? 'FINANCIAL' : 'SOCIAL', prog.id, start.toISOString(), new Date(+start + mins * 6e4).toISOString(), String(b.location || 'Online (BRILiaN TV)').slice(0, 120), mode, req.user.id, iso(), 'TALKS', JSON.stringify({ challenge }), code).lastInsertRowid);
+  audit(req, 'TALKS_CREATE', null, { id, title });
+  res.json({ ok: true, id, checkin_code: code });
+});
+router.get('/initiatives/sobat', ADMIN, (req, res) => {
+  const year = I.yearOf();
+  const totals = db.all("SELECT p.user_id, sum(p.points) t FROM sobat_points p JOIN users u ON u.id=p.user_id WHERE p.year=? AND p.voided=0 AND u.account_type='PERSONAL' GROUP BY p.user_id", year);
+  const dist = { NONE: 0, BRONZE: 0, SILVER: 0, GOLD: 0 }; for (const r of totals) dist[I.badgeOf(r.t).key]++;
+  const bySource = db.all('SELECT source, sum(points) points, count(DISTINCT user_id) people FROM sobat_points WHERE year=? AND voided=0 GROUP BY source', year);
+  // Papan peringkat yang sama dengan yang dilihat pegawai (nama disamarkan sesuai preferensi privasi).
+  const top = db.all(`SELECT u.id, u.name, u.prefs, ro.name ro, sum(p.points) total FROM sobat_points p JOIN users u ON u.id=p.user_id LEFT JOIN units ro ON ro.id=u.ro_id
+    WHERE p.year=? AND p.voided=0 AND u.account_type='PERSONAL' ${isSuper(req) ? '' : 'AND u.ro_id=?'} GROUP BY u.id ORDER BY total DESC LIMIT 10`, year, ...(isSuper(req) ? [] : [req.user.ro_id]))
+    .map((r, i) => { let hide = false; try { hide = JSON.parse(r.prefs || '{}').leaderboard === false; } catch { /* */ } return { rank: i + 1, name: hide ? 'Insan BRILiaN' : r.name, ro: r.ro, total: r.total, badge: I.badgeOf(r.total).key }; });
+  const adjustments = isSuper(req) ? db.all("SELECT p.points, p.label, p.created_at, u.pn, u.name FROM sobat_points p JOIN users u ON u.id=p.user_id WHERE p.source='ADMIN' ORDER BY p.id DESC LIMIT 20") : [];
+  const winners = db.all('SELECT w.year, w.scope, w.rank, w.total, u.name, ro.name ro FROM sobat_winners w JOIN users u ON u.id=w.user_id LEFT JOIN units ro ON ro.id=u.ro_id WHERE w.year>=? ORDER BY w.year DESC, w.scope, w.rank', year - 1);
+  res.json({ year, participants: totals.length, distribution: dist, by_source: bySource, top, adjustments, winners, canEdit: isSuper(req),
+    values: Object.fromEntries(['sobat_daily_target', 'sobat_badge_bronze', 'sobat_badge_silver', 'sobat_badge_gold', 'pts_talks_attend', 'pts_talks_watch', 'pts_talks_challenge', 'pts_talks_quiz_max', 'pts_comm_join', 'pts_comm_attend', 'pts_comm_compete', 'pts_comm_post'].map((k) => [k, params.num(k)])) });
+});
+router.post('/initiatives/sobat/adjust', SUPER, (req, res) => {
+  const u = db.get("SELECT id, name FROM users WHERE pn=? AND account_type='PERSONAL'", String(req.body?.pn || '').trim());
+  if (!u) return res.status(400).json({ error: 'PN pegawai tidak ditemukan.' });
+  const pts = Math.round(Number(req.body?.points));
+  if (!Number.isFinite(pts) || pts === 0 || Math.abs(pts) > 1000) return res.status(400).json({ error: 'Koreksi poin harus antara -1000 dan 1000 (bukan 0).' });
+  const reason = String(req.body?.reason || '').trim().slice(0, 200); if (reason.length < 5) return res.status(400).json({ error: 'Alasan koreksi minimal 5 karakter.' });
+  if (pts < 0 && I.yearTotal(u.id) + pts < 0) return res.status(400).json({ error: 'Koreksi melebihi total poin pegawai tahun ini.' });
+  const ref = `adj:${Date.now()}:${require('node:crypto').randomInt(1e6)}`;
+  db.run('INSERT INTO sobat_points(user_id,source,pillar,activity,ref,label,raw,points,day,year,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', u.id, 'ADMIN', null, 'ADJUST', ref, `Koreksi admin: ${reason}`, pts, pts, I.wibDay(), I.yearOf(), iso());
+  audit(req, 'SOBAT_ADJUST', u.id, { points: pts, reason });
+  notify(u.id, { type: 'SOBAT', title: 'Koreksi poin Si SoBat BRILiaN', body: `${pts > 0 ? '+' : ''}${pts} poin · ${reason}`, link: '#/sobat', key: `adj:${ref}` });
+  res.json({ ok: true });
+});
+router.post('/initiatives/sobat/winners', SUPER, (req, res) => {
+  const year = V.intIn(req.body?.year ?? I.yearOf(), 2024, 2100); const n = V.intIn(req.body?.n ?? 3, 1, 10);
+  if (!year || !n) return res.status(400).json({ error: 'Tahun/jumlah pemenang tidak valid.' });
+  const rank = (where, args) => db.all(`SELECT u.id, sum(p.points) total FROM sobat_points p JOIN users u ON u.id=p.user_id WHERE p.year=? AND p.voided=0 AND u.account_type='PERSONAL' ${where} GROUP BY u.id HAVING total>0 ORDER BY total DESC, min(p.created_at) LIMIT ?`, year, ...args, n);
+  const scopes = [['NASIONAL', rank('', [])], ...db.all("SELECT id FROM units WHERE type='RO'").map((r) => [`RO:${r.id}`, rank('AND u.ro_id=?', [r.id])])];
+  db.tx(() => {
+    db.run('DELETE FROM sobat_winners WHERE year=?', year);
+    for (const [scope, rows] of scopes) rows.forEach((r, i) => db.run('INSERT INTO sobat_winners VALUES(?,?,?,?,?,?)', year, scope, i + 1, r.id, r.total, iso()));
+  });
+  for (const [scope, rows] of scopes) rows.forEach((r, i) => notify(r.id, { type: 'SOBAT', title: `🏆 Pemenang Si SoBat BRILiaN ${year}`, body: `Selamat! Kamu peringkat ${i + 1} ${scope === 'NASIONAL' ? 'nasional' : 'di Regional Office-mu'}.`, link: '#/sobat', key: `win:${year}:${scope}:${r.id}` }));
+  audit(req, 'SOBAT_WINNERS', null, { year, n });
+  res.json({ ok: true, scopes: scopes.filter(([, r]) => r.length).length });
 });
 
 // ---------------- Instrumen (menunggu expert judgement) ----------------
@@ -364,6 +468,10 @@ const PARAM_RANGE = {
   anonymity_min_n: [5, 50], // batas bawah 5 dikunci: aturan anonimitas tidak boleh dilemahkan lewat UI
   critical_pct: [1, 100], early_career_max_years: [1, 15], retirement_age: [45, 70], pre_retirement_years: [1, 15],
   new_hire_days: [1, 365], session_idle_minutes: [5, 120], data_retention_years: [1, 30],
+  community_approval_days: [1, 30], community_reapply_days: [0, 365], sobat_daily_target: [5, 500], sobat_badge_bronze: [1, 100000], sobat_badge_silver: [1, 100000], sobat_badge_gold: [1, 100000],
+  pts_talks_attend: [0, 500], pts_talks_watch: [0, 500], pts_talks_watch_daily: [0, 20], pts_talks_challenge: [0, 500], pts_talks_quiz_max: [0, 500], talks_challenge_days: [1, 60],
+  pts_comm_join: [0, 500], pts_comm_join_max: [0, 50], pts_comm_attend: [0, 500], pts_comm_compete: [0, 500], pts_comm_post: [0, 100], video_demo_speed: [1, 120],
+  wellness_reg_open_days: [1, 60], soul_screening_interval_days: [7, 365],
 };
 router.put('/params', SUPER, (req, res) => {
   const changes = req.body && typeof req.body === 'object' ? req.body : {};
@@ -382,6 +490,7 @@ router.put('/params', SUPER, (req, res) => {
     if (k === 'emergency_contact' && !v) return res.status(400).json({ error: 'Kontak darurat tidak boleh kosong.' });
     next[k] = v.slice(0, 500);
   }
+  if (!(Number(next.sobat_badge_bronze) < Number(next.sobat_badge_silver) && Number(next.sobat_badge_silver) < Number(next.sobat_badge_gold))) return res.status(400).json({ error: 'Ambang badge harus naik: Bronze < Silver < Gold.' });
   if (Number(next.cutoff_penguatan) >= Number(next.cutoff_baik)) return res.status(400).json({ error: 'Cut-off Perlu Penguatan harus lebih kecil dari cut-off Baik.' });
   db.tx(() => { for (const k of Object.keys(changes)) if (k in next && db.get('SELECT 1 FROM settings WHERE key=?', k)) params.set(k, next[k]); });
   audit(req, 'PARAMS_UPDATE', null, changes); res.json({ ok: true });

@@ -5,6 +5,13 @@ import * as F from '../fincalc.js';
 
 const STAGE = { EARLY: 'Early Career (±0–4 tahun)', MID: 'Mid Career (5 – belasan tahun)', PRE: 'Pre-retirement' };
 const CALCS = {
+  budget: { title: 'Budget Calculator', stage: 'EARLY', desc: 'Atur alokasi pendapatan: kebutuhan, keinginan, tabungan & investasi (pola 50/30/20).',
+    fields: [['penghasilan', 'Penghasilan bersih per bulan (Rp)', 12000000], ['kebutuhan', 'Kebutuhan pokok (Rp)', 6500000], ['keinginan', 'Keinginan/gaya hidup (Rp)', 3000000], ['tabungan', 'Tabungan & investasi (Rp)', 1500000]],
+    run: (v) => { const r = F.budget(v); return { main: ['Status anggaran', r.status === 'SEHAT' ? '✅ Sehat' : r.status === 'DEFISIT' ? '❗ Defisit' : '⚠️ Perlu penyesuaian'], rows: [['Kebutuhan', `${fmtNum(r.aktual.kebutuhan, 0)}% (ideal ≤ 50% · ${fmtRp(r.ideal.kebutuhan)})`], ['Keinginan', `${fmtNum(r.aktual.keinginan, 0)}% (ideal ≤ 30% · ${fmtRp(r.ideal.keinginan)})`], ['Tabungan & investasi', `${fmtNum(r.aktual.tabungan, 0)}% (ideal ≥ 20% · ${fmtRp(r.ideal.tabungan)})`], ['Sisa / belum dialokasikan', fmtRp(r.sisa)]], tip: r.status === 'DEFISIT' ? 'Pengeluaran melebihi penghasilan. Mulai dari memangkas pos keinginan dan hindari menutup kekurangan dengan utang konsumtif.' : 'Sisihkan tabungan di awal bulan (auto-debit), baru gunakan sisanya untuk kebutuhan & keinginan.' }; } },
+  utang: { title: 'Debt Calculator', stage: 'EARLY', desc: 'Estimasi lama pelunasan, total bunga, dan rasio cicilan terhadap penghasilan.',
+    fields: [['saldo', 'Sisa pokok utang (Rp)', 25000000], ['bungaPct', 'Bunga per tahun (%)', 14], ['cicilan', 'Cicilan per bulan (Rp)', 1500000], ['penghasilan', 'Penghasilan bersih per bulan (Rp)', 12000000]],
+    run: (v) => { const r = F.utang(v); return r.lunas === false && r.bulan == null ? { main: ['Estimasi pelunasan', '❗ Tidak akan lunas'], rows: [['Cicilan minimal agar pokok berkurang', fmtRp(r.minimal)]], tip: 'Cicilanmu hanya menutup bunga. Naikkan cicilan atau diskusikan restrukturisasi dengan CFP.' }
+      : { main: ['Estimasi lunas dalam', `${r.bulan} bulan (${fmtNum(r.tahun, 1)} tahun)`], rows: [['Total bunga dibayar', fmtRp(r.totalBunga)], ['Total pembayaran', fmtRp(r.totalBayar)], ...(r.rasio != null ? [['Rasio cicilan', `${fmtNum(r.rasio, 1)}% ${r.rasio <= 30 ? '✅' : '⚠️ di atas 30%'}`]] : [])], tip: 'Punya beberapa utang? Lunasi yang bunganya tertinggi lebih dulu (avalanche) sambil tetap membayar minimum yang lain.' }; } },
   darurat: { title: 'Kalkulator Dana Darurat', stage: 'EARLY', desc: 'Hitung dana darurat ideal sesuai kondisimu.',
     fields: [['pengeluaran', 'Pengeluaran rutin per bulan (Rp)', 6000000], ['status', 'Status', 'lajang', [['lajang', 'Lajang'], ['menikah', 'Menikah'], ['anak', 'Menikah & punya anak']]], ['dimiliki', 'Dana darurat yang sudah dimiliki (Rp)', 5000000], ['bulan', 'Target terkumpul dalam (bulan)', 12]],
     run: (v) => { const r = F.darurat(v); return { main: ['Target dana darurat', fmtRp(r.target)], rows: [['Kelipatan pengeluaran', `${r.kelipatan[0]}–${r.kelipatan[1]}× (dipakai ${r.kelipatan[1]}×)`], ['Minimal', fmtRp(r.minimal)], ['Kekurangan', fmtRp(r.kurang)], ['Perlu disisihkan per bulan', fmtRp(r.perBulan)], ['Progres', `${fmtNum(r.progress)}%`]], tip: 'Simpan dana darurat di instrumen likuid dan aman, misalnya tabungan terpisah atau reksa dana pasar uang.' }; } },
@@ -31,17 +38,31 @@ const CALCS = {
     run: (v) => { const r = F.arusKas(v); return { main: ['Dana bertahan', r.habis ? `${fmtNum(r.tahun, 1)} tahun` : '> 50 tahun'], rows: [['Penarikan awal per bulan', fmtRp(v.penarikan)]], series: r.series.map((s) => [s.tahun, s.saldo]), tip: 'Pertimbangkan aset produktif yang menghasilkan arus kas rutin dan sisihkan dana kesehatan terpisah.' }; } },
 };
 
+// Happy Financial hub (Kertas Kerja Program Inisiatif): Kalkulator · Financial Learning · BRIght Future · Artikel.
+const HUB_CALCS = [['budget', 'Budget', '🧾'], ['darurat', 'Emergency Fund', '🛟'], ['investasi', 'Investment Goal', '📈'], ['utang', 'Debt', '💳'], ['pendidikan', 'Education Fund', '🎓'], ['pensiun', 'Retirement', '🌅']];
 export async function financeHome(view) {
   const stage = state.me.stage;
-  const ordered = Object.entries(CALCS).sort((a, b) => (b[1].stage === stage) - (a[1].stage === stage));
+  const hub = await api.get('/api/finance/hub').catch(() => ({ journeys: [], articles: [], used: [], cfp_slots: 0 }));
+  const ordered = Object.entries(CALCS).filter(([k]) => !HUB_CALCS.some(([h]) => h === k)).sort((a, b) => (b[1].stage === stage) - (a[1].stage === stage));
+  const used = new Set(hub.used || []);
   view.innerHTML = html`<div class="stack">
-    <div class="card" style="background:${DIM.FINANCIAL.soft};border:0"><div class="row gap nowrap">${mascot('FINANCIAL', 88, 'bounce')}<div><h1 style="color:${DIM.FINANCIAL.color}">Happy Financial</h1>
-      <p class="mb0">Tahap kariermu: <b>${STAGE[stage]}</b>. Kalkulator yang paling relevan untuk tahapmu tampil paling atas.</p></div></div></div>
-    <div class="grid g-auto">${ordered.map(([k, c]) => html`<a class="rec" href="#/finance/${k}" style="${c.stage === stage ? 'border-color:var(--financial);background:#FFFBF2' : ''}"><div class="rec-ico" style="background:${DIM.FINANCIAL.soft};color:${DIM.FINANCIAL.color}">${icon('wallet', 22)}</div>
-      <div class="grow"><b>${c.title}</b><p class="small muted mb0">${c.desc}</p>${c.stage === stage ? html`<span class="badge orange xs">Sesuai tahapmu</span>` : html`<span class="leaf">${STAGE[c.stage].split(' (')[0]}</span>`}</div></a>`)}</div>
-    <div class="card"><h3>Edukasi sesuai life stage</h3><div class="row gap">${Object.entries(STAGE).map(([k, l]) => html`<a class="btn ${k === stage ? 'primary' : 'ghost'} sm" href="#/content?dim=FINANCIAL&stage=${k}">${l.split(' (')[0]}</a>`)}
-      <a class="btn ghost sm" href="#/content?series=Financial%20Series">BRILiaN Talks Financial Series</a><a class="btn orange sm" href="#/booking/CFP">Konsultasi CFP</a></div>
-      <p class="xs muted mt mb0">Pendidikan finansial tatap muka juga disisipkan ke program pendidikan pegawai sesuai tahapnya.</p></div></div>`;
+    <div class="card hub-hero" style="background:${DIM.FINANCIAL.soft};border:0"><div class="row gap nowrap">${mascot('FINANCIAL', 80, 'bounce')}<div><h1 style="color:${DIM.FINANCIAL.color}" class="mb0">Happy Financial</h1>
+      <p class="mb0 small">Ekosistem financial wellbeing: hitung, belajar, dan konsultasi. Tahap kariermu: <b>${STAGE[stage]}</b>.</p></div></div>
+      <nav class="chips scroll mt" aria-label="Bagian Happy Financial">${[['#fin-calc', '🧮 Kalkulator'], ['#fin-learn', '📚 Financial Learning'], ['#fin-clinic', '💬 BRIght Future'], ['#fin-art', '📰 Artikel']].map(([h, l]) => html`<a class="chip" href="${h}" data-jump="${h.slice(1)}">${l}</a>`)}</nav></div>
+    <section class="card" id="fin-calc"><div class="card-head"><h3 class="mb0">Kalkulator</h3><span class="xs muted">Hasil hanya simulasi</span></div>
+      <div class="calc-grid">${HUB_CALCS.map(([k, l, e]) => html`<a class="calc-tile" href="#/finance/${k}"><span class="calc-e" aria-hidden="true">${e}</span><b>${l}</b><small>${CALCS[k].title}</small>${used.has('CALC-' + k.toUpperCase()) ? html`<span class="badge ok xs">Pernah dipakai</span>` : ''}</a>`)}</div>
+      <details class="mt"><summary class="small bold" style="cursor:pointer">Kalkulator lainnya (${ordered.length})</summary><div class="grid g-auto mt">${ordered.map(([k, c]) => html`<a class="rec" href="#/finance/${k}"><div class="rec-ico" style="background:${DIM.FINANCIAL.soft};color:${DIM.FINANCIAL.color}">${icon('sliders', 20)}</div><div class="grow"><b class="small">${c.title}</b><p class="xs muted mb0">${c.desc}</p></div></a>`)}</div></details></section>
+    <section class="card" id="fin-learn"><div class="card-head"><div><h3 class="mb0">Financial Learning</h3><p class="xs muted mb0">Rekomendasi berdasarkan tahap karier, usia & masa kerja — semua journey tetap terbuka.</p></div><a class="btn sm ghost" href="#/learning/FINANCIAL">Buka learning center</a></div>
+      <div class="journey-row">${(hub.journeys || []).map((j, i) => html`<a class="journey ${j.recommended ? 'rec-on' : ''}" href="#/learning/FINANCIAL/${j.code}"><span class="j-no">0${['FJ-FOUNDATION', 'FJ-GROWTH', 'FJ-STABILITY', 'FJ-PREPARATION'].indexOf(j.code) + 1}</span><b>${j.title}</b><small>${j.summary}</small>
+        <span class="row gap xs">${j.recommended ? html`<span class="badge orange xs">Untukmu</span>` : ''}<span class="muted">${j.done}/${j.items} materi${j.quiz ? ` · kuis ${j.quiz.questions} soal${j.quiz.best != null ? ` (${j.quiz.best}%)` : ''}` : ''}</span></span></a>`)}</div></section>
+    <section class="card clinic" id="fin-clinic"><div class="row gap nowrap"><div class="rec-ico" style="background:#FFF3E0;color:#B4480C;width:52px;height:52px">${icon('chat', 26)}</div><div class="grow">
+      <h3 class="mb0">BRIght Future — Financial Clinic</h3><p class="small mb0">Chat with a Financial Expert: konsultasi dengan perencana keuangan bersertifikat (CFP/RFP) — online, offline, atau chat.</p>
+      <p class="xs muted mb0">${hub.cfp_slots} jadwal tersedia · Konsultasi bersifat sukarela, rahasia, dan tidak digunakan untuk menawarkan produk.</p></div></div>
+      <div class="row gap mt"><a class="btn orange" href="#/booking/CFP">${icon('calendar', 16)} Booking konsultasi</a><a class="btn ghost" href="#/content?series=Financial%20Series">BRILiaN Talks Financial Series</a></div></section>
+    <section class="card" id="fin-art"><div class="card-head"><h3 class="mb0">Artikel keuangan</h3><a class="btn sm ghost" href="#/content?dim=FINANCIAL&type=ARTIKEL">Semua artikel</a></div>
+      <div class="grid g-auto">${(hub.articles || []).map((a) => html`<a class="rec" href="#/content/${a.id}"><div class="rec-ico" style="background:${DIM.FINANCIAL.soft};color:${DIM.FINANCIAL.color}">${icon('book', 20)}</div><div class="grow"><b class="small">${a.title}</b><p class="xs muted mb0 clamp2">${a.summary}</p><span class="leaf">${a.duration_min} menit baca</span></div></a>`)}</div></section>
+    <p class="xs muted center">${icon('shield', 12)} Seluruh journey terbuka untuk semua pegawai; personalisasi hanya mengurutkan. Hasil kalkulator adalah simulasi edukatif, bukan rekomendasi investasi.</p></div>`;
+  on(view, 'click', '[data-jump]', (e, a) => { e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
 
 export async function calculator(view, params) {

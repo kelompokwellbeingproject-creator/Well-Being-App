@@ -32,6 +32,7 @@ Semua endpoint di bawah `/api`, JSON, sesi via cookie HttpOnly `wb_sid`. Permint
 | GET | /contents, /contents/:id | Konten |
 | POST | /finance/log | Catat penggunaan kalkulator |
 | GET/POST | /communities, /communities/interests, /communities/:id/join\|leave, /communities/:id/messages | Komunitas & chat |
+| GET/POST | /physic/fit, /gmcu, /donor, /wellness, /today, /community-feed, /communities/:id/(profile\|posts\|manage\|events\|attend\|profile-edit), /community-requests/:id/decide, /soul/*, /teman-cerita, /learning/:dim, /quiz/:code, /contents/:id/(meta\|bookmark\|progress), /talks, /sobat, /finance/hub | Program Inisiatif 2.0 — lihat `15-program-inisiatif.md` |
 | GET/POST | /timeline, /posts/:id/like | Timeline |
 | GET/POST | /notifications, /notifications/read-all, /notifications/:id/read | |
 | GET | /stream | Server-Sent Events (notifikasi & chat real-time) |

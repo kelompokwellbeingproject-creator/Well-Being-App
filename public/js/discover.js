@@ -10,7 +10,7 @@ const DIMS = [['PHYSIC', 'Happy Physic', 'Gerak, tidur, gizi & cek kesehatan'], 
 const DESC = {
   '#/unit': 'Kondisi wellbeing unit (agregat, anonim)', '#/unit/followup': 'Tindak lanjut & rencana aksi unit', '#/report': 'Laporan triwulan siap unduh',
   '#/admin/home': 'Ringkasan & hal yang perlu ditindaklanjuti', '#/ro/monitoring': 'Siklus monitoring & laporan wilayah', '#/ctr/monitoring': 'Siklus monitoring & laporan nasional',
-  '#/ro/dashboard': 'Dashboard agregat wilayah', '#/ctr/dashboard': 'Dashboard agregat seluruh BRI', '#/ctr/lab': 'Instrumen, butir, piloting, survei & parameter',
+  '#/ctr/initiatives': 'BRILiaN Talks, Si SoBat & pengurus komunitas', '#/ro/dashboard': 'Dashboard agregat wilayah', '#/ctr/dashboard': 'Dashboard agregat seluruh BRI', '#/ctr/lab': 'Instrumen, butir, piloting, survei & parameter',
   '#/ops': 'Kalender, program, komunitas, umpan balik & siaran', '#/provider': 'Klien rujukan & jadwal sesi', '#/ctr/content': 'Artikel, video & podcast edukasi',
   '#/ctr/users': 'Akun, peran & hak akses', '#/ctr/privacy': 'Consent, audit log & izin akses',
 };
@@ -25,16 +25,28 @@ export function featureGroups(me, adminGroups = []) {
       ['#/my-report', 'file', 'Laporan pribadi', 'Ringkasan + rencana 30 hari (PDF)'],
     ] });
     g.push({ title: 'Wellbeing 4 aspek', aspects: true, items: DIMS.map(([d, l, s]) => [`#/pillar/${d}?tab=ringkasan`, d, l, s]) });
+    g.push({ title: 'Program unggulan', items: [
+      ['#/fit', 'activity', 'FIT Journey', 'Program olahraga sesuai tahap kariermu'],
+      ['#/gmcu', 'heart', 'GMCU & mini MCU', 'Riwayat MCU & saran pencegahan'],
+      ['#/donor', 'heart', 'Donor darah', 'Pilih jam donor & lihat kuota'],
+      ['#/wellness-day', 'sparkle', 'Wellness Day', 'Daftar online, kupon barcode'],
+      ['#/soul-profile', 'clipboard', 'Soul Profile', 'Skrining stres, cemas & suasana hati'],
+      ['#/soul-journey', 'sparkle', 'Soul Journey', 'Napas, mindfulness, syukur, challenge'],
+      ['#/learning/SOUL', 'book', 'Soul Library', 'Video, modul & kuis kesehatan mental'],
+      ['#/talks', 'megaphone', 'BRILiaN Talks Center', 'Agenda, on-demand & challenge'],
+      ['#/sobat', 'trophy', 'Si SoBat', 'Poin, badge & peringkat'],
+      ['#/learning/FINANCIAL', 'wallet', 'Financial Learning', '4 journey + kuis 10 soal'],
+    ] });
     g.push({ title: 'Layanan & dukungan', items: [
-      ['#/booking/HSC', 'heart', 'Konseling Teman Cerita', 'Ngobrol rahasia dengan konselor HSC'],
-      ['#/booking/CFP', 'wallet', 'Konsultasi CFP', 'Perencana keuangan bersertifikat'],
+      ['#/teman-cerita', 'heart', 'Konseling Teman Cerita', 'Psikolog online / in-house, rahasia'],
+      ['#/booking/CFP', 'wallet', 'BRIght Future (CFP)', 'Ngobrol dengan perencana keuangan'],
       ['#/booking/KESEHATAN', 'activity', 'Dokter BRIMEDIKA', 'Konsultasi kesehatan'],
-      ['#/finance', 'sliders', 'Kalkulator finansial', 'Dana darurat, cicilan, pensiun'],
+      ['#/finance', 'sliders', 'Happy Financial Hub', 'Budget, darurat, investasi, utang, pensiun'],
     ] });
     g.push({ title: 'Aktivitas saya', items: [
       ['#/explore', 'compass', 'Semua program', 'Program & challenge yang bisa diikuti'],
       ['#/calendar', 'calendar', 'Kalender kegiatan', 'Daftar kegiatan & pengingat H-1'],
-      ['#/community', 'users', 'Komunitas', 'Gabung grup & ngobrol sesama BRILiaN'],
+      ['#/community', 'users', 'BRILiaN Community', '29 komunitas olahraga, seni & sosial'],
       ['#/my-bookings', 'list', 'Booking & kegiatan saya', 'Jadwal yang sudah kamu daftar'],
       ['#/timeline', 'megaphone', 'Kabar & timeline', 'Info & cerita terbaru'],
       ['#/content', 'book', 'Konten edukasi', 'Artikel, video & podcast'],

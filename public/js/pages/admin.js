@@ -133,8 +133,8 @@ export async function eventsAdmin(view, params, query) {
 
 // ================= Program =================
 // Dua tampilan: "Seperti dilihat pegawai" (kartu per aspek + atur urutan/unggulan/aktif) dan "Tabel".
-const PKIND_ICON = { CHALLENGE: 'trophy', MCU: 'activity', PENGINGAT: 'bell', BOOKING: 'phone', KOMUNITAS: 'users', INFO: 'file', EDUKASI: 'book', EVENT: 'calendar', KALKULATOR: 'wallet' };
-const PKIND_LABEL = { CHALLENGE: 'Challenge', MCU: 'Pemeriksaan', PENGINGAT: 'Pengingat', BOOKING: 'Layanan', KOMUNITAS: 'Komunitas', INFO: 'Informasi', EDUKASI: 'Edukasi', EVENT: 'Kegiatan', KALKULATOR: 'Kalkulator' };
+const PKIND_ICON = { CHALLENGE: 'trophy', MCU: 'activity', PENGINGAT: 'bell', BOOKING: 'phone', KOMUNITAS: 'users', INFO: 'file', EDUKASI: 'book', EVENT: 'calendar', KALKULATOR: 'wallet', SCREENING: 'clipboard', PROGRAM: 'star' };
+const PKIND_LABEL = { CHALLENGE: 'Challenge', MCU: 'Pemeriksaan', PENGINGAT: 'Pengingat', BOOKING: 'Layanan', KOMUNITAS: 'Komunitas', INFO: 'Informasi', EDUKASI: 'Edukasi', EVENT: 'Kegiatan', KALKULATOR: 'Kalkulator', SCREENING: 'Skrining', PROGRAM: 'Program' };
 export async function programsAdmin(view, params, query) {
   const list = await api.get('/api/admin/programs');
   let mode = query.v === 'table' ? 'table' : 'cards'; let dim = DIMS.includes(query.dim) ? query.dim : ''; let q = ''; let showOff = true;

@@ -8,6 +8,7 @@ const params = require('./lib/params');
 const R = require('./lib/rules');
 const { hashPassword, encrypt } = require('./lib/security');
 const C = require('./catalog');
+const INI = require('./catalog-initiatives');
 const PILOT = require('./data/pilot-2026-12.json'); // agregat hasil piloting (tanpa data individu)
 
 const DEMO_PASSWORD = 'Wellbeing@2026';
@@ -123,16 +124,24 @@ function seed() {
       const r = db.run('INSERT INTO programs(code,name,dimension,kind,description,provider,recurring,effort,career_stage,action) VALUES(?,?,?,?,?,?,?,?,?,?)', code, name, dim, kind, desc, prov, rec, effort, stage, action);
       progId[code] = Number(r.lastInsertRowid);
     }
+    for (const [code, name, dim, kind, desc, prov, rec, effort, stage, action, life] of INI.PROGRAMS) // Program Inisiatif 2.0
+      progId[code] = Number(db.run('INSERT INTO programs(code,name,dimension,kind,description,provider,recurring,effort,career_stage,action,life_stage,featured) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', code, name, dim, kind, desc, prov, rec, effort, stage, action, life, 0).lastInsertRowid);
     for (const [dim, cat, codes] of C.REC_MAP) codes.forEach((c, i) => db.run('INSERT INTO recommendation_map(dimension,category,program_code,priority) VALUES(?,?,?,?)', dim, cat, c, i + 1));
     const commId = {};
     for (const [code, name, cat, dim, desc, emoji] of C.COMMUNITIES) {
-      const x = C.COMMUNITY_EXTRAS[code] || {};
-      commId[code] = Number(db.run('INSERT INTO communities(code,name,category,dimension,description,emoji,schedule,pic,links) VALUES(?,?,?,?,?,?,?,?,?)', code, name, cat, dim, desc, emoji, x.schedule || null, x.pic || null, x.links ? JSON.stringify(x.links) : null).lastInsertRowid);
+      const x = C.COMMUNITY_EXTRAS[code] || {}; const pf = INI.COMMUNITY_PROFILE[code] || {};
+      const wall = (pf.wall || []).map(([title, year, note]) => ({ title, year, note }));
+      commId[code] = Number(db.run('INSERT INTO communities(code,name,category,dimension,description,emoji,schedule,pic,links,requires_approval,wall) VALUES(?,?,?,?,?,?,?,?,?,?,?)', code, name, cat, dim, desc, emoji, x.schedule || pf.schedule || null, x.pic || null, x.links ? JSON.stringify(x.links) : null, 1, wall.length ? JSON.stringify(wall) : null).lastInsertRowid);
     }
     C.CONTENTS.forEach(([title, type, dim, summary, dur, stage, series, pcode], i) => {
       const body = `${summary}\n\nBeberapa langkah yang bisa kamu coba mulai minggu ini:\n• Mulai dari langkah kecil yang paling mudah kamu lakukan.\n• Catat perkembanganmu di aplikasi agar terlihat kemajuannya.\n• Ajak rekan kerja atau keluarga supaya lebih konsisten.\n\nIngat, setiap orang punya ritmenya masing-masing. Tidak apa-apa untuk berproses pelan-pelan. Jika butuh teman bicara, tim Teman Cerita HSC siap mendengarkan secara rahasia.`;
       db.run('INSERT INTO contents(title,type,dimension,summary,body,media_url,duration_min,career_stage,series,program_code,published_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         title, type, dim, summary, body, type === 'ARTIKEL' ? null : 'demo', dur, stage, series, pcode, iso(new Date(now - (i * 3 + 1) * 864e5)));
+    });
+    INI.CONTENTS.forEach(([title, type, dim, summary, dur, topic, mod, pcode, series, points], i) => {
+      const body = `${summary}\n\nPoin penting:\n${points.map((p) => `• ${p}`).join('\n')}\n\nMulailah dari satu langkah kecil minggu ini dan catat perkembanganmu. Konten ini bersifat edukasi umum, bukan pengganti konsultasi profesional.`;
+      db.run('INSERT INTO contents(title,type,dimension,summary,body,media_url,duration_min,career_stage,series,program_code,published_at,topic,module_code,points) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        title, type, dim, summary, body, type === 'ARTIKEL' ? null : 'demo', dur, null, series, pcode, iso(new Date(now - (i * 2 + 2) * 864e5)), topic, mod, JSON.stringify(points));
     });
 
     // ---------- Pegawai (DUMMY HRIS) ----------
@@ -336,7 +345,8 @@ function seed() {
     }
 
     // ---------- Komunitas ----------
-    const commCodes = Object.keys(commId);
+    // Urutan & panjang daftar dipertahankan (17 kode) agar data dummy lain tetap deterministik; komunitas lain diisi di akhir seed.
+    const commCodes = ['RUN', 'CYC', 'BDM', 'PDL', 'FTS', 'AER', 'PAL', 'FIT', 'DNC', 'BPI', 'PHO', 'BND', 'VOI', 'VOL', 'ESP', 'MNY', 'GLF'];
     for (const u of users) {
       if (rnd() < 0.35) continue;
       const k = 1 + Math.floor(rnd() * 3);
@@ -347,11 +357,10 @@ function seed() {
       }
     }
     db.run('INSERT OR IGNORE INTO community_members VALUES(?,?,?)', commId.RUN, demo.emp.id, iso(new Date(now - 60 * 864e5)));
-    db.run('INSERT OR IGNORE INTO community_members VALUES(?,?,?)', commId.BOK, demo.emp.id, iso(new Date(now - 40 * 864e5)));
+    db.run('INSERT OR IGNORE INTO community_members VALUES(?,?,?)', commId.VOI, demo.emp.id, iso(new Date(now - 40 * 864e5)));
     const CHAT = {
       RUN: ['Minggu ini lari pagi di GBK jam 6 ya, kumpul di pintu 5 🏃', 'Siap ikut! Pace santai 7:30 aman?', 'Aman banget, kita ada grup pace santai kok', 'Jangan lupa pemanasan dan bawa air minum ya teman-teman'],
-      BOK: ['Buku bulan ini: "Atomic Habits". Diskusi Kamis malam via Zoom 📚', 'Bab favoritku soal 1% lebih baik setiap hari', 'Setuju, cocok banget sama challenge Weekly Active Morning'],
-      MND: ['Sesi napas bareng Jumat 12.15 ya, 15 menit saja 🌿', 'Terima kasih sesi kemarin, jadi lebih tenang sebelum rapat'],
+      VOI: ['Latihan vokal bulan ini: lagu "Bagimu Negeri" untuk upacara 🎤', 'Aku bagian alto ya, siap latihan Rabu', 'Pemanasan suara 10 menit sebelum mulai, jangan lupa minum air hangat'],
       MNY: ['Ada yang sudah coba kalkulator dana darurat di app? Ternyata aku butuh 6x pengeluaran', 'Aku mulai auto-debit tabungan tanggal gajian, ngefek banget'],
       BDM: ['Rabu ini lapangan 3 & 4 sudah dibooking, jam 17.30 🏸', 'Ikut! Bawa raket cadangan buat yang belum punya'],
     };
@@ -374,7 +383,7 @@ function seed() {
       if (wd === 6 && dom > 7 && dom <= 14) addEvent({ title: 'Relawan Bakti BUMN: Donor Darah', desc: 'Aksi donor darah bersama PMI. Setetes darah, sejuta harapan.', dim: 'SOCIAL', program: 'BAKTI', start: at(ds, '08:00'), end: at(ds, '12:00'), loc: 'Lobi BRI II Jakarta', quota: 200 });
       if (wd === 0) addEvent({ title: 'Brilian Runners: Sunday Long Run', desc: 'Lari santai 8-10 km.', dim: 'PHYSIC', comm: 'RUN', start: at(ds, '05:45'), end: at(ds, '08:00'), loc: 'GBK Senayan' });
       if (wd === 3) addEvent({ title: 'Brilian Badminton: Main Rutin', desc: 'Main ganda campuran, semua level.', dim: 'PHYSIC', comm: 'BDM', start: at(ds, '17:30'), end: at(ds, '20:00'), loc: 'GOR Bulungan' });
-      if (wd === 4 && dom > 21) addEvent({ title: 'Brilian Book Club: Diskusi Bulanan', desc: 'Diskusi buku bulan ini.', dim: 'SOCIAL', comm: 'BOK', start: at(ds, '19:00'), end: at(ds, '20:30'), loc: 'Online', mode: 'ONLINE' });
+      if (wd === 4 && dom > 21) addEvent({ title: 'BRILiaN Voice Club: Latihan Bulanan', desc: 'Latihan vokal & paduan suara bulanan.', dim: 'SOCIAL', comm: 'VOI', kind: 'LATIHAN', start: at(ds, '19:00'), end: at(ds, '20:30'), loc: 'Ruang Serbaguna KP', mode: 'OFFLINE' });
     }
     // Event besok (untuk demo pengingat H-1) yang diikuti pegawai demo
     const tmr = ymd(new Date(+now + 864e5));
@@ -505,6 +514,9 @@ function seed() {
     note('RO-JKT1', demo.ctr.id, 'CTR', 'ARAHAN', null, 'Mohon laporan progres sesi Teman Cerita disampaikan setiap akhir bulan.');
     note('RO-JKT1', demo.ro.id, 'RO', 'KONFIRMASI', null, 'Kondisi regional telah dikonfirmasi bersama pimpinan KC; data valid.');
 
+    // ---------- Program Inisiatif 2.0 (data dummy; RNG terpisah agar data di atas tetap deterministik) ----------
+    seedInitiatives({ db, now, users, demo, progId, commId, ROS, at, ymd, iso });
+
     // ---------- Notifikasi awal untuk akun demo ----------
     const n = (uid, type, title, body, link, key) => db.run('INSERT OR IGNORE INTO notifications(user_id,type,title,body,link,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?)', uid, type, title, body, link, key, iso(new Date(now - rnd() * 3 * 864e5)));
     n(demo.emp.id, 'INFO', 'Episode baru BRILiaN Talks', 'Tonton ulang "Leadership untuk Dampak Lebih Luas" kapan saja.', '#/content?series=BRILiaN%20Talks', 'seed-1');
@@ -512,6 +524,169 @@ function seed() {
   });
 
   return { users: db.get('SELECT count(*) c FROM users').c, assessments: db.get('SELECT count(*) c FROM assessments').c };
+}
+
+// Data dummy Program Inisiatif 2.0: pengurus/Humas komunitas, permintaan bergabung, postingan, kegiatan (latihan/sparing/penampilan),
+// donor darah per jam, Wellness Day + booth, kode hadir Talks, hasil MCU (temuan ringan), poin Si SoBat, dan contoh riwayat Soul.
+function seedInitiatives({ db, now, users, demo, progId, commId, ROS, at, ymd, iso }) {
+  let st = 20261221;
+  const r2 = () => { let t = (st += 0x6d2b79f5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pk = (a) => a[Math.floor(r2() * a.length)];
+  const day = (d) => new Date(+now + d * 864e5);
+  const wib = (d) => new Date(+new Date(d) + 7 * 36e5).toISOString().slice(0, 10);
+  const year = Number(wib(now).slice(0, 4));
+  const pop = users.filter((u) => u.id !== demo.newbie.id);
+
+  // Anggota untuk komunitas yang belum punya anggota dummy
+  for (const [code] of INI.COMMUNITIES) {
+    const have = db.get('SELECT count(*) n FROM community_members WHERE community_id=?', commId[code]).n;
+    for (let i = have; i < 8 + Math.floor(r2() * 25); i++) db.run('INSERT OR IGNORE INTO community_members VALUES(?,?,?)', commId[code], pk(pop).id, iso(day(-10 - r2() * 300)));
+  }
+  // Struktur pengurus. Rina (akun demo) = Humas BRILiaN Runners Club.
+  const name = new Map(users.map((u) => [u.id, u]));
+  for (const [code] of INI.COMMUNITIES) {
+    const mem = db.all('SELECT user_id FROM community_members WHERE community_id=? ORDER BY joined_at', commId[code]).map((r) => r.user_id).filter((id) => id !== demo.emp.id);
+    const roles = ['KETUA', 'WAKIL', 'SEKRETARIS', 'BENDAHARA', 'HUMAS'];
+    const s = roles.map((role, i) => ({ role, user_id: mem[i % mem.length] }));
+    if (code === 'RUN') s[4].user_id = demo.emp.id;
+    db.run('UPDATE communities SET structure=? WHERE id=?', JSON.stringify(s), commId[code]);
+  }
+  // Pendaftaran menunggu persetujuan Humas RUN (satu sudah > 7 hari), riwayat keputusan Humas sebelumnya
+  const notMember = (code) => pop.filter((u) => !db.get('SELECT 1 FROM community_members WHERE community_id=? AND user_id=?', commId[code], u.id));
+  const prevHumas = JSON.parse(db.get('SELECT structure FROM communities WHERE id=?', commId.BDM).structure).find((x) => x.role === 'HUMAS').user_id;
+  const cand = notMember('RUN');
+  [[1, 'Pemula, rutin jalan kaki pagi', 'Ingin punya teman lari dan ikut fun run'], [3, '5K beberapa kali', 'Mau persiapan half marathon'], [9, 'Belum pernah lari rutin', 'Ingin hidup lebih sehat setelah MCU']]
+    .forEach(([ago, exp, why], i) => db.run('INSERT INTO community_requests(community_id,user_id,wa,experience,reason,status,created_at) VALUES(?,?,?,?,?,?,?)', commId.RUN, cand[i * 7].id, `6281${String(200000000 + i * 1234567)}`, exp, why, 'MENUNGGU', iso(day(-ago))));
+  db.run('INSERT INTO community_requests(community_id,user_id,wa,experience,reason,status,decided_by,decided_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)', commId.RUN, cand[30].id, '6281277788899', 'Ikut CFD tiap minggu', 'Cari teman lari', 'DISETUJUI', prevHumas, iso(day(-40)), iso(day(-42)));
+  db.run('INSERT OR IGNORE INTO community_members VALUES(?,?,?)', commId.RUN, cand[30].id, iso(day(-40)));
+  // Rina: menunggu di Band, pernah ditolak di Dance (masih masa tunggu daftar ulang)
+  db.run('INSERT INTO community_requests(community_id,user_id,wa,experience,reason,status,created_at) VALUES(?,?,?,?,?,?,?)', commId.BND, demo.emp.id, '6281234567890', 'Main keyboard sejak kuliah', 'Ingin tampil di acara HUT BRI', 'MENUNGGU', iso(day(-2)));
+  db.run('INSERT INTO community_requests(community_id,user_id,wa,experience,reason,status,decided_by,decided_at,reject_reason,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)', commId.DNC, demo.emp.id, '6281234567890', 'Belum ada', 'Mau belajar tari', 'DITOLAK',
+    JSON.parse(db.get('SELECT structure FROM communities WHERE id=?', commId.DNC).structure).find((x) => x.role === 'HUMAS').user_id, iso(day(-8)), 'Kuota kelas pemula semester ini penuh, silakan daftar lagi bulan depan', iso(day(-12)));
+
+  // Jenis kegiatan komunitas yang sudah ada = Latihan; tambah sparing, turnamen, penampilan & lomba
+  db.run("UPDATE events SET kind='LATIHAN' WHERE community_id IS NOT NULL AND kind IS NULL");
+  const cev = (code, kind, title, d, hm, loc, hours = 2) => Number(db.run('INSERT INTO events(title,description,dimension,community_id,start_at,end_at,location,mode,created_by,created_at,kind) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+    title, `${title} — terbuka untuk anggota.`, INI.COMMUNITIES.find((c) => c[0] === code)[3], commId[code], iso(at(ymd(day(d)), hm)), iso(+at(ymd(day(d)), hm) + hours * 36e5), loc, 'OFFLINE', demo.ctr.id, iso(now), kind).lastInsertRowid);
+  const evDone = [];
+  evDone.push(cev('RUN', 'LATIHAN', 'Interval Training Rabu Malam', -6, '19:00', 'Stadion Madya GBK'));
+  cev('RUN', 'TURNAMEN', 'BRILiaN Fun Run 10K antar-RO', 12, '06:00', 'Monas', 3);
+  cev('BDM', 'SPARING', 'Sparing Badminton vs Komunitas BUMN', 5, '16:00', 'GOR Bulungan', 3);
+  cev('FTS', 'SPARING', 'Fun Match Futsal antarunit', 3, '19:00', 'Futsal Arena Senayan');
+  cev('FBL', 'TURNAMEN', 'Liga Sepak Bola BRILiaN — Matchday 3', 9, '15:30', 'Lapangan Ragunan', 3);
+  cev('HOP', 'SPARING', 'Sparing Basket 3x3', 6, '18:30', 'Lapangan Basket KP');
+  cev('CYC', 'LATIHAN', 'Gowes Santai 30 km', 4, '06:00', 'Bundaran HI');
+  cev('PDL', 'LATIHAN', 'Coaching Clinic Padel Pemula', 8, '16:00', 'Padel Court Kemang');
+  cev('BND', 'PENAMPILAN', 'Tampil di Malam Apresiasi Akhir Tahun', 7, '19:00', 'Ballroom KP', 3);
+  cev('DNC', 'LOMBA', 'Lomba Tari Kreasi BUMN', 15, '09:00', 'Gedung Kesenian Jakarta', 5);
+  cev('VOI', 'PENAMPILAN', 'Paduan Suara Ibadah Natal Bersama', 3, '17:00', 'Aula KP');
+  cev('VOL', 'KEGIATAN', 'Aksi Bersih Pantai & Tanam Mangrove', 10, '07:00', 'Pantai Indah Kapuk', 4);
+  cev('BPI', 'KEGIATAN', 'Kajian Jumat & Santunan Anak Yatim', 2, '12:00', 'Masjid KP');
+  cev('BPK', 'KEGIATAN', 'Persekutuan Doa & Perayaan Natal', 4, '17:00', 'Aula KP');
+  // Rina hadir di latihan lalu (dicek Humas) → poin
+  const runMem = db.all('SELECT user_id FROM community_members WHERE community_id=?', commId.RUN).map((r) => r.user_id);
+  for (const uid of runMem.slice(0, 12)) db.run('INSERT OR IGNORE INTO event_regs(event_id,user_id,status,registered_at,checkin_at) VALUES(?,?,?,?,?)', evDone[0], uid, 'HADIR', iso(day(-7)), iso(day(-6)));
+
+  // Postingan timeline komunitas
+  const POSTS = {
+    RUN: ['Pagi ini 10K di GBK, cuaca adem banget! Siapa ikut minggu depan? 🏃', 'Tips: ganti sepatu lari tiap 600–800 km ya biar lutut aman', 'Selamat buat 8 anggota yang finish half marathon kemarin 🎉', 'Ada yang mau bareng latihan interval Rabu malam?'],
+    BDM: ['Shuttlecock baru sudah datang, Rabu kita pakai 🏸', 'Yang mau ikut sparing BUMN, daftar di tab Kegiatan ya'],
+    FTS: ['Jersey baru sudah jadi! Ambil di sekretariat'],
+    BND: ['Setlist malam apresiasi: 5 lagu, latihan final Jumat 🎸', 'Butuh 1 pemain bass tambahan untuk acara bulan depan'],
+    VOI: ['Partitur lagu Natal sudah dibagikan di grup 🎶'],
+    VOL: ['Terima kasih 120 relawan yang ikut tanggap banjir minggu lalu 🦅', 'Donasi buku untuk taman baca masih dibuka sampai akhir bulan'],
+    CYC: ['Rute gowes Minggu: HI – Ancol – Kota Tua, 30 km santai'],
+    BPI: ['Kajian Jumat ini membahas "Bekerja sebagai ibadah". Terbuka untuk semua'],
+  };
+  for (const [code, list] of Object.entries(POSTS)) {
+    const mem = db.all('SELECT user_id FROM community_members WHERE community_id=?', commId[code]).map((r) => r.user_id);
+    list.forEach((body, i) => db.run('INSERT INTO community_posts(community_id,user_id,kind,body,official,created_at) VALUES(?,?,?,?,?,?)', commId[code], code === 'RUN' && i === 1 ? demo.emp.id : mem[(i * 3) % mem.length], i === 0 && code === 'VOL' ? 'INFO' : 'POST', body, i === 0 && code === 'VOL' ? 1 : 0, iso(day(-(i * 1.5 + 0.3)))));
+  }
+  const repPost = db.get("SELECT id FROM community_posts WHERE community_id=? AND user_id!=? ORDER BY id DESC LIMIT 1", commId.RUN, demo.emp.id).id;
+  db.run('INSERT INTO community_post_reports VALUES(?,?,?,?)', repPost, runMem.find((x) => x !== demo.emp.id), 'Mengandung promosi produk pribadi', iso(day(-1)));
+
+  // Donor darah: slot per jam dengan kuota
+  const donor = (d, title, loc, ro, quotaPerHour) => {
+    const ds = ymd(day(d));
+    const id = Number(db.run('INSERT INTO events(title,description,dimension,program_id,ro_id,start_at,end_at,location,mode,quota,created_by,created_at,kind,meta) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      title, 'Donor darah bersama PMI. Pilih jam donor agar tidak mengantre. Siapkan KTP dan sarapan sebelum donor.', 'PHYSIC', progId.DONOR, ro, iso(at(ds, '08:00')), iso(at(ds, '14:00')), loc, 'OFFLINE', quotaPerHour * 6, demo.ctr.id, iso(now), 'DONOR', JSON.stringify({ partner: 'PMI' })).lastInsertRowid);
+    const slots = ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00'].map((hm) => Number(db.run('INSERT INTO event_slots(event_id,start_at,quota) VALUES(?,?,?)', id, iso(at(ds, hm)), quotaPerHour).lastInsertRowid));
+    const pool = ro ? pop.filter((u) => u.ro_id === ro) : pop;
+    slots.forEach((sid, i) => { const n = Math.min(quotaPerHour, Math.floor(r2() * quotaPerHour * (i === 1 ? 1.4 : 0.9))); for (let k = 0; k < n; k++) db.run('INSERT OR IGNORE INTO event_regs(event_id,user_id,status,registered_at,slot_id) VALUES(?,?,?,?,?)', id, pk(pool).id, 'TERDAFTAR', iso(day(-2)), sid); });
+    return { id, slots };
+  };
+  const dKP = donor(1, 'Donor Darah BRILiaN — Kantor Pusat', 'Lobi Gedung BRI II, Jakarta', null, 15);
+  donor(9, 'Donor Darah BRILiaN — RO Jakarta 1', 'Aula RO Jakarta 1', 'RO-JKT1', 10);
+  donor(16, 'Donor Darah BRILiaN — RO Bandung', 'Aula RO Bandung', 'RO-BDG', 10);
+  db.run('INSERT OR REPLACE INTO event_regs(event_id,user_id,status,registered_at,slot_id) VALUES(?,?,?,?,?)', dKP.id, demo.emp.id, 'TERDAFTAR', iso(day(-1)), dKP.slots[2]);
+  // Riwayat donor sebelumnya (hadir)
+  const past = Number(db.run('INSERT INTO events(title,dimension,program_id,start_at,end_at,location,mode,created_by,created_at,kind) VALUES(?,?,?,?,?,?,?,?,?,?)', 'Donor Darah BRILiaN — Kantor Pusat', 'PHYSIC', progId.DONOR, iso(at(ymd(day(-75)), '08:00')), iso(at(ymd(day(-75)), '14:00')), 'Lobi Gedung BRI II, Jakarta', 'OFFLINE', demo.ctr.id, iso(day(-90)), 'DONOR').lastInsertRowid);
+  db.run('INSERT INTO event_regs(event_id,user_id,status,registered_at,checkin_at) VALUES(?,?,?,?,?)', past, demo.emp.id, 'HADIR', iso(day(-80)), iso(day(-75)));
+
+  // Wellness Day (pendaftaran dibuka H-3) dengan booth kegiatan
+  const BOOTHS = [
+    { key: 'MCU', name: 'Health Check / Mini MCU', icon: '🩺', desc: 'Tekanan darah, gula darah, kolesterol, asam urat, dan IMT.' },
+    { key: 'TALKS', name: 'BRILiaN Talks Kesehatan', icon: '🎤', desc: 'Talkshow bersama dokter BRIMEDIKA.' },
+    { key: 'VAKSIN', name: 'Vaksin Gratis', icon: '💉', desc: 'Vaksin influenza (kuota terbatas, bawa KTP).' },
+    { key: 'ART', name: 'Art Journaling', icon: '🎨', desc: 'Relaksasi lewat menggambar & menulis bersama psikolog HSC.' },
+    { key: 'GIZI', name: 'Konsultasi Gizi', icon: '🥗', desc: 'Konsultasi pola makan sehat dengan ahli gizi.' },
+    { key: 'FIT', name: 'Cek Kebugaran & Postur', icon: '🧍', desc: 'Tes kelenturan, keseimbangan, dan postur kerja.' },
+  ];
+  const wd = (d, title, loc, ro, quota) => {
+    const ds = ymd(day(d));
+    return Number(db.run('INSERT INTO events(title,description,dimension,program_id,ro_id,start_at,end_at,location,mode,quota,created_by,created_at,kind,meta) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      title, 'Hari kesehatan untuk seluruh insan BRILiaN. Daftar online, lalu tunjukkan kupon barcode di setiap booth.', 'PHYSIC', progId.WELLNESS, ro, iso(at(ds, '08:00')), iso(at(ds, '15:00')), loc, 'OFFLINE', quota, demo.ctr.id, iso(now), 'WELLNESS', JSON.stringify({ booths: BOOTHS })).lastInsertRowid);
+  };
+  const wd1 = wd(2, 'Wellness Day Kantor Pusat 2026', 'Gedung BRI I & II, Jakarta', null, 600);
+  wd(24, 'Wellness Day RO Jakarta 1', 'Aula RO Jakarta 1', 'RO-JKT1', 300);
+  for (let k = 0; k < 140; k++) db.run('INSERT OR IGNORE INTO event_regs(event_id,user_id,status,registered_at,coupon) VALUES(?,?,?,?,?)', wd1, pk(pop).id, 'TERDAFTAR', iso(day(-1)), `WD-S${String(k).padStart(7, '0')}`);
+  db.run('DELETE FROM event_regs WHERE event_id=? AND user_id=?', wd1, demo.emp.id); // Rina belum daftar → demo alur pendaftaran
+
+  // BRILiaN Talks: kode hadir & challenge pasca-sesi
+  for (const e of db.all("SELECT e.id FROM events e JOIN programs p ON p.id=e.program_id WHERE p.code IN ('TALKS','TALKS-FIN')"))
+    db.run('UPDATE events SET kind=?, checkin_code=?, meta=? WHERE id=?', 'TALKS', `TALK${1000 + ((e.id * 7919) % 9000)}`, JSON.stringify({ challenge: INI.TALKS_CHALLENGES[e.id % INI.TALKS_CHALLENGES.length] }), e.id);
+
+  // Mini MCU gratis di Kantor Pusat
+  db.run('INSERT INTO events(title,description,dimension,program_id,start_at,end_at,location,mode,quota,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', 'Mini MCU Gratis — Kantor Pusat',
+    'Cek tekanan darah, kolesterol, gula darah, asam urat, mata, postur, dan kelelahan. Puasa 8 jam disarankan.', 'PHYSIC', progId.MCU, iso(at(ymd(day(6)), '08:00')), iso(at(ymd(day(6)), '12:00')), 'Klinik BRIMEDIKA Kantor Pusat', 'OFFLINE', 120, demo.ctr.id, iso(now));
+  // Hasil MCU (dummy). Temuan BERAT disimpan tetapi tidak pernah ditampilkan di aplikasi.
+  const mcuItem = (name, unit, normal, value, status) => ({ name, unit, normal, value, status });
+  const mcuFor = (uid, date, mild) => db.run('INSERT INTO mcu_results(user_id,exam_date,provider,items) VALUES(?,?,?,?)', uid, date, 'BRIMEDIKA', JSON.stringify(mild));
+  mcuFor(demo.emp.id, ymd(day(-120)), [mcuItem('Tekanan darah', 'mmHg', '< 120/80', '132/86', 'RINGAN'), mcuItem('Kolesterol total', 'mg/dL', '< 200', '214', 'RINGAN'), mcuItem('Gula darah puasa', 'mg/dL', '70–99', '92', 'NORMAL'),
+    mcuItem('Asam urat', 'mg/dL', '3,5–7,0', '5,8', 'NORMAL'), mcuItem('Indeks massa tubuh', 'kg/m²', '18,5–22,9', '23,8', 'RINGAN'), mcuItem('Ketajaman penglihatan', '', 'Normal', 'Normal', 'NORMAL'), mcuItem('Temuan khusus (dirahasiakan)', '', '', '—', 'BERAT')]);
+  mcuFor(demo.emp.id, ymd(day(-485)), [mcuItem('Tekanan darah', 'mmHg', '< 120/80', '124/82', 'RINGAN'), mcuItem('Kolesterol total', 'mg/dL', '< 200', '198', 'NORMAL'), mcuItem('Gula darah puasa', 'mg/dL', '70–99', '88', 'NORMAL'), mcuItem('Indeks massa tubuh', 'kg/m²', '18,5–22,9', '23,1', 'RINGAN')]);
+  for (const u of pop) if (u.id !== demo.emp.id && r2() < 0.5) {
+    const bp = 110 + Math.floor(r2() * 30), ch = 170 + Math.floor(r2() * 50);
+    mcuFor(u.id, ymd(day(-30 - r2() * 300)), [mcuItem('Tekanan darah', 'mmHg', '< 120/80', `${bp}/${70 + Math.floor(r2() * 15)}`, bp >= 120 ? 'RINGAN' : 'NORMAL'), mcuItem('Kolesterol total', 'mg/dL', '< 200', String(ch), ch >= 200 ? 'RINGAN' : 'NORMAL')]);
+  }
+
+  // Poin Si SoBat (tahun berjalan) — maksimal target harian per hari
+  const ACT = [['TALKS', 'TALKS_ATTEND', 30, 'Hadir BRILiaN Talks'], ['TALKS', 'TALKS_WATCH', 10, 'Menonton rekaman Talks'], ['TALKS', 'TALKS_CHALLENGE', 20, 'Challenge BRILiaN Talks'], ['COMMUNITY', 'COMM_ATTEND', 30, 'Latihan komunitas'], ['COMMUNITY', 'COMM_POST', 5, 'Postingan komunitas'], ['COMMUNITY', 'COMM_JOIN', 20, 'Bergabung komunitas']];
+  const yStart = new Date(year, 0, 1);
+  const span = Math.max(1, Math.floor((now - yStart) / 864e5));
+  const addPts = (uid, n) => {
+    const used = new Map();
+    for (let k = 0; k < n; k++) {
+      const [src, act, raw, label] = pk(ACT); const d = new Date(+yStart + Math.floor(r2() * span) * 864e5 + 10 * 36e5); const dd = wib(d);
+      const pts = Math.min(raw, 30 - (used.get(dd) || 0)); if (pts <= 0) continue; used.set(dd, (used.get(dd) || 0) + pts);
+      db.run('INSERT OR IGNORE INTO sobat_points(user_id,source,pillar,activity,ref,label,raw,points,day,year,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', uid, src, src === 'TALKS' ? 'SOCIAL' : 'PHYSIC', act, `seed:${k}`, label, raw, pts, dd, year, iso(d));
+    }
+  };
+  for (const u of pop) if (u.id !== demo.emp.id && r2() < 0.45) addPts(u.id, 2 + Math.floor(r2() * 36));
+  addPts(demo.emp.id, 17);
+  db.run("INSERT OR IGNORE INTO sobat_points(user_id,source,pillar,activity,ref,label,raw,points,day,year,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)", demo.emp.id, 'COMMUNITY', 'PHYSIC', 'COMM_ATTEND', `event:${evDone[0]}`, 'Latihan BRILiaN Runners Club', 30, 30, wib(day(-6)), Number(wib(day(-6)).slice(0, 4)), iso(day(-6)));
+  // Kuis Talks (agregat ≥ n minimum)
+  for (const u of pop.slice(0, 60)) if (u.id !== demo.emp.id && r2() < 0.4) db.run('INSERT INTO quiz_attempts(user_id,quiz_code,correct,total,created_at) VALUES(?,?,?,?,?)', u.id, pk(Object.values(INI.TALKS_QUIZ)), 2 + Math.floor(r2() * 4), 5, iso(day(-r2() * 40)));
+  // Progres rekaman Talks
+  for (const c of db.all("SELECT id FROM contents WHERE series='BRILiaN Talks'")) for (const u of pop.slice(0, 80)) if (u.id !== demo.emp.id && r2() < 0.15) { const pct = Math.floor(r2() * 100); db.run('INSERT OR IGNORE INTO content_progress(user_id,content_id,pct,pos_sec,started_at,updated_at,completed_at) VALUES(?,?,?,?,?,?,?)', u.id, c.id, pct, pct * 12, iso(day(-20)), iso(day(-19)), pct >= 80 ? iso(day(-19)) : null); }
+
+  const mh = db.get("SELECT id FROM contents WHERE title='BRILiaN Talks: Mental Health at Work'");
+  db.run('INSERT OR REPLACE INTO content_progress(user_id,content_id,pct,pos_sec,started_at,updated_at) VALUES(?,?,?,?,?,?)', demo.emp.id, mh.id, 40, 720, iso(day(-3)), iso(day(-3))); // demo "lanjutkan menonton"
+  // Contoh riwayat Soul Profile & Soul Journey untuk akun demo (hanya terlihat oleh pemilik)
+  const sc = { EXT: { score: 8, max: 18, level: 'Sedang', label: 'Stres eksternal' }, INT: { score: 7, max: 18, level: 'Sedang', label: 'Stres internal' }, ANX: { score: 6, max: 21, level: 'Ringan', label: 'Gejala kecemasan' }, DEP: { score: 4, max: 27, level: 'Minimal', label: 'Gejala depresi' } };
+  db.run('INSERT INTO soul_screenings(user_id,answers_enc,scores,level,crisis,created_at) VALUES(?,?,?,?,?,?)', demo.emp.id, null, JSON.stringify(sc), 'PERHATIAN', 0, iso(day(-41)));
+  for (const [d, a] of [[-5, 'BREATH'], [-4, 'MINDFUL'], [-2, 'GRATITUDE'], [-1, 'MINDFUL']]) db.run('INSERT INTO selfcare_logs(user_id,activity,date,minutes,mood_after,created_at) VALUES(?,?,?,?,?,?)', demo.emp.id, a, ymd(day(d)), 4, 4, iso(day(d)));
+  db.run('INSERT INTO selfcare_challenges VALUES(?,?,?)', demo.emp.id, 'MINDFUL7', iso(day(-5)));
 }
 
 if (typeof module !== 'undefined' && typeof require !== 'undefined' && require.main === module) {

@@ -25,10 +25,26 @@ const ROUTES = [
   { path: '/my-bookings', page: P('employee', 'myBookings'), short: 'Booking Saya', title: 'Booking & Kegiatan Saya' },
   { path: '/content', page: P('employee', 'contents'), title: 'Konten Edukasi' },
   { path: '/content/:id', page: P('employee', 'contentDetail'), title: 'Konten Edukasi', back: '#/content' },
-  { path: '/finance', page: P('finance', 'financeHome'), title: 'Kalkulator Finansial', back: '#/pillar/FINANCIAL?tab=ringkasan' },
+  { path: '/finance', page: P('finance', 'financeHome'), short: 'Happy Financial', title: 'Happy Financial Hub', back: '#/pillar/FINANCIAL?tab=ringkasan' },
   { path: '/finance/:calc', page: P('finance', 'calculator'), title: 'Kalkulator Finansial', back: '#/finance' },
-  { path: '/community', page: P('employee', 'communities'), title: 'Komunitas' },
-  { path: '/community/:id', page: P('employee', 'communityChat'), title: 'Saluran Komunitas', back: '#/community' },
+  { path: '/community', page: P('community', 'communities'), short: 'Komunitas', title: 'BRILiaN Community' },
+  { path: '/community/:id', page: P('community', 'communityProfile'), title: 'Komunitas', back: '#/community' },
+  { path: '/community/:id/chat', page: P('employee', 'communityChat'), title: 'Saluran Komunitas', back: '#/community' },
+  // Program Inisiatif 2.0 — Happy Physic
+  { path: '/fit', page: P('initiative', 'fitHub'), short: 'FIT Journey', title: 'FIT Journey — Program per Tahap Karier', back: '#/pillar/PHYSIC?tab=ringkasan' },
+  { path: '/gmcu', page: P('initiative', 'gmcu'), short: 'GMCU', title: 'GMCU — General Medical Check Up', back: '#/pillar/PHYSIC?tab=ringkasan' },
+  { path: '/donor', page: P('initiative', 'donor'), short: 'Donor Darah', title: 'Donor Darah BRILiaN', back: '#/pillar/PHYSIC?tab=ringkasan' },
+  { path: '/wellness-day', page: P('initiative', 'wellnessDay'), short: 'Wellness Day', title: 'Wellness Day', back: '#/pillar/PHYSIC?tab=ringkasan' },
+  // Happy Soul
+  { path: '/soul-profile', page: P('soul', 'soulProfile'), short: 'Soul Profile', title: 'Soul Profile', back: '#/pillar/SOUL?tab=ringkasan' },
+  { path: '/soul-profile/:id', page: P('soul', 'soulResult'), short: 'Hasil Soul Profile', title: 'Hasil Soul Profile', back: '#/soul-profile' },
+  { path: '/soul-journey', page: P('soul', 'soulJourney'), short: 'Soul Journey', title: 'Soul Journey — Self-care Harian', back: '#/pillar/SOUL?tab=ringkasan' },
+  { path: '/teman-cerita', page: P('soul', 'temanCerita'), short: 'Teman Cerita', title: 'Teman Cerita — Konseling Psikolog', back: '#/pillar/SOUL?tab=ringkasan' },
+  { path: '/learning/:dim', page: P('soul', 'learning'), short: 'Learning', title: 'Learning Center', back: '#/home' },
+  { path: '/learning/:dim/:code', page: P('soul', 'learningModule'), short: 'Modul', title: 'Modul Belajar' },
+  // Happy Social
+  { path: '/talks', page: P('social', 'talks'), short: 'Talks Center', title: 'BRILiaN Talks Center', back: '#/pillar/SOCIAL?tab=ringkasan' },
+  { path: '/sobat', page: P('social', 'sobat'), short: 'Si SoBat', title: 'Si SoBat — Poin & Peringkat', back: '#/pillar/SOCIAL?tab=ringkasan' },
   { path: '/calendar', page: P('employee', 'calendar'), title: 'Wellbeing Calendar' },
   { path: '/timeline', page: P('employee', 'timeline'), title: 'Timeline Wellbeing' },
   { path: '/notifications', page: P('employee', 'notifications'), title: 'Notifikasi' },
@@ -54,6 +70,7 @@ const ROUTES = [
   { path: '/ctr/instrument', page: P('lab', 'labInstrument'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/rules', page: P('lab', 'labRules'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/survey/:id', page: P('survey', 'surveyPage'), title: 'Survei', back: '#/home' },
+  { path: '/ctr/initiatives', page: P('inadmin', 'initiativesAdmin'), short: 'Program Inisiatif', title: 'Program Inisiatif — Talks, Si SoBat & Komunitas', roles: ['SUPER_ADMIN', 'ADMIN_RO'] },
   { path: '/ctr/content', page: P('admin', 'contentAdmin'), short: 'Kelola Konten', title: 'Kelola Konten Edukasi', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/users', page: P('admin', 'usersAdmin'), short: 'Pengguna & Akses', title: 'Pengguna & Hak Akses', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/privacy', page: P('admin', 'privacyAdmin'), short: 'Privasi & Audit', title: 'Privasi, Audit & Izin Akses', roles: ['SUPER_ADMIN'] },
@@ -61,10 +78,10 @@ const ROUTES = [
 
 // Sub-menu per aspek (dropdown). Ringkasan/Program/Kegiatan/Komunitas/Konten adalah tab di halaman pilar.
 const ASPECTS = [
-  ['PHYSIC', 'Happy Physic', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Program & challenge'], ['kegiatan', 'Kegiatan'], ['komunitas', 'Komunitas olahraga'], ['konten', 'Konten kesehatan']]],
-  ['SOUL', 'Happy Soul', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Layanan & program'], ['#/booking/HSC', 'Konseling Teman Cerita'], ['kegiatan', 'Kegiatan'], ['konten', 'Konten mental health']]],
-  ['SOCIAL', 'Happy Social', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Program'], ['komunitas', 'Komunitas & chat'], ['kegiatan', 'Kegiatan'], ['konten', 'BRILiaN Talks & konten']]],
-  ['FINANCIAL', 'Happy Financial', [['ringkasan', 'Ringkasan & kondisiku'], ['program', 'Program'], ['#/finance', 'Kalkulator finansial'], ['#/booking/CFP', 'Konsultasi CFP'], ['konten', 'Edukasi finansial']]],
+  ['PHYSIC', 'Happy Physic', [['ringkasan', 'Ringkasan & kondisiku'], ['#/fit', 'FIT Journey (tahap karier)'], ['#/gmcu', 'GMCU & mini MCU'], ['#/donor', 'Donor darah'], ['#/wellness-day', 'Wellness Day'], ['#/community?dim=PHYSIC', 'BRILiaN Community olahraga'], ['program', 'Semua program & challenge'], ['konten', 'Konten kesehatan']]],
+  ['SOUL', 'Happy Soul', [['ringkasan', 'Ringkasan & kondisiku'], ['#/soul-profile', 'Soul Profile (skrining)'], ['#/learning/SOUL', 'Soul Library'], ['#/soul-journey', 'Soul Journey (self-care)'], ['#/teman-cerita', 'Teman Cerita (konseling)'], ['program', 'Semua layanan & program'], ['kegiatan', 'Kegiatan']]],
+  ['SOCIAL', 'Happy Social', [['ringkasan', 'Ringkasan & kondisiku'], ['#/talks', 'BRILiaN Talks Center'], ['#/sobat', 'Si SoBat (poin & peringkat)'], ['#/community?dim=SOCIAL', 'Komunitas seni & sosial'], ['program', 'Semua program'], ['kegiatan', 'Kegiatan'], ['konten', 'Konten sosial']]],
+  ['FINANCIAL', 'Happy Financial', [['ringkasan', 'Ringkasan & kondisiku'], ['#/finance', 'Happy Financial Hub & kalkulator'], ['#/learning/FINANCIAL', 'Financial Learning'], ['#/booking/CFP', 'BRIght Future (konsultasi CFP)'], ['program', 'Semua program'], ['konten', 'Artikel finansial']]],
 ];
 const subHref = (dim, t) => (t.startsWith('#') ? t : `#/pillar/${dim}?tab=${t}`);
 // Satu menu untuk kalender, program, umpan balik & siaran (tab di #/ops); rute lama ikut menyorot menu ini.
@@ -75,11 +92,11 @@ function navGroups() {
   const regional = state.me?.user?.leads_unit_path && !state.me.user.leads_unit_path.startsWith('/KP/');
   const leadsRegion = state.me?.user?.leads_unit_id && state.me.user.leads_unit_id === state.me.user.ro_id; // RCEO / Kepala RAO
   if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ...(regional ? [['#/unit/followup', 'clipboard', 'Tugas unit']] : []), ...(leadsRegion ? [['#/report', 'file', 'Laporan TW wilayah']] : [])] });
-  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ro/dashboard', 'chart', 'Dashboard'], OPS_LINK, ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
+  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ro/dashboard', 'chart', 'Dashboard'], OPS_LINK, ['#/ctr/initiatives', 'trophy', 'Program Inisiatif'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
   if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
     ['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/lab', 'flask', 'Instrumen & Riset', ['#/ctr/research', '#/ctr/instrument', '#/ctr/rules', '#/ctr/pilot']],
-    OPS_LINK, ['#/ctr/content', 'book', 'Konten'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
+    OPS_LINK, ['#/ctr/initiatives', 'trophy', 'Program Inisiatif'], ['#/ctr/content', 'book', 'Konten'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;
 }
 const navLink = ([h, i, l, also]) => html`<a class="nav-link" href="${h}" title="${l}"${also ? html` data-also="${also.join(' ')}"` : ''}>${icon(i, 18)}<span class="lbl">${l}</span></a>`;
@@ -300,6 +317,7 @@ async function router() {
     view.innerHTML = html`<div class="card"><div class="alert danger">${icon('x')}<div><b>Halaman tidak dapat dimuat.</b><br>${e.message}</div></div></div>`;
   }
   if (!tourDone(me) && ['/home', '/admin/home', '/provider', '/unit'].includes(p)) setTimeout(() => { if (!document.querySelector('.modal-wrap, .tour') && location.hash.split('?')[0] === hash.split('?')[0]) startTour(me); }, 700);
+  else if (p === '/home' && me?.user?.unit_id) import('./pages/initiative.js').then((x) => x.dayHPopup(me)).then((shown) => { if (!shown) maybeMood(p); }).catch(() => maybeMood(p));
   else maybeMood(p);
 }
 

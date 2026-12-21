@@ -14,6 +14,7 @@ const router = express.Router();
 const AUD = require('../lib/audience');
 const PC = require('../lib/program-config');
 const CM = require('../lib/community');
+const CF = require('../lib/community-flow');
 const now = () => params.now();
 const iso = () => now().toISOString();
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -608,25 +609,54 @@ router.get('/communities', (req, res) => {
     (SELECT body FROM messages WHERE community_id=c.id ORDER BY id DESC LIMIT 1) last_message,
     (SELECT min(start_at) FROM events e WHERE e.community_id=c.id AND e.start_at>=?) next_event
     FROM communities c WHERE c.is_active=1 ORDER BY c.dimension, c.name`, req.user.id, iso());
-  res.json(rows.map((c) => CM.publicCommunity(c, !!c.joined)));
+  res.json(rows.map((c) => ({ ...CM.publicCommunity(c, !!c.joined), ...CF.statusFor(c, req.user.id), is_humas: CF.isHumas(c, req.user.id), is_pengurus: CF.isPengurus(c, req.user.id),
+    pending: CF.isHumas(c, req.user.id) ? db.get("SELECT count(*) n FROM community_requests WHERE community_id=? AND status='MENUNGGU'", c.id).n : undefined })));
 });
 function joinCommunity(user, c) {
   const r = db.run('INSERT OR IGNORE INTO community_members VALUES(?,?,?)', c.id, user.id, iso());
   if (r.changes) logPart(user.id, c.dimension === 'PHYSIC' ? 'BSC' : 'COMM', 'JOIN_COMMUNITY', c.code);
   return r.changes;
 }
-router.post('/communities/interests', (req, res) => { // pilih minat -> otomatis tergabung ke saluran chat
+/** Ajukan pendaftaran ke komunitas yang memerlukan persetujuan Humas. Mengembalikan {request, wa_link} atau melempar error 400. */
+function requestJoin(user, c, f) {
+  const st = CF.statusFor(c, user.id);
+  if (st.my_status === 'ANGGOTA') return { member: true };
+  if (st.my_status === 'MENUNGGU') throw Object.assign(new Error('Pendaftaranmu masih menunggu persetujuan Humas.'), { status: 400 });
+  if (st.my_status === 'DITOLAK') throw Object.assign(new Error(`Kamu dapat mendaftar kembali mulai ${new Date(st.request.reapply_at).toLocaleDateString('id-ID', { dateStyle: 'long' })}.`), { status: 400 });
+  const id = Number(db.run('INSERT INTO community_requests(community_id,user_id,wa,experience,reason,status,created_at) VALUES(?,?,?,?,?,?,?)', c.id, user.id, f.wa, f.experience, f.reason, 'MENUNGGU', iso()).lastInsertRowid);
+  const humas = CF.humasOf(c);
+  for (const h of humas) notify(h.id, { type: 'KOMUNITAS', title: `Pendaftar baru ${c.name}`, body: `${user.name} menunggu persetujuanmu.`, link: `#/community/${c.id}?tab=kelola`, key: `creq:${id}:${h.id}` });
+  const h = humas.find((x) => CF.normalizeWa(x.phone));
+  const text = `Halo Humas ${c.name}, saya ${user.name} (PN ${user.pn}) dari ${user.unit_name || 'BRI'}. Saya baru saja mendaftar ${c.name} melalui BRI Wellbeing Hub. Mohon persetujuannya, terima kasih 🙏`;
+  return { request: { id, status: 'MENUNGGU', created_at: iso() }, wa_link: h ? CF.waLink(h.phone, text) : null, humas: h ? h.name : null };
+}
+router.post('/communities/interests', (req, res) => { // pilih minat -> tergabung (atau diajukan ke Humas bila perlu persetujuan)
   const codes = Array.isArray(req.body?.codes) ? req.body.codes : [];
-  let joined = 0;
+  let joined = 0, requested = 0;
   if (codes.length > 50) return bad(res, 'Terlalu banyak pilihan.');
-  for (const code of codes) { const c = db.get('SELECT * FROM communities WHERE code=? AND is_active=1', String(code)); if (c) joined += joinCommunity(req.user, c); }
-  res.json({ ok: true, joined });
+  for (const code of codes) {
+    const c = db.get('SELECT * FROM communities WHERE code=? AND is_active=1', String(code)); if (!c) continue;
+    if (!c.requires_approval) { joined += joinCommunity(req.user, c); continue; }
+    try { if (requestJoin(req.user, c, { wa: CF.normalizeWa(req.user.phone), experience: null, reason: 'Dipilih sebagai minat saat orientasi aplikasi.' }).request) requested++; } catch { /* sudah diajukan / masa tunggu */ }
+  }
+  res.json({ ok: true, joined, requested });
 });
 router.post('/communities/:id/join', (req, res) => {
   const c = db.get('SELECT * FROM communities WHERE id=? AND is_active=1', req.params.id); if (!c) return bad(res, 'Komunitas tidak ditemukan.', 404);
-  joinCommunity(req.user, c); res.json({ ok: true, community: CM.publicCommunity(c, true) }); // undangan grup langsung tersedia setelah bergabung
+  if (!c.requires_approval) { joinCommunity(req.user, c); return res.json({ ok: true, community: CM.publicCommunity(c, true) }); } // undangan grup langsung tersedia setelah bergabung
+  const b = req.body || {};
+  if (b.agree !== true) return bad(res, 'Setujui aturan main komunitas terlebih dahulu.');
+  const wa = CF.normalizeWa(b.wa); if (!wa) return bad(res, 'Nomor WhatsApp tidak valid (contoh: 0812xxxxxxx).');
+  const reason = String(b.reason || '').trim().slice(0, 300); if (reason.length < 5) return bad(res, 'Ceritakan alasan bergabung (minimal 5 karakter).');
+  const experience = String(b.experience || '').trim().slice(0, 300) || null;
+  let r; try { r = requestJoin(req.user, c, { wa, experience, reason }); } catch (e) { if (e.status) return bad(res, e.message, e.status); throw e; }
+  if (r.member) return res.json({ ok: true, status: 'ANGGOTA', community: CM.publicCommunity(c, true) });
+  res.json({ ok: true, status: 'MENUNGGU', ...r, community: CM.publicCommunity(c, false) });
 });
-router.post('/communities/:id/leave', (req, res) => {
+router.post('/communities/:id/cancel-request', (req, res) => {
+  db.run("UPDATE community_requests SET status='BATAL' WHERE community_id=? AND user_id=? AND status='MENUNGGU'", req.params.id, req.user.id); res.json({ ok: true });
+});
+router.post('/communities/:id/leave', (req, res) => { // poin yang sudah diperoleh tetap tersimpan
   db.run('DELETE FROM community_members WHERE community_id=? AND user_id=?', req.params.id, req.user.id); res.json({ ok: true });
 });
 function member(req, res) {
