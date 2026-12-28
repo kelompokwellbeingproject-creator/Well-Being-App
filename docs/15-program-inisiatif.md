@@ -20,9 +20,9 @@ Sumber acuan: *Kertas Kerja Program Inisiatif 2.0*. Seluruh program dummy pada a
 | Financial | Happy Financial Hub | `#/finance` | 6 kalkulator utama (Budget, Dana Darurat, Investasi, Utang, Pendidikan, Pensiun) + kalkulator lain |
 | Financial | Financial Learning | `#/learning/FINANCIAL` | 4 journey (Foundation/Growth/Stability/Preparation) + kuis 10 soal, ditandai sesuai tahap karier |
 | Financial | BRIght Future | `#/booking/CFP` | Konsultasi CFP/RFP (sukarela, tidak untuk menjual produk) |
-| Admin | Program Inisiatif | `#/ctr/initiatives` | Talks (agenda, kode check-in, agregat), Si SoBat (nilai, koreksi, pemenang), pengurus komunitas |
+| Admin | Program & Kegiatan → tab Talks & SoBat / Komunitas | `#/ops?tab=inisiatif`, `#/ops?tab=komunitas` | Talks (agenda, kode check-in, agregat), Si SoBat (nilai, koreksi, pemenang); pengurus komunitas di tab Komunitas. Rute lama `#/ctr/initiatives` dialihkan. |
 
-Pintu masuk: kartu **Program unggulan** di tab Ringkasan tiap pilar, sub-menu aspek di sidebar, dan lembar **Semua fitur**.
+Pintu masuk: kartu **Program unggulan** di tab Ringkasan tiap halaman aspek (sidebar cukup satu tautan per aspek) dan kelompok aspek di lembar **Semua fitur**.
 
 ## Alur pendaftaran komunitas
 

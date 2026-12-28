@@ -346,14 +346,17 @@ export async function broadcast(view) {
 
 // ================= Program & Kegiatan (menu gabungan) =================
 // Kalender, katalog program, umpan balik, dan siaran dalam satu menu bertab (CTR & Admin RO).
-const OPS_TABS = [['kalender', 'calendar', 'Kalender'], ['program', 'grid', 'Program'], ['komunitas', 'users', 'Komunitas'], ['umpan', 'chat', 'Umpan Balik'], ['siaran', 'megaphone', 'Siaran Info']];
+// Satu menu untuk semua urusan program 4 aspek: kalender, program, komunitas, Talks & Si SoBat, konten (CTR), umpan balik, siaran.
+const OPS_TABS = [['kalender', 'calendar', 'Kalender'], ['program', 'grid', 'Program'], ['komunitas', 'users', 'Komunitas'], ['inisiatif', 'trophy', 'Talks & SoBat'], ['konten', 'book', 'Konten', 'SUPER_ADMIN'], ['umpan', 'chat', 'Umpan Balik'], ['siaran', 'megaphone', 'Siaran']];
 export async function opsHub(view, params, query) {
-  const tab = OPS_TABS.some(([k]) => k === query.tab) ? query.tab : 'kalender';
+  const tabs = OPS_TABS.filter(([, , , role]) => !role || has(role));
+  const tab = tabs.some(([k]) => k === query.tab) ? query.tab : 'kalender';
   const sm = await api.get('/api/admin/ops/summary').catch(() => null);
   const badge = { kalender: sm?.upcoming ? `${sm.upcoming} agenda 30 hr` : '', program: sm ? `${sm.programs} aktif` : '', komunitas: sm?.communities != null ? `${sm.communities}` : '', umpan: sm?.feedback.n ? `★ ${fmtNum(sm.feedback.avg, 1)}` : '', siaran: '' };
-  view.innerHTML = html`<nav class="seg-tabs lab-tabs" aria-label="Program dan kegiatan">${OPS_TABS.map(([k, i, l]) => html`<a href="#/ops?tab=${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? html`aria-current="page"` : ''}>${icon(i, 16)} ${l}${badge[k] ? html` <span class="tab-badge ${k === 'umpan' && sm?.feedback.avg != null && sm.feedback.avg < 3.5 ? 'warn' : ''}">${badge[k]}</span>` : ''}</a>`)}</nav><div data-ops></div>`;
+  view.innerHTML = html`<nav class="seg-tabs lab-tabs ops-tabs" aria-label="Program dan kegiatan">${tabs.map(([k, i, l]) => html`<a href="#/ops?tab=${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? html`aria-current="page"` : ''}>${icon(i, 16)} ${l}${badge[k] ? html` <span class="tab-badge ${k === 'umpan' && sm?.feedback.avg != null && sm.feedback.avg < 3.5 ? 'warn' : ''}">${badge[k]}</span>` : ''}</a>`)}</nav><div data-ops></div>`;
   const el = $('[data-ops]', view);
-  await ({ kalender: eventsAdmin, program: programsAdmin, komunitas: communitiesAdmin, umpan: feedbackAdmin, siaran: broadcast })[tab](el, params, query);
+  const lazy = (file, fn) => async (...a) => (await import(`./${file}.js`))[fn](...a);
+  await ({ kalender: eventsAdmin, program: programsAdmin, komunitas: communitiesAdmin, inisiatif: lazy('inadmin', 'talksSobat'), konten: contentAdmin, umpan: feedbackAdmin, siaran: broadcast })[tab](el, params, query);
   document.getElementById('page-title').textContent = 'Program & Kegiatan';
 }
 // ================= Komunitas BRILiaN: tautan grup & media sosial =================
@@ -365,15 +368,15 @@ async function communitiesAdmin(el) {
   const linkBadges = (c) => html`${c.links.group ? html`<span class="badge xs">${P[c.links.group.type]?.label || c.links.group.type}</span> ` : html`<span class="badge gray xs">Tanpa grup</span> `}${c.links.socials.map((x) => html`<span class="badge gray xs">${P[x.type]?.label || x.type}</span> `)}`;
   const rows = () => d.communities.filter((c) => !find || `${c.name} ${c.category}`.toLowerCase().includes(find));
   const paint = () => { $('[data-crows]', el).innerHTML = String(html`${rows().map((c) => html`<tr class="${c.is_active ? '' : 'muted'}"><td><b>${c.emoji} ${c.name}</b><div class="xs muted">${c.schedule || c.description}</div></td>
-    <td class="small">${DIM[c.dimension]?.happy || c.dimension}<div class="xs muted">${c.category}</div></td><td class="num">${fmtNum(c.members, 0)}</td><td class="num">${fmtNum(c.msgs30, 0)}</td><td class="num">${c.upcoming}</td>
+    <td class="small">${DIM[c.dimension]?.happy || c.dimension}<div class="xs muted">${c.category}</div></td><td class="num">${fmtNum(c.members, 0)}</td><td class="xs">${c.pengurus?.length ? c.pengurus.filter((x) => x.role === 'HUMAS' || x.role === 'KETUA').map((x) => html`<div><b>${x.role_label}:</b> ${x.name}</div>`) : html`<span class="badge low xs">Belum ada Humas</span>`}${c.pending ? html`<div class="badge mid xs">${c.pending} menunggu</div>` : ''}</td><td class="num">${c.upcoming}</td>
     <td>${linkBadges(c)}</td><td>${c.is_active ? html`<span class="badge ok xs">Aktif</span>` : html`<span class="badge gray xs">Nonaktif</span>`}</td>
-    <td>${d.canEdit ? html`<button class="btn sm ghost" data-cedit="${c.id}">${icon('edit', 14)} Ubah</button>` : ''}</td></tr>`)}`); };
+    <td>${d.canEdit ? html`<div class="row gap nowrap"><button class="btn sm ghost" data-cedit="${c.id}">${icon('edit', 14)} Ubah</button><button class="btn sm ghost" data-cstruct="${c.id}">${icon('users', 14)} Pengurus</button></div>` : ''}</td></tr>`)}`); };
   const noLinks = d.communities.filter((c) => c.is_active && !c.links.group).length;
   el.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Komunitas BRILiaN</h2><p class="small muted mb0">Kelola tautan grup (WhatsApp/Telegram/Discord), akun media sosial, jadwal rutin, dan aturan main. Undangan grup hanya terlihat oleh anggota.</p></div>
       ${d.canEdit ? html`<button class="btn primary" data-cnew>${icon('plus', 16)} Tambah komunitas</button>` : ''}</div>
     ${noLinks ? html`<div class="alert mt">${icon('megaphone')}<div class="small"><b>${noLinks} komunitas aktif belum punya tautan grup.</b> Lengkapi agar anggota baru langsung bisa terhubung.</div></div>` : ''}
     <div class="row gap mt"><input type="search" data-cfind placeholder="Cari komunitas…" aria-label="Cari komunitas" style="max-width:280px"></div>
-    <div class="tbl-wrap mt"><table class="tbl"><thead><tr><th>Komunitas</th><th>Aspek</th><th class="num">Anggota</th><th class="num">Pesan 30 hr</th><th class="num">Kegiatan</th><th>Tautan</th><th>Status</th><th></th></tr></thead><tbody data-crows></tbody></table></div>
+    <div class="tbl-wrap mt"><table class="tbl"><thead><tr><th>Komunitas</th><th>Aspek</th><th class="num">Anggota</th><th>Pengurus</th><th class="num">Kegiatan</th><th>Tautan</th><th>Status</th><th></th></tr></thead><tbody data-crows></tbody></table></div>
     <p class="xs muted mt mb0">Setiap tautan diperiksa: wajib https:// dan domainnya harus sesuai platform (mis. Instagram → instagram.com). Perubahan tercatat di audit log.</p></div>`;
   paint();
   on(el, 'input', '[data-cfind]', (e, b) => { find = b.value.trim().toLowerCase(); paint(); });
@@ -408,6 +411,7 @@ async function communitiesAdmin(el) {
   };
   on(el, 'click', '[data-cnew]', () => edit(null));
   on(el, 'click', '[data-cedit]', (e, b) => edit(d.communities.find((c) => c.id === Number(b.dataset.cedit))));
+  on(el, 'click', '[data-cstruct]', async (e, b) => (await import('./inadmin.js')).editStructure(d.communities.find((c) => c.id === Number(b.dataset.cstruct)), () => rerender()));
 }
 
 // Rute lama tetap berfungsi, diarahkan ke tab yang sesuai.

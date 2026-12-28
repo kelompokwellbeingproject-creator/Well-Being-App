@@ -70,54 +70,44 @@ const ROUTES = [
   { path: '/ctr/instrument', page: P('lab', 'labInstrument'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/rules', page: P('lab', 'labRules'), title: 'Instrumen & Riset', roles: ['SUPER_ADMIN'] },
   { path: '/survey/:id', page: P('survey', 'surveyPage'), title: 'Survei', back: '#/home' },
-  { path: '/ctr/initiatives', page: P('inadmin', 'initiativesAdmin'), short: 'Program Inisiatif', title: 'Program Inisiatif — Talks, Si SoBat & Komunitas', roles: ['SUPER_ADMIN', 'ADMIN_RO'] },
-  { path: '/ctr/content', page: P('admin', 'contentAdmin'), short: 'Kelola Konten', title: 'Kelola Konten Edukasi', roles: ['SUPER_ADMIN'] },
+  // Rute lama (tautan notifikasi/bookmark) → kini tab di menu tunggal "Program & Kegiatan".
+  { path: '/ctr/initiatives', page: () => Promise.resolve((v, p, q) => location.replace(`#/ops?tab=${q.tab === 'komunitas' ? 'komunitas' : 'inisiatif'}${q.tab === 'sobat' ? '&sub=sobat' : ''}`)), title: 'Program & Kegiatan', roles: ['SUPER_ADMIN', 'ADMIN_RO'] },
+  { path: '/ctr/content', page: () => Promise.resolve(() => location.replace('#/ops?tab=konten')), title: 'Program & Kegiatan', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/users', page: P('admin', 'usersAdmin'), short: 'Pengguna & Akses', title: 'Pengguna & Hak Akses', roles: ['SUPER_ADMIN'] },
   { path: '/ctr/privacy', page: P('admin', 'privacyAdmin'), short: 'Privasi & Audit', title: 'Privasi, Audit & Izin Akses', roles: ['SUPER_ADMIN'] },
 ];
 
-// Sub-menu per aspek (dropdown). Ringkasan/Program/Kegiatan/Komunitas/Konten adalah tab di halaman pilar.
+// Satu menu per aspek: halaman pilar adalah pusat aspek (kondisi, program unggulan, program & kegiatan, konten).
+// Halaman fitur di bawahnya (mis. #/fit, #/talks) ikut menyorot aspek induknya.
 const ASPECTS = [
-  ['PHYSIC', 'Happy Physic', [['ringkasan', 'Ringkasan & kondisiku'], ['#/fit', 'FIT Journey (tahap karier)'], ['#/gmcu', 'GMCU & mini MCU'], ['#/donor', 'Donor darah'], ['#/wellness-day', 'Wellness Day'], ['#/community?dim=PHYSIC', 'BRILiaN Community olahraga'], ['program', 'Semua program & challenge'], ['konten', 'Konten kesehatan']]],
-  ['SOUL', 'Happy Soul', [['ringkasan', 'Ringkasan & kondisiku'], ['#/soul-profile', 'Soul Profile (skrining)'], ['#/learning/SOUL', 'Soul Library'], ['#/soul-journey', 'Soul Journey (self-care)'], ['#/teman-cerita', 'Teman Cerita (konseling)'], ['program', 'Semua layanan & program'], ['kegiatan', 'Kegiatan']]],
-  ['SOCIAL', 'Happy Social', [['ringkasan', 'Ringkasan & kondisiku'], ['#/talks', 'BRILiaN Talks Center'], ['#/sobat', 'Si SoBat (poin & peringkat)'], ['#/community?dim=SOCIAL', 'Komunitas seni & sosial'], ['program', 'Semua program'], ['kegiatan', 'Kegiatan'], ['konten', 'Konten sosial']]],
-  ['FINANCIAL', 'Happy Financial', [['ringkasan', 'Ringkasan & kondisiku'], ['#/finance', 'Happy Financial Hub & kalkulator'], ['#/learning/FINANCIAL', 'Financial Learning'], ['#/booking/CFP', 'BRIght Future (konsultasi CFP)'], ['program', 'Semua program'], ['konten', 'Artikel finansial']]],
+  ['PHYSIC', 'Happy Physic', ['#/fit', '#/gmcu', '#/donor', '#/wellness-day', '#/booking/KESEHATAN']],
+  ['SOUL', 'Happy Soul', ['#/soul-profile', '#/soul-journey', '#/teman-cerita', '#/learning/SOUL', '#/booking/HSC', '#/support']],
+  ['SOCIAL', 'Happy Social', ['#/talks', '#/sobat']],
+  ['FINANCIAL', 'Happy Financial', ['#/finance', '#/learning/FINANCIAL', '#/booking/CFP']],
 ];
-const subHref = (dim, t) => (t.startsWith('#') ? t : `#/pillar/${dim}?tab=${t}`);
 // Satu menu untuk kalender, program, umpan balik & siaran (tab di #/ops); rute lama ikut menyorot menu ini.
-const OPS_LINK = ['#/ops', 'calendar', 'Program & Kegiatan', ['#/ro/events', '#/ro/programs', '#/ro/feedback', '#/broadcast', '#/ro/program-builder']];
+const OPS_LINK = ['#/ops', 'calendar', 'Program & Kegiatan', ['#/ro/events', '#/ro/programs', '#/ro/feedback', '#/broadcast', '#/ro/program-builder', '#/ctr/initiatives', '#/ctr/content']];
 function navGroups() {
   const g = [];
   // "Tugas unit" hanya untuk pimpinan di wilayah (RO/KC/KCP/Kantor Kas/BRI Unit); unit Kantor Pusat dipantau langsung oleh CTR.
   const regional = state.me?.user?.leads_unit_path && !state.me.user.leads_unit_path.startsWith('/KP/');
   const leadsRegion = state.me?.user?.leads_unit_id && state.me.user.leads_unit_id === state.me.user.ro_id; // RCEO / Kepala RAO
   if (has('ATASAN')) g.push({ title: 'Atasan', items: [['#/unit', 'chart', 'Wellbeing Unit'], ...(regional ? [['#/unit/followup', 'clipboard', 'Tugas unit']] : []), ...(leadsRegion ? [['#/report', 'file', 'Laporan TW wilayah']] : [])] });
-  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ro/dashboard', 'chart', 'Dashboard'], OPS_LINK, ['#/ctr/initiatives', 'trophy', 'Program Inisiatif'], ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
+  if (has('ADMIN_RO')) g.push({ title: 'Admin Regional Office', items: [['#/admin/home', 'home', 'Beranda'], ['#/ro/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ro/dashboard', 'chart', 'Dashboard'], OPS_LINK, ['#/provider', 'phone', 'Sesi Ngobrol RHCBP']] });
   if (has('PIHAK_KETIGA')) g.push({ title: 'Pihak Ketiga', items: [['#/provider', 'clipboard', 'Klien & Jadwal']] });
   if (has('SUPER_ADMIN')) g.push({ title: 'Super Admin · CTR', items: [
     ['#/admin/home', 'home', 'Beranda'], ['#/ctr/monitoring', 'activity', 'Monitoring & Laporan', ['#/report']], ['#/ctr/dashboard', 'chart', 'Dashboard HC'], ['#/ctr/lab', 'flask', 'Instrumen & Riset', ['#/ctr/research', '#/ctr/instrument', '#/ctr/rules', '#/ctr/pilot']],
-    OPS_LINK, ['#/ctr/initiatives', 'trophy', 'Program Inisiatif'], ['#/ctr/content', 'book', 'Konten'], ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
+    OPS_LINK, ['#/ctr/users', 'key', 'Pengguna & Role'], ['#/ctr/privacy', 'shield', 'Privasi & Audit']] });
   return g;
 }
 const navLink = ([h, i, l, also]) => html`<a class="nav-link" href="${h}" title="${l}"${also ? html` data-also="${also.join(' ')}"` : ''}>${icon(i, 18)}<span class="lbl">${l}</span></a>`;
 function employeeNav() {
   if (!state.me?.user?.unit_id) return '';
-  let open = [];
-  try { open = JSON.parse(localStorage.getItem('wb-nav-open') || '[]'); } catch { /* */ }
   return html`<div class="nav-group">${navLink(['#/home', 'home', 'Beranda'])}</div>
     <div class="nav-group"><div class="nav-title">Wellbeing 4 Aspek</div>
-      ${ASPECTS.map(([d, label, subs]) => html`<div class="nav-acc ${open.includes(d) ? 'open' : ''}" data-acc="${d}">
-        <button type="button" class="nav-link acc-head" aria-expanded="${String(open.includes(d))}" data-acc-toggle="${d}" title="${label}"><span class="acc-ico">${mascot(d, 24)}</span><span class="lbl">${label}</span><span class="chev" aria-hidden="true">${icon('right', 16)}</span></button>
-        <div class="acc-body">${subs.map(([t, l]) => html`<a class="nav-link nav-sub" href="${subHref(d, t)}">${l}</a>`)}</div></div>`)}</div>
+      ${ASPECTS.map(([d, label, also]) => html`<a class="nav-link nav-aspect" href="#/pillar/${d}" title="${label}" data-also="${also.join(' ')}"><span class="acc-ico">${mascot(d, 24)}</span><span class="lbl">${label}</span></a>`)}</div>
     <div class="nav-group"><div class="nav-title">Aktivitas Saya</div>
-      ${[['#/history', 'clipboard', 'Hasil assessment'], ['#/calendar', 'calendar', 'Kalender kegiatan'], ['#/community', 'users', 'Komunitas saya'], ['#/my-bookings', 'list', 'Booking & kegiatan saya'], ['#/timeline', 'activity', 'Kabar & timeline']].map(navLink)}</div>`;
-}
-// Akordeon: hanya satu aspek terbuka agar sidebar tetap ringkas.
-function setAcc(d, open) {
-  const el = document.querySelector(`[data-acc="${d}"]`); if (!el) return;
-  if (open) document.querySelectorAll('.nav-acc.open').forEach((x) => { if (x !== el) { x.classList.remove('open'); x.querySelector('.acc-head').setAttribute('aria-expanded', 'false'); } });
-  el.classList.toggle('open', open); el.querySelector('.acc-head').setAttribute('aria-expanded', open);
-  try { localStorage.setItem('wb-nav-open', JSON.stringify(open ? [d] : [])); } catch { /* */ }
+      ${[['#/history', 'clipboard', 'Hasil assessment', ['#/result', '#/my-report']], ['#/calendar', 'calendar', 'Kalender & booking', ['#/my-bookings']], ['#/community', 'users', 'Komunitas saya'], ['#/timeline', 'activity', 'Kabar & timeline']].map(navLink)}</div>`;
 }
 function markActive(hash) {
   const path = hash.split('?')[0];
@@ -128,12 +118,6 @@ function markActive(hash) {
   const score = (a) => Math.max(score1(a.getAttribute('href')), ...(a.dataset.also || '').split(' ').filter(Boolean).map(score1));
   const best = Math.max(...links.map(score));
   links.forEach((a) => { const sc = score(a); a.classList.toggle('active', sc >= 0 && sc === best); });
-  // Buka otomatis dropdown aspek yang sedang aktif
-  document.querySelectorAll('.nav-acc').forEach((acc) => {
-    const act = !!acc.querySelector('a.active') || path === `#/pillar/${acc.dataset.acc}`;
-    acc.classList.toggle('current', act);
-    if (act && !acc.classList.contains('open')) setAcc(acc.dataset.acc, true);
-  });
 }
 const homeRoute = () => (state.me?.user?.unit_id ? '#/home' : has('PIHAK_KETIGA') ? '#/provider' : has('SUPER_ADMIN') || has('ADMIN_RO') ? '#/admin/home' : '#/profile');
 
@@ -188,10 +172,6 @@ function shell() {
   on(app, 'click', '[data-drawer]', () => (isMobile() ? app.classList.toggle('drawer') : setNavMode(navMode() === 'mini' ? 'full' : 'mini')));
   on(app, 'click', '[data-navmode]', () => setNavMode(navMode() === 'mini' ? 'full' : 'mini'));
   on(app, 'click', '.sidebar a', () => app.classList.remove('drawer'));
-  on(app, 'click', '[data-acc-toggle]', (e, b) => {
-    if (navMode() === 'mini' && !isMobile()) { location.hash = `#/pillar/${b.dataset.accToggle}?tab=ringkasan`; return; }
-    setAcc(b.dataset.accToggle, !b.closest('.nav-acc').classList.contains('open'));
-  });
   app.addEventListener('click', (e) => { if (app.classList.contains('drawer') && !e.target.closest('.sidebar') && !e.target.closest('[data-drawer]')) app.classList.remove('drawer'); });
   // Menu akun (pojok kanan atas): buka/tutup, tutup saat klik di luar, Esc, atau memilih item.
   const acctBtn = $('[data-acct]', app), acctMenu = $('#acct-menu', app);

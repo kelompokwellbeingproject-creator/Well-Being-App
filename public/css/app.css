@@ -1214,3 +1214,10 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .sobat-snip .pbar { display: block; margin: 6px 0 2px; }
 @media (max-width: 720px) { .grid.stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .stat-row .stat { padding: 10px; } .stat-row .stat b { font-size: 1.05rem; } .stat-row .stat small { font-size: .7rem; } }
 .lb-row .grow { min-width: 0; }
+/* Menu aspek tunggal (tanpa dropdown) */
+.nav-aspect .acc-ico { width: 26px; height: 26px; display: grid; place-items: center; background: #fff; border-radius: 8px; flex: none; }
+.seg-mini a { padding: 5px 12px; border-radius: 8px; font-size: .8rem; font-weight: 600; color: var(--muted); text-decoration: none; }
+.seg-mini a.on { background: #fff; color: #00529C; box-shadow: 0 1px 3px rgba(20,37,74,.12); }
+.ops-tabs a { padding: 8px 11px; }
+@media (max-width: 600px) { .tabs-fill .tab { flex: 1; text-align: center; padding-left: 4px; padding-right: 4px; font-size: .86rem; white-space: nowrap; } }
+.ops-tabs svg { flex: none; }

@@ -1,24 +1,19 @@
-// Admin Program Inisiatif: BRILiaN Talks (agenda, kode check-in, agregat), Si SoBat (nilai poin, koreksi, pemenang),
+// Admin Program Inisiatif (tab di Program & Kegiatan): BRILiaN Talks (agenda, kode check-in, agregat), Si SoBat (nilai poin, koreksi, pemenang),
 // dan struktur pengurus / Humas BRILiaN Community (admin divisi = Super Admin CTR). Hanya agregat & data poin — tanpa data wellbeing individu.
-import { api, html, $, on, toast, modal, confirmBox, has, fmtDate, fmtTime, fmtDateTime, empty } from '../core.js';
+import { api, html, $, on, toast, modal, confirmBox, fmtDate, fmtTime, fmtDateTime, empty } from '../core.js';
 import { icon } from '../art.js';
 import { rerender } from '../app.js';
 
-const TABS = [['talks', 'BRILiaN Talks'], ['sobat', 'Si SoBat'], ['komunitas', 'Pengurus komunitas']];
 const BADGE = { NONE: ['Belum', '#94A3B8'], BRONZE: ['Bronze', '#B7791F'], SILVER: ['Silver', '#718096'], GOLD: ['Gold', '#D69E2E'] };
 const SRC = { TALKS: 'Talks Center', COMMUNITY: 'Komunitas', ADMIN: 'Koreksi admin' };
 const VAL = { sobat_daily_target: 'Target/batas harian', sobat_badge_bronze: 'Badge Bronze', sobat_badge_silver: 'Badge Silver', sobat_badge_gold: 'Badge Gold', pts_talks_attend: 'Hadir Talks', pts_talks_watch: 'Tonton video', pts_talks_challenge: 'Challenge', pts_talks_quiz_max: 'Kuis (maks.)', pts_comm_join: 'Gabung komunitas', pts_comm_attend: 'Hadir kegiatan', pts_comm_compete: 'Sparing/turnamen/penampilan', pts_comm_post: 'Postingan (1/hari)' };
 
-export async function initiativesAdmin(view, params, query = {}) {
-  const sup = has('SUPER_ADMIN');
-  const tabs = TABS.filter(([k]) => sup || k !== 'komunitas');
-  const tab = tabs.some(([k]) => k === query.tab) ? query.tab : 'talks';
-  view.innerHTML = html`<div class="stack"><div class="card"><h2 class="mb0">Program Inisiatif</h2><p class="small muted mb0">Kelola BRILiaN Talks, Si SoBat BRILiaN, dan pengurus komunitas. Data partisipasi ditampilkan agregat; nilai rata-rata hanya bila peserta cukup.</p></div>
-    <nav class="tabs">${tabs.map(([k, l]) => html`<a class="tab ${k === tab ? 'active' : ''}" href="#/ctr/initiatives?tab=${k}">${l}</a>`)}</nav><div data-body>Memuat…</div></div>`;
-  const box = $('[data-body]', view);
-  if (tab === 'talks') return talksTab(box);
-  if (tab === 'sobat') return sobatTab(box);
-  return commTab(box);
+// Tab "Talks & Si SoBat" di menu Program & Kegiatan (#/ops?tab=inisiatif&sub=talks|sobat).
+export async function talksSobat(el, params, query = {}) {
+  const sub = query.sub === 'sobat' ? 'sobat' : 'talks';
+  el.innerHTML = String(html`<div class="stack"><div class="seg-mini" role="tablist" aria-label="Talks atau Si SoBat"><a href="#/ops?tab=inisiatif" class="${sub === 'talks' ? 'on' : ''}">🎤 BRILiaN Talks</a><a href="#/ops?tab=inisiatif&sub=sobat" class="${sub === 'sobat' ? 'on' : ''}">🏅 Si SoBat BRILiaN</a></div><div data-body>Memuat…</div></div>`);
+  const box = $('[data-body]', el);
+  return sub === 'sobat' ? sobatTab(box) : talksTab(box);
 }
 
 async function talksTab(box) {
@@ -72,27 +67,19 @@ async function sobatTab(box) {
     try { const r = await api.post('/api/admin/initiatives/sobat/winners', { year: Number(win.year.value), n: Number(win.n.value) }); toast(`Pemenang diumumkan untuk ${r.scopes} cakupan.`, 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });
 }
 
-async function commTab(box) {
-  const d = await api.get('/api/admin/communities');
-  const list = d.communities.filter((c) => c.is_active);
-  box.innerHTML = String(html`<section class="card"><p class="small muted">Sebagai admin divisi, tetapkan Ketua, Wakil, Sekretaris, Bendahara, dan Humas (dengan PN). Humas memproses pendaftaran anggota & mencatat kehadiran. Riwayat persetujuan tetap tersimpan saat Humas berganti.</p>
-    <table class="tbl"><thead><tr><th>Komunitas</th><th>Anggota</th><th>Pengurus</th><th>Menunggu</th><th></th></tr></thead><tbody>${list.map((c) => html`<tr><td class="small">${c.emoji} <b>${c.name}</b><div class="xs muted">${c.category}</div></td><td class="small">${c.members}</td>
-      <td class="xs">${c.pengurus.length ? c.pengurus.map((p) => html`<div><b>${p.role_label}:</b> ${p.name}</div>`) : html`<span class="badge low xs">Belum ada Humas</span>`}</td><td class="small">${c.pending ? html`<span class="badge mid xs">${c.pending}</span>` : '0'}</td>
-      <td><button class="btn sm" data-edit="${c.id}">${icon('edit', 14)} Atur</button></td></tr>`)}</tbody></table></section>`);
-  on(box, 'click', '[data-edit]', async (e, b) => {
-    const c = list.find((x) => x.id === Number(b.dataset.edit));
-    const s = await api.get(`/api/admin/communities/${c.id}/structure`);
-    const rows = s.structure.length ? s.structure : [{ role: 'HUMAS', pn: '' }];
-    const rowHtml = (r) => html`<div class="row gap nowrap st-row"><select name="role" aria-label="Jabatan">${Object.entries(s.roles).map(([k, l]) => html`<option value="${k}" ${k === r.role ? 'selected' : ''}>${l}</option>`)}</select><input name="pn" value="${r.pn || ''}" placeholder="PN" inputmode="numeric" maxlength="12" aria-label="PN" required>${r.name ? html`<span class="xs muted grow">${r.name}</span>` : html`<span class="grow"></span>`}<button type="button" class="btn sm ghost" data-rm aria-label="Hapus baris">${icon('x', 14)}</button></div>`;
-    modal(html`<h2>Pengurus ${c.name}</h2><p class="xs muted">${s.decided} keputusan pendaftaran tercatat di riwayat.</p><form data-f><div data-rows class="stack">${rows.map(rowHtml)}</div>
-      <button type="button" class="btn sm ghost mt" data-add>${icon('plus', 14)} Tambah pengurus</button><button class="btn primary block mt">Simpan struktur</button></form>`, { size: 'lg', label: 'Pengurus', onMount: (m, close) => {
-      on(m, 'click', '[data-add]', () => $('[data-rows]', m).insertAdjacentHTML('beforeend', String(rowHtml({ role: 'KETUA' }))));
-      on(m, 'click', '[data-rm]', (ev, x) => x.closest('.st-row').remove());
-      $('[data-f]', m).addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        const structure = [...m.querySelectorAll('.st-row')].map((r) => ({ role: r.querySelector('[name=role]').value, pn: r.querySelector('[name=pn]').value.trim() }));
-        try { await api.put(`/api/admin/communities/${c.id}/structure`, { structure }); close(); toast('Struktur pengurus disimpan.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); }
-      });
-    } });
-  });
+/** Dialog penetapan pengurus & Humas (admin divisi = Super Admin CTR). */
+export async function editStructure(c, onSaved) {
+  const s = await api.get(`/api/admin/communities/${c.id}/structure`);
+  const rows = s.structure.length ? s.structure : [{ role: 'HUMAS', pn: '' }];
+  const rowHtml = (r) => html`<div class="row gap nowrap st-row"><select name="role" aria-label="Jabatan">${Object.entries(s.roles).map(([k, l]) => html`<option value="${k}" ${k === r.role ? 'selected' : ''}>${l}</option>`)}</select><input name="pn" value="${r.pn || ''}" placeholder="PN" inputmode="numeric" maxlength="12" aria-label="PN" required>${r.name ? html`<span class="xs muted grow">${r.name}</span>` : html`<span class="grow"></span>`}<button type="button" class="btn sm ghost" data-rm aria-label="Hapus baris">${icon('x', 14)}</button></div>`;
+  modal(html`<h2>Pengurus ${c.name}</h2><p class="small muted">Humas memproses pendaftaran anggota & mencatat kehadiran. ${s.decided} keputusan pendaftaran tetap tersimpan di riwayat walau Humas berganti.</p><form data-f><div data-rows class="stack">${rows.map(rowHtml)}</div>
+    <button type="button" class="btn sm ghost mt" data-add>${icon('plus', 14)} Tambah pengurus</button><button class="btn primary block mt">Simpan struktur</button></form>`, { size: 'lg', label: 'Pengurus', onMount: (m, close) => {
+    on(m, 'click', '[data-add]', () => $('[data-rows]', m).insertAdjacentHTML('beforeend', String(rowHtml({ role: 'KETUA' }))));
+    on(m, 'click', '[data-rm]', (ev, x) => x.closest('.st-row').remove());
+    $('[data-f]', m).addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const structure = [...m.querySelectorAll('.st-row')].map((r) => ({ role: r.querySelector('[name=role]').value, pn: r.querySelector('[name=pn]').value.trim() }));
+      try { await api.put(`/api/admin/communities/${c.id}/structure`, { structure }); close(); toast('Struktur pengurus disimpan.', 'success'); onSaved?.(); } catch (ex) { toast(ex.message, 'error'); }
+    });
+  } });
 }

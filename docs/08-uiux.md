@@ -11,12 +11,9 @@ Login (satu layar biru penuh beranimasi; logo, sambutan, maskot, dan kartu masuk
 │  ├─ Kondisi wellbeing-mu: 4 kartu pilar (skor & kategori; "Belum diisi" bila belum dinilai) → Rincian per pilar
 │  ├─ Rekomendasi untukmu (maks 5) → [Jelajahi semua program]
 │  └─ Agenda terdekat (3)
-├─ Wellbeing 4 Aspek (dropdown, satu terbuka)
-│  ├─ Happy Physic: Ringkasan & kondisiku · Program & challenge · Kegiatan · Komunitas olahraga · Konten kesehatan
-│  ├─ Happy Soul: Ringkasan · Layanan & program · Konseling Teman Cerita · Kegiatan · Konten mental health
-│  ├─ Happy Social: Ringkasan · Program · Komunitas & chat · Kegiatan · BRILiaN Talks & konten
-│  └─ Happy Financial: Ringkasan · Program · Kalkulator finansial · Konsultasi CFP · Edukasi finansial
-├─ Aktivitas Saya: Hasil assessment (→ rincian indikator per pilar) · Kalender · Komunitas saya · Booking & kegiatan · Kabar & timeline
+├─ Wellbeing 4 Aspek (satu tautan per aspek → halaman aspek; tanpa dropdown)
+│  └─ Halaman aspek: Ringkasan (kondisiku + kartu Program unggulan + saran) · Program & kegiatan · Konten
+├─ Aktivitas Saya: Hasil assessment · Kalender & booking · Komunitas saya · Kabar & timeline
 ├─ Akun: Notifikasi · Profil, privasi & tampilan
 └─ Menu role (Atasan / Admin RO / Pihak ketiga / Super Admin) — tidak berubah
 Navigasi bawah (mobile): Beranda · Program · Hasil · Kalender · Profil
@@ -103,3 +100,12 @@ Tujuan: pengguna mengenal semua fitur tanpa perlu diberi tahu.
 - **Topbar** — tombol ☰ disembunyikan di mobile (semua menu ada di "Semua fitur"), judul halaman memakai versi ringkas (mis. "Semua Program", "Dashboard HC").
 - **Lain-lain** — kartu 4 aspek beranda dengan maskot di atas label (label tidak terpotong), tombol laporan pribadi selebar layar, ukuran teks minimal ±12 px, label sumbu grafik tidak dimiringkan di layar sempit, judul modal tidak tertimpa tombol tutup.
 - **Verifikasi** — audit otomatis 46 halaman × 5 peran pada lebar 390 px dan 360 px: 0 halaman dengan geser horizontal; uji e2e tur & lembar fitur 23 cek.
+
+## Menu 4 aspek disederhanakan
+Tujuan: satu pola yang sama untuk semua peran, tanpa menu bertingkat.
+
+- **Pekerja & Atasan (akun pribadi):** sidebar hanya 4 tautan aspek (tanpa dropdown). Setiap aspek membuka halaman aspek dengan **3 tab**: Ringkasan · Program & kegiatan · Konten. Fitur unggulan (FIT Journey, Soul Profile, Talks, Financial Hub, dll.) muncul sebagai kartu **Program unggulan** di Ringkasan. Saat membuka halaman fitur (mis. `#/talks`), aspek induknya tetap tersorot.
+- Tab lama dialihkan otomatis: `?tab=kegiatan` → Program & kegiatan; `?tab=komunitas` → BRILiaN Community aspek itu (Physic/Social) atau Program & kegiatan (Soul/Financial).
+- "Aktivitas Saya" jadi 4 item: *Booking & kegiatan saya* dipindah ke dalam Kalender (pintasan di atas kalender).
+- **Semua fitur:** satu kelompok per aspek (Pusat aspek + fitur unggulannya), tanpa kelompok campuran dan tanpa tautan ganda.
+- **Admin RO & Super Admin:** menu *Program Inisiatif* dan *Konten* dilebur ke **Program & Kegiatan** sebagai tab: Kalender · Program · Komunitas · Talks & SoBat · Konten (khusus CTR) · Umpan Balik · Siaran. Penetapan pengurus/Humas komunitas ada di tab Komunitas (tombol *Pengurus*, khusus CTR). Rute lama `#/ctr/initiatives` dan `#/ctr/content` tetap berfungsi (dialihkan ke tab terkait).

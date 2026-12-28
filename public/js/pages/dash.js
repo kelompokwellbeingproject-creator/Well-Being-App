@@ -322,7 +322,7 @@ export async function adminHome(view) {
   if (!todo.length) todo.push(['🌤️', 'Tidak ada tugas mendesak hari ini.', ctr ? '#/ctr/monitoring' : '#/ro/monitoring']);
   const facts = d ? storyFacts(d, (d.current.breakdown || []).map((r) => ({ ...r, rate: r.population ? (r.n / r.population) * 100 : 0, quad: r.suppressed || r.overall == null ? null : `${r.overall >= d.current.overall ? 'T' : 'R'}${(r.population ? (r.n / r.population) * 100 : 0) >= 80 ? 'T' : 'R'}` }))).slice(0, 4) : [];
   const tiles = [['#/' + (ctr ? 'ctr' : 'ro') + '/monitoring', 'activity', 'Monitoring & Laporan', 'Tugas wilayah & laporan TW'], [ctr ? '#/ctr/dashboard' : '#/ro/dashboard', 'chart', 'Dashboard', 'Kuadran, tren, cerita data'],
-    ['#/ops', 'calendar', 'Program & Kegiatan', 'Kalender, program, umpan balik, siaran'], ...(ctr ? [['#/ctr/lab', 'flask', 'Instrumen & Riset', 'Butir, analisis, survei, parameter'], ['#/ctr/content', 'book', 'Konten', 'Artikel & video edukasi'], ['#/ctr/users', 'key', 'Pengguna & Role', 'Hak akses & akun fungsional']] : [])];
+    ['#/ops', 'calendar', 'Program & Kegiatan', 'Kalender, program, komunitas, Talks & Si SoBat, konten'], ...(ctr ? [['#/ctr/lab', 'flask', 'Instrumen & Riset', 'Butir, analisis, survei, parameter'], ['#/ctr/users', 'key', 'Pengguna & Role', 'Hak akses & akun fungsional']] : [])];
   view.innerHTML = html`<div class="stack admin-home">
     <div class="hero hero-compact admin-hero"><div class="row gap" style="position:relative;z-index:1"><div style="flex:1;min-width:240px">
       <p class="small mb0" style="opacity:.85">${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>

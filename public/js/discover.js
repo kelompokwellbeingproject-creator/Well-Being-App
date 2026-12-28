@@ -10,9 +10,22 @@ const DIMS = [['PHYSIC', 'Happy Physic', 'Gerak, tidur, gizi & cek kesehatan'], 
 const DESC = {
   '#/unit': 'Kondisi wellbeing unit (agregat, anonim)', '#/unit/followup': 'Tindak lanjut & rencana aksi unit', '#/report': 'Laporan triwulan siap unduh',
   '#/admin/home': 'Ringkasan & hal yang perlu ditindaklanjuti', '#/ro/monitoring': 'Siklus monitoring & laporan wilayah', '#/ctr/monitoring': 'Siklus monitoring & laporan nasional',
-  '#/ctr/initiatives': 'BRILiaN Talks, Si SoBat & pengurus komunitas', '#/ro/dashboard': 'Dashboard agregat wilayah', '#/ctr/dashboard': 'Dashboard agregat seluruh BRI', '#/ctr/lab': 'Instrumen, butir, piloting, survei & parameter',
-  '#/ops': 'Kalender, program, komunitas, umpan balik & siaran', '#/provider': 'Klien rujukan & jadwal sesi', '#/ctr/content': 'Artikel, video & podcast edukasi',
+'#/ro/dashboard': 'Dashboard agregat wilayah', '#/ctr/dashboard': 'Dashboard agregat seluruh BRI', '#/ctr/lab': 'Instrumen, butir, piloting, survei & parameter',
+  '#/ops': 'Kalender, program, komunitas, Talks & Si SoBat, konten, umpan balik, siaran', '#/provider': 'Klien rujukan & jadwal sesi',
   '#/ctr/users': 'Akun, peran & hak akses', '#/ctr/privacy': 'Consent, audit log & izin akses',
+};
+
+// Fitur unggulan per aspek (urutan = urutan kartu di halaman aspek).
+const ASPECT_FEATURES = {
+  PHYSIC: [['#/fit', 'activity', 'FIT Journey', 'Program olahraga sesuai tahap kariermu'], ['#/gmcu', 'heart', 'GMCU & mini MCU', 'Riwayat MCU & saran pencegahan'],
+    ['#/donor', 'heart', 'Donor darah', 'Pilih jam donor & lihat kuota'], ['#/wellness-day', 'sparkle', 'Wellness Day', 'Daftar online, kupon barcode'],
+    ['#/booking/KESEHATAN', 'phone', 'Dokter BRIMEDIKA', 'Konsultasi kesehatan']],
+  SOUL: [['#/soul-profile', 'clipboard', 'Soul Profile', 'Skrining stres, cemas & suasana hati'], ['#/teman-cerita', 'chat', 'Konseling Teman Cerita', 'Psikolog online / in-house, rahasia'],
+    ['#/soul-journey', 'sparkle', 'Soul Journey', 'Napas, mindfulness, syukur, challenge'], ['#/learning/SOUL', 'book', 'Soul Library', 'Video, modul & kuis kesehatan mental']],
+  SOCIAL: [['#/talks', 'megaphone', 'BRILiaN Talks Center', 'Agenda, on-demand & challenge'], ['#/sobat', 'trophy', 'Si SoBat', 'Poin, badge & peringkat'],
+    ['#/community', 'users', 'BRILiaN Community', 'Komunitas olahraga, seni & sosial']],
+  FINANCIAL: [['#/finance', 'sliders', 'Happy Financial Hub', 'Budget, darurat, investasi, utang, pensiun'], ['#/learning/FINANCIAL', 'wallet', 'Financial Learning', '4 journey + kuis 10 soal'],
+    ['#/booking/CFP', 'chat', 'BRIght Future (CFP)', 'Ngobrol dengan perencana keuangan']],
 };
 
 export function featureGroups(me, adminGroups = []) {
@@ -24,29 +37,11 @@ export function featureGroups(me, adminGroups = []) {
       ['#/history', 'chart', 'Hasil & riwayat', 'Perkembangan skor dari waktu ke waktu'],
       ['#/my-report', 'file', 'Laporan pribadi', 'Ringkasan + rencana 30 hari (PDF)'],
     ] });
-    g.push({ title: 'Wellbeing 4 aspek', aspects: true, items: DIMS.map(([d, l, s]) => [`#/pillar/${d}?tab=ringkasan`, d, l, s]) });
-    g.push({ title: 'Program unggulan', items: [
-      ['#/fit', 'activity', 'FIT Journey', 'Program olahraga sesuai tahap kariermu'],
-      ['#/gmcu', 'heart', 'GMCU & mini MCU', 'Riwayat MCU & saran pencegahan'],
-      ['#/donor', 'heart', 'Donor darah', 'Pilih jam donor & lihat kuota'],
-      ['#/wellness-day', 'sparkle', 'Wellness Day', 'Daftar online, kupon barcode'],
-      ['#/soul-profile', 'clipboard', 'Soul Profile', 'Skrining stres, cemas & suasana hati'],
-      ['#/soul-journey', 'sparkle', 'Soul Journey', 'Napas, mindfulness, syukur, challenge'],
-      ['#/learning/SOUL', 'book', 'Soul Library', 'Video, modul & kuis kesehatan mental'],
-      ['#/talks', 'megaphone', 'BRILiaN Talks Center', 'Agenda, on-demand & challenge'],
-      ['#/sobat', 'trophy', 'Si SoBat', 'Poin, badge & peringkat'],
-      ['#/learning/FINANCIAL', 'wallet', 'Financial Learning', '4 journey + kuis 10 soal'],
-    ] });
-    g.push({ title: 'Layanan & dukungan', items: [
-      ['#/teman-cerita', 'heart', 'Konseling Teman Cerita', 'Psikolog online / in-house, rahasia'],
-      ['#/booking/CFP', 'wallet', 'BRIght Future (CFP)', 'Ngobrol dengan perencana keuangan'],
-      ['#/booking/KESEHATAN', 'activity', 'Dokter BRIMEDIKA', 'Konsultasi kesehatan'],
-      ['#/finance', 'sliders', 'Happy Financial Hub', 'Budget, darurat, investasi, utang, pensiun'],
-    ] });
+    // Satu kelompok per aspek: halaman aspek (pusat) lalu fitur unggulannya — sama dengan isi halaman aspek.
+    for (const [d, l, sub] of DIMS) g.push({ title: l, items: [[`#/pillar/${d}`, d, `Pusat ${l}`, sub], ...ASPECT_FEATURES[d]] });
     g.push({ title: 'Aktivitas saya', items: [
       ['#/explore', 'compass', 'Semua program', 'Program & challenge yang bisa diikuti'],
       ['#/calendar', 'calendar', 'Kalender kegiatan', 'Daftar kegiatan & pengingat H-1'],
-      ['#/community', 'users', 'BRILiaN Community', '29 komunitas olahraga, seni & sosial'],
       ['#/my-bookings', 'list', 'Booking & kegiatan saya', 'Jadwal yang sudah kamu daftar'],
       ['#/timeline', 'megaphone', 'Kabar & timeline', 'Info & cerita terbaru'],
       ['#/content', 'book', 'Konten edukasi', 'Artikel, video & podcast'],
@@ -64,7 +59,7 @@ export function featureGroups(me, adminGroups = []) {
 }
 
 const tile = ([h, i, l, s], aspects) => html`<a class="feat" ${h === 'tour' ? html`href="#" data-tour` : html`href="${h}"`} data-feat="${(l + ' ' + s).toLowerCase()}">
-  <span class="feat-ico">${aspects ? mascot(i, 34) : icon(i, 20)}</span><span class="feat-t"><b>${l}</b>${s ? html`<small>${s}</small>` : ''}</span></a>`;
+  <span class="feat-ico">${aspects || ASPECT_FEATURES[i] ? mascot(i, 34) : icon(i, 20)}</span><span class="feat-t"><b>${l}</b>${s ? html`<small>${s}</small>` : ''}</span></a>`;
 
 export function openFeatureSheet(me, adminGroups, onTour) {
   const groups = featureGroups(me, adminGroups);
