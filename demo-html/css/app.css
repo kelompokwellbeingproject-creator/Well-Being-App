@@ -3,7 +3,7 @@
 :root {
   --bri-900: #003A70; --bri-800: #00529C; --bri-700: #0868C0; --bri-500: #0A7BD8; --bri-300: #7CC8F2; --bri-100: #E6F0FC; --bri-50: #F3F7FD;
   --orange: #F37021; --orange-soft: #FFEDE3;
-  --physic: #307FE2; --soul: #E8578A; --social: #1FA27A; --financial: #E59A12;
+  --physic: #307FE2; --soul: #E8578A; --social: #22A447; --financial: #E59A12;
   --ok: #138A65; --ok-bg: #E3F6EF; --mid: #A86400; --mid-bg: #FFF2D6; --low: #C7354F; --low-bg: #FDE8EC;
   --text: #1B2559; --muted: #55648A; --border: #DCE5F2; --surface: #FFFFFF; --bg: #F3F7FD;
   --radius: 16px; --radius-sm: 10px; --shadow: 0 2px 6px rgba(8, 87, 195, .06), 0 8px 24px rgba(8, 87, 195, .06);

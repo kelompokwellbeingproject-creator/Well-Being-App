@@ -28,7 +28,8 @@ Navigasi bawah (mobile): Beranda · Program · Hasil · Kalender · Profil
 
 ## Design system
 - **Warna:** palet BRIVANA di atas; aksen oranye #F37021 untuk ajakan utama.
-- **Warna 4 aspek:** Physic biru #307FE2 · Soul merah muda #E8578A · Social hijau #1FA27A · Financial emas #E59A12.
+- **Warna 4 aspek:** Physic biru #307FE2 · Soul merah muda #E8578A · Social hijau #22A447 · Financial emas #E59A12.
+- **Logo/maskot 4 aspek** (mengikuti *Wellness Day Communication Assets*, digambar ulang sebagai SVG di `art.js` → `mascot()`): Physic = kubus biru berbando oranye, bersepatu & memegang dumbel; Soul = hati merah muda memeluk hati kecil; Social = blok hijau dengan balon chat; Financial = koin emas memegang koin Rp. Semua elemen yang menampilkan logo aspek memanggil `mascot()`, jadi cukup diubah di satu tempat.
 - **Kategori:** Baik (hijau) · Perlu Penguatan (kuning) · Perlu Dukungan (merah lembut) — tanpa label "buruk".
 - **Logo/maskot 4 aspek:** karakter SVG ceria (Happy Physic, Happy Soul, Happy Social, Happy Financial).
 - **Mood tracker:** Cerah (bahagia) · Berawan (tenang/netral) · Berangin (cemas/gelisah) · Hujan (sedih/lelah) · Badai (marah/stres berat), ikon cuaca beranimasi.

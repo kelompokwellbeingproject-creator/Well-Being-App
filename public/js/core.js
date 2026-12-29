@@ -44,7 +44,7 @@ export const api = {
 export const DIM = {
   PHYSIC: { label: 'Physic', happy: 'Happy Physic', color: '#307FE2', soft: '#E6F0FC', tag: 'Tubuh sehat, energi untuk melangkah lebih jauh' },
   SOUL: { label: 'Soul', happy: 'Happy Soul', color: '#E8578A', soft: '#FDE9F0', tag: 'Pikiran tenang, hati yang lebih kuat' },
-  SOCIAL: { label: 'Social', happy: 'Happy Social', color: '#1FA27A', soft: '#E3F6EF', tag: 'Bersama, kita ciptakan dampak lebih luas' },
+  SOCIAL: { label: 'Social', happy: 'Happy Social', color: '#22A447', soft: '#E5F7E8', tag: 'Bersama, kita ciptakan dampak lebih luas' },
   FINANCIAL: { label: 'Financial', happy: 'Happy Financial', color: '#E59A12', soft: '#FDF2DC', tag: 'Kelola keuangan bijak untuk masa depan cerah' },
 };
 export const DIMS = ['PHYSIC', 'SOUL', 'SOCIAL', 'FINANCIAL'];

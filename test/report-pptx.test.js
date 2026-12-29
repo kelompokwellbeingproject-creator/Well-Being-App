@@ -8,7 +8,7 @@ const test = require('node:test'); const assert = require('node:assert');
 const { seed } = require('../server/seed'); const { createApp } = require('../server/index');
 
 const TEMPLATE = fs.readFileSync(path.join(__dirname, '../public/assets/laporan-template.pptx'));
-const DIM = { PHYSIC: { label: 'Physic', happy: 'Happy Physic', color: '#307FE2' }, SOUL: { label: 'Soul', happy: 'Happy Soul', color: '#E8578A' }, SOCIAL: { label: 'Social', happy: 'Happy Social', color: '#1FA27A' }, FINANCIAL: { label: 'Financial', happy: 'Happy Financial', color: '#E59A12' } };
+const DIM = { PHYSIC: { label: 'Physic', happy: 'Happy Physic', color: '#307FE2' }, SOUL: { label: 'Soul', happy: 'Happy Soul', color: '#E8578A' }, SOCIAL: { label: 'Social', happy: 'Happy Social', color: '#22A447' }, FINANCIAL: { label: 'Financial', happy: 'Happy Financial', color: '#E59A12' } };
 const ctx = { DIM, DIMS: Object.keys(DIM), fmtNum: (v, d = 1) => (v == null ? '-' : Number(v).toFixed(d)), fmtDate: (d) => String(d).slice(0, 10), printedBy: 'Penguji', printedUnit: 'Unit Uji', now: new Date('2026-12-02T03:00:00Z'), autoText: 'Ringkasan nasional uji.' };
 
 let server, base;
