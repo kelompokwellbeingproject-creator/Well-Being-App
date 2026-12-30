@@ -1321,6 +1321,10 @@ table.hm tr.hm-avg td { border-top: 2px solid #14254A; font-weight: 800; backgro
 .hc-map-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .hc-map-foot .hc-map-sum { margin-top: 8px; min-width: 300px; }
 .hc-sym { margin-top: -6px; }
+.hc-donut { display: block; } .hc-mlg .hc-donut { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.hc-trend { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hc-trend .ar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: .78rem; }
+.hc-trend.up .ar { background: #E3F6EC; } .hc-trend.down .ar { background: #FDECEF; } .hc-trend.flat .ar { background: #EEF2F8; color: #55648A; }
 
 /* Penanda versi demo */
 .demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 90; border: 0; border-radius: 99px; padding: 6px 12px; font: 700 .72rem var(--font); background: var(--orange); color: #fff; cursor: pointer; box-shadow: var(--shadow); opacity: .92; }

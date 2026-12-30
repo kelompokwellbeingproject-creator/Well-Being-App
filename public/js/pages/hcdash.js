@@ -19,18 +19,31 @@ const GEO = { MDN: [3.59, 98.67], PKU: [0.51, 101.45], PDG: [-0.95, 100.35], PLG
 const QUAD_P = { TT: ['Praktik baik', '#1E8E5A', '#E8F7EF', 'Pelajari & tularkan ke unit lain'], TR: ['Indeks baik · beban kerja berat', '#B07800', '#FFF6E5', 'Jaga sebelum menurun — tinjau beban kerja'],
   RT: ['Beban terkelola · indeks rendah', '#0A68C0', '#EEF4FD', 'Telusuri faktor pribadi & finansial'], RR: ['Prioritas intervensi', '#C93C3C', '#FDECEF', 'Prioritaskan dukungan & tinjau beban kerja'] };
 // Kartu unduhan → kartu yang diizinkan di log unduhan piloting (audit PILOT_EXPORT).
-const PCARD = { story: 'story', kpi: 'kpi', overall: 'aspects', dist: 'aspects', facets: 'aspects', kpidist: 'kpidist', quad: 'quad', units: 'units', heat: 'heatu', heatj: 'heatj', groups: 'heatg', xlsx: 'xlsx' };
+const PCARD = { story: 'story', kpi: 'kpi', overall: 'aspects', dist: 'aspects', facets: 'aspects', kpidist: 'kpidist', quad: 'quad', units: 'units', map: 'units', heat: 'heatu', heatj: 'heatj', groups: 'heatg', xlsx: 'xlsx' };
 /** Dataset agregat hasil piloting → bentuk data yang sama dengan /api/analytics/story (tanpa TW pembanding, program, mood). */
 function fromPilot(pd) {
   const m = (x) => (x && x.score != null ? { avg: x.score, pct: x.pct } : null);
   const map = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, m(v)]).filter(([, v]) => v));
-  const conv = (u, i, pre) => ({ id: pre + i, name: u.name ?? u.group, type: u.type, n: u.n, population: null, overall: u.index ?? null, dims: map(u.pillars), facets: map(u.facets), suppressed: u.index == null });
+  const conv = (u, i, pre) => ({ id: pre + i, name: u.name ?? u.group, type: u.type, n: u.n, population: null, overall: u.index ?? null, dims: map(u.pillars), facets: map(u.facets), suppressed: u.index == null, pilotUnit: pre === 'u' });
   const jab = pd.groups.find((g) => /jabatan/i.test(g.variable));
   return { pilot: pd, label: 'Hasil piloting', tw: { code: 'pilot', label: pd.periodLabel || pd.title }, tws: [], periodLabel: pd.periodLabel, minN: pd.minN, cutoffs: { baik: pd.scale.baik, penguatan: pd.scale.penguatan }, compare: null,
     current: { n: pd.n, population: null, responseRate: null, overall: pd.overall.index, dims: map(pd.overall.pillars), facets: map(pd.overall.facets), breakdown: pd.units.map((u, i) => conv(u, i, 'u')), suppressed: false, participation: null },
     groups: pd.groups.map((g) => ({ variable: g.variable, rows: g.rows.map((r, i) => conv(r, i, 'g')) })),
     byJabatan: jab ? jab.rows.map((r, i) => conv(r, i, 'j')) : null, twTrend: [], programTrend: { months: [], programs: [] }, mood: [], eventFunnel: null, programImpact: null, hsc: null };
 }
+// Kota (lintang, bujur, perkiraan pusat kota) untuk memetakan unit kerja hasil piloting dari namanya, mis. "Bo Klaten" → Klaten.
+// Kunci ditulis tanpa spasi; yang lebih panjang dicocokkan lebih dulu (mis. "solobaru" sebelum "solo").
+const CITY = { klaten: [-7.71, 110.6], kepanjen: [-8.13, 112.57], masamba: [-2.55, 120.33], sendawar: [-0.24, 115.71], sarolangun: [-2.3, 102.7], tembilahan: [-0.32, 103.16], barru: [-4.42, 119.62],
+  pamanukan: [-6.28, 107.81], sumenep: [-7.01, 113.86], salatiga: [-7.33, 110.5], sintang: [0.07, 111.5], gombong: [-7.61, 109.51], pagaralam: [-4.02, 103.25], ampana: [-0.87, 121.58], kabanjahe: [3.1, 98.49],
+  bandungkopo: [-6.96, 107.57], kopo: [-6.96, 107.57], banjarnegara: [-7.4, 109.69], sungailiat: [-1.85, 106.12], bangko: [-2.08, 102.28], solobaru: [-7.6, 110.82], tangerang: [-6.18, 106.63], argamakmur: [-3.44, 102.2],
+  atambua: [-9.11, 124.89], kupang: [-10.18, 123.6], polewali: [-3.42, 119.33], pangkalpinang: [-2.13, 106.11], magelang: [-7.47, 110.22], jakarta: [-6.2, 106.83], bandung: [-6.91, 107.61], surabaya: [-7.25, 112.75],
+  medan: [3.59, 98.67], semarang: [-6.97, 110.42], yogyakarta: [-7.8, 110.36], malang: [-7.98, 112.63], denpasar: [-8.65, 115.22], makassar: [-5.15, 119.43], palembang: [-2.99, 104.76], pekanbaru: [0.51, 101.45],
+  padang: [-0.95, 100.35], banjarmasin: [-3.32, 114.59], manado: [1.47, 124.84], jayapura: [-2.53, 140.72], lampung: [-5.43, 105.26], pontianak: [-0.03, 109.33], balikpapan: [-1.24, 116.85], samarinda: [-0.5, 117.15],
+  ambon: [-3.7, 128.18], mataram: [-8.58, 116.12], kendari: [-3.97, 122.51], palu: [-0.9, 119.87], jambi: [-1.61, 103.61], bengkulu: [-3.8, 102.27], bandaaceh: [5.55, 95.32], batam: [1.13, 104.05], bogor: [-6.6, 106.8],
+  bekasi: [-6.24, 107.0], depok: [-6.4, 106.82], cirebon: [-6.71, 108.55], tasikmalaya: [-7.33, 108.22], surakarta: [-7.57, 110.82], solo: [-7.57, 110.82], kediri: [-7.82, 112.01], jember: [-8.17, 113.7], sorong: [-0.88, 131.25] };
+const CITY_KEYS = Object.keys(CITY).sort((a, b) => b.length - a.length);
+/** [lat, lon] untuk baris peta: kantor wilayah (RO-xxx) atau unit piloting yang namanya memuat nama kota; null bila tidak dikenal. */
+const geoOf = (r) => { const c = codeOf(r); if (c && GEO[c]) return GEO[c]; if (!r.pilotUnit) return null; const nm = String(r.name).toLowerCase().replace(/^(bo|kc|kcp|kanca|bri unit)\s+/, '').replace(/[^a-z]/g, ''); const k = nm && CITY_KEYS.find((x) => nm.includes(x)); return k ? CITY[k] : null; };
 const JAVA = new Set(['JKT1', 'JKT2', 'JKT3', 'BDG', 'SMG', 'YOG', 'SBY', 'MLG', 'DPS']);
 const PRESENT_KEY = 'wb-hc-tab';
 
@@ -125,24 +138,29 @@ const pathOf = (rings, P) => rings.map((r) => { let d = ''; for (let i = 0; i < 
 const HALO = 'paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"';
 const HATCH = '<defs><pattern id="hc-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#EEF2F8"/><line x1="0" y1="0" x2="0" y2="6" stroke="#C9D3E6" stroke-width="3"/></pattern></defs>';
 function marker(r, x, y, k, colOf) {
-  const rad = (5 + Math.sqrt(r.population || 1) / 6) * k;
-  const tip = esc(`${short(r.name)}: ${r.suppressed || r.overall == null ? 'disembunyikan (responden kurang dari batas anonimitas)' : `indeks ${f1(r.overall)} · partisipasi ${f1(r.rate)}%`}`);
+  const rad = (5 + Math.sqrt(r.population || (r.n || 1) * 3) / 6) * k;
+  const tip = esc(`${short(r.name)}: ${r.suppressed || r.overall == null ? 'disembunyikan (responden kurang dari batas anonimitas)' : `indeks ${f1(r.overall)} · ${r.pilotUnit ? `${r.n} responden` : `partisipasi ${f1(r.rate)}%`}`}`);
   return r.suppressed || r.overall == null ? `<circle class="hc-pick" data-pick="${esc(r.id)}" cx="${x}" cy="${y}" r="${rad}" fill="url(#hc-hatch)" stroke="#9AA6C2" stroke-width="1.5"><title>${tip}</title></circle>`
     : `<circle class="hc-pick" data-pick="${esc(r.id)}" cx="${x}" cy="${y}" r="${rad}" fill="${colOf(r.overall)}" stroke="#fff" stroke-width="2"><title>${tip}</title></circle>`;
 }
 function indoMap(geo, rows, colOf, compact) {
   const W = 1000; const { P, H } = proj(94.6, 141.4, -11.2, 6.6, W);
-  const pts = rows.filter((r) => GEO[codeOf(r)]).map((r) => { const c = codeOf(r); return [r, c, ...P(GEO[c][1], GEO[c][0])]; });
+  const pts = rows.map((r) => [r, geoOf(r)]).filter(([, g]) => g).map(([r, g]) => [r, codeOf(r) || r.id, ...P(g[1], g[0])]);
+  // Unit piloting: hanya 5 unit dengan indeks terendah yang diberi label (lainnya lewat tooltip) agar peta tetap bersih.
+  const pilotLbl = new Set(pts.filter(([r]) => r.pilotUnit && r.overall != null).sort((a, b) => a[0].overall - b[0].overall).slice(0, 5).map(([r]) => r.id));
   // Label di luar pulau: wilayah Jawa & Bali disebar ke laut utara/selatan dengan garis penunjuk agar tidak bertumpuk.
   const off = { MDN: [12, -8], PDG: [-12, 10, 'end'], BDL: [-12, 14, 'end'], JYP: [-14, 18, 'end'],
     JKT1: [-34, -34, 'end'], JKT2: [6, -46, 'start'], JKT3: [-40, 26, 'end'], BDG: [-4, 52, 'middle'], SMG: [0, -34, 'middle'], YOG: [-10, 44, 'middle'], SBY: [12, -34, 'start'], MLG: [10, 44, 'middle'], DPS: [16, 34, 'start'] };
-  const lbl = pts.map(([r, c, x, y]) => { const java = JAVA.has(c); const k = compact ? 1.6 : 1; const o = off[c] || [12, 4]; const dx = o[0] * k, dy = o[1] * k, a = o[2] || 'start';
-    const val = r.suppressed || r.overall == null ? 'n kecil' : f1(r.overall); const name = compact || java ? c : short(r.name).replace(/^RO /, '');
+  // Posisi label unit piloting: Jawa–Nusa Tenggara → laut selatan (garis penunjuk, digeser agar tidak bertumpuk); barat Sumatra → kiri; lainnya → kanan.
+  const pl = pts.filter(([r]) => r.pilotUnit && !compact && pilotLbl.has(r.id)).sort((a, b) => a[2] - b[2]); let lastX = -1e9;
+  pl.forEach(([r, , x, y]) => { const g = geoOf(r); if (g[0] < -5.8 && g[0] > -9 && g[1] < 116.5) { const lx = Math.max(x, lastX + 120); lastX = lx; off[r.id] = [lx - x, 60, 'middle']; } else if (g[1] < 105) off[r.id] = [-12, -10, 'end']; else off[r.id] = [12, 5]; });
+  const lbl = pts.filter(([r]) => !r.pilotUnit || (!compact && pilotLbl.has(r.id))).map(([r, c, x, y]) => { const java = JAVA.has(c) || (r.pilotUnit && off[r.id]?.[1] === 60); const k = compact ? 1.6 : 1; const o = off[c] || [12, 4]; const dx = o[0] * k, dy = o[1] * k, a = o[2] || 'start';
+    const val = r.suppressed || r.overall == null ? 'n kecil' : f1(r.overall); const name = r.pilotUnit ? r.name.replace(/^Bo /, '') : compact || java ? c : short(r.name).replace(/^RO /, '');
     const line = java ? `<line x1="${x}" y1="${y}" x2="${x + dx * 0.8}" y2="${y + dy * 0.8 + (dy < 0 ? 4 : -10)}" stroke="#9AA6C2" stroke-width="1"/>` : '';
     return `${line}<text x="${x + dx}" y="${y + dy}" text-anchor="${a}" font-size="${compact ? 22 : java ? 12.5 : 14}" fill="#14254A" ${HALO}><tspan font-weight="800">${esc(name)}</tspan>${compact ? '' : ` ${val}`}</text>`; }).join('');
   return sv(`<svg viewBox="0 0 ${W} ${H.toFixed(0)}" width="100%" role="img" aria-label="Peta indeks wellbeing per kantor wilayah">${HATCH}<rect width="${W}" height="${H}" fill="#F7FAFE" rx="12"/>
     <path d="${pathOf(geo.NB || [], P)}" fill="#EEF1F6"/><path d="${pathOf(geo.ID || [], P)}" fill="#DCE6F4" stroke="#C3D2E8" stroke-width=".8"/>
-    ${lbl}${pts.map(([r, c, x, y]) => marker(r, x, y, (JAVA.has(c) ? 0.7 : 1) * (compact ? 1.7 : 1), colOf)).join('')}</svg>`);
+    ${lbl}${pts.map(([r, c, x, y]) => marker(r, x, y, (JAVA.has(c) || r.pilotUnit ? 0.75 : 1) * (compact ? 1.7 : 1), colOf)).join('')}</svg>`);
 }
 
 // ---------- Halaman ----------
@@ -268,8 +286,8 @@ export async function hcDash(view, cfg) {
       ${sel.map((r, i) => { const up = r.d > 0, col = up ? '#1E8E5A' : '#C93C3C'; return `<g class="hc-pick" data-pick="${esc(r.id)}"><title>${esc(short(r.name))}: ${f1(r.prev)} → ${f1(r.overall)}</title><line x1="${xa}" y1="${y(r.prev)}" x2="${xb}" y2="${y(r.overall)}" stroke="${col}" stroke-width="3"/><circle cx="${xa}" cy="${y(r.prev)}" r="4.5" fill="${col}"/><circle cx="${xb}" cy="${y(r.overall)}" r="5.5" fill="${col}"/>
         <text x="${xa - 10}" y="${la[i] + 4}" text-anchor="end" font-size="11" fill="#55648A">${f1(r.prev)}</text><text x="${xb + 10}" y="${lb[i] + 4}" font-size="11.5" font-weight="700" fill="${col}">${esc(short(r.name).replace(/^RO /, ''))} ${up ? '+' : ''}${f1(r.d)}</text></g>`; }).join('')}</svg>`);
   }
-  const showMap = () => ctr && !d.pilot && !q.unit && q.groupBy === 'ro';
-  const mapLegend = () => html`<div class="hc-mlg"><span><i style="background:${CATC.BAIK}"></i>Baik ≥ ${f1(cut().baik)}</span><span><i style="background:${CATC.PENGUATAN}"></i>Penguatan</span><span><i style="background:${CATC.DUKUNGAN}"></i>Dukungan &lt; ${f1(cut().penguatan)}</span><span><i class="hz"></i>Disembunyikan (n kecil)</span><span class="muted">● besar = jumlah pegawai</span></div>`;
+  const showMap = () => (d.pilot ? true : ctr && !q.unit && q.groupBy === 'ro');
+  const mapLegend = () => html`<div class="hc-mlg"><span><i style="background:${CATC.BAIK}"></i>Baik ≥ ${f1(cut().baik)}</span><span><i style="background:${CATC.PENGUATAN}"></i>Penguatan</span><span><i style="background:${CATC.DUKUNGAN}"></i>Dukungan &lt; ${f1(cut().penguatan)}</span>${d.pilot ? '' : html`<span><i class="hz"></i>Disembunyikan (n kecil)</span>`}<span class="muted">● besar = jumlah ${d.pilot ? 'responden' : 'pegawai'}</span></div>`;
   function visitList(limit = 6) {
     const list = rows.filter((r) => r.quad === 'RR' || r.quad === 'RT').sort((a, b) => a.overall - b.overall).slice(0, limit);
     return list.length ? html`<div class="list">${list.map((r) => html`<button type="button" class="rec hc-pick" data-pick="${r.id}"><span class="qdot" style="background:${Q()[r.quad][1]}"></span><div class="grow"><b class="small">${short(r.name)}</b><div class="xs muted">Indeks ${f1(r.overall)} · ${xText(r)} · ${Q()[r.quad][0]}</div></div>${icon('right', 16)}</button>`)}</div>
@@ -338,6 +356,11 @@ export async function hcDash(view, cfg) {
       return html`<div class="ql" style="--q:${Q()[k][1]};--qs:${Q()[k][2]}"><div class="ql-h"><b>${Q()[k][0]}</b><span>${list.length} unit</span></div><div class="xs muted">${Q()[k][3]}</div>
         ${list.length ? html`<div class="ql-items">${list.map((r) => html`<button type="button" class="hc-pick" data-pick="${r.id}" title="${r.name}: indeks ${f1(r.overall)} · ${xText(r)}"><b>${num.get(r.id)}</b> ${tagOf(r) ? '' : short(r.name) + ' · '}${f1(r.overall)} · ${d.pilot ? f1(r.x) : `${f1(r.rate)}%`}</button>`)}</div>` : ''}</div>`; })];
   }
+  // Partisipasi sebagai lingkaran persentase; tren sebagai panah + selisih poin (satu kolom, tanpa duplikasi Δ).
+  const donut = (v, ok, s = 38) => { const r = s / 2 - 4, L = 2 * Math.PI * r, col = ok ? '#0A7BD8' : '#9AA6BD';
+    return sv(`<svg class="hc-donut" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" role="img" aria-label="Partisipasi ${f1(v)}%"><circle cx="${s / 2}" cy="${s / 2}" r="${r}" fill="none" stroke="#EEF2F8" stroke-width="${s > 30 ? 5 : 4}"/><circle cx="${s / 2}" cy="${s / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${s > 30 ? 5 : 4}" stroke-linecap="round" stroke-dasharray="${(L * Math.max(0, Math.min(100, v))) / 100} ${L}" transform="rotate(-90 ${s / 2} ${s / 2})"/>${s > 30 ? `<text x="${s / 2}" y="${s / 2 + 3.5}" text-anchor="middle" font-size="10" font-weight="800" fill="#14254A">${Math.round(v)}%</text>` : ''}</svg>`); };
+  const trendCell = (dv, prev) => { const c = dcls(dv); const ar = c === 'up' ? '▲' : c === 'down' ? '▼' : '▬';
+    return html`<span class="hc-trend ${c}" title="${prev != null ? `${f1(prev)} → ${f1(prev + dv)}` : ''}"><b class="ar">${ar}</b><b>${c === 'flat' ? 'stabil' : `${dv > 0 ? '+' : '−'}${f1(Math.abs(dv))}`}</b></span>`; };
   function rankFiltered() {
     let list = rows.filter((r) => !r.suppressed && r.overall != null);
     if (f.rk === 'up') list = list.filter((r) => r.d != null && r.d >= 0.05); if (f.rk === 'down') list = list.filter((r) => r.d != null && r.d <= -0.05);
@@ -356,15 +379,15 @@ export async function hcDash(view, cfg) {
     return html`<div class="rk-tools"><div class="seg-mini" role="group" aria-label="Saring ranking">${chips.map(([k, l]) => html`<button type="button" data-rk="${k}" class="${f.rk === k ? 'on' : ''}" aria-pressed="${String(f.rk === k)}">${l}</button>`)}</div>
         <span class="spacer"></span><input type="search" data-find placeholder="Cari unit…" value="${f.find}" aria-label="Cari unit" style="width:180px">
         <label class="small">Urutkan <select data-sort style="width:auto">${[['desc', 'Indeks tertinggi'], ['asc', 'Indeks terendah'], ...(P ? [['n', 'Responden']] : [['delta', 'Perubahan terbesar'], ['rate', 'Partisipasi']]), ['name', 'Nama']].map(([v, l]) => html`<option value="${v}" ${f.sort === v ? 'selected' : ''}>${l}</option>`)}</select></label></div>
-      <div class="tbl-wrap"><table class="tbl rk"><thead><tr><th>#</th><th>${P ? 'Unit kerja' : GROUPS[q.groupBy]}</th><th class="w-bar">Indeks</th>${P ? html`<th>Tuntutan kerja (WDD)</th>` : html`<th title="▲ naik · ▼ turun · ● stabil">Δ vs TW lalu</th><th title="Batang biru tua = mencapai target ${f.target}%, biru muda = di bawah target">Partisipasi</th>`}<th>Kategori</th>${P ? '' : html`<th>Tren</th>`}<th>Kuadran</th></tr></thead><tbody>
+      <div class="tbl-wrap"><table class="tbl rk"><thead><tr><th>#</th><th>${P ? 'Unit kerja' : GROUPS[q.groupBy]}</th><th class="w-bar">Indeks</th>${P ? html`<th>Tuntutan kerja (WDD)</th>` : html`<th title="Perubahan indeks dibanding ${d.compare?.tw.label || 'TW lalu'}">Tren vs ${d.compare?.tw.label || 'TW lalu'}</th><th title="Lingkaran penuh = 100% pegawai mengisi; biru = mencapai target ${f.target}%, abu = di bawah target">Partisipasi</th>`}<th>Kategori</th><th>Kuadran</th></tr></thead><tbody>
       ${list.length ? list.map((r) => { const rank = order.indexOf(r.id); return html`<tr class="hc-pick" data-pick="${r.id}"><td class="rk-n">${medal[rank] || rank + 1}</td><td><b>${short(r.name)}</b><div class="xs muted">${P ? `${fmtNum(r.n, 0)} responden${r.type ? ' · ' + r.type : ''}` : `${fmtNum(r.n, 0)} dari ${fmtNum(r.population, 0)} pegawai`}</div></td>
         <td><div class="ibar"><i style="width:${Math.max(4, ((r.overall - lo) / (hi - lo || 1)) * 100)}%;background:${CATC[r.cat]}"></i><b>${f1(r.overall)}</b></div></td>
-        ${P ? html`<td>${r.x == null ? '—' : html`<b style="color:${colOf(r.x)}">${f1(r.x)}</b>`}</td>` : html`<td>${r.d == null ? html`<span class="xs muted">${Object.keys(hist).length || !d.compare ? '—' : '…'}</span>` : html`<b class="${dcls(r.d)}">${delta(r.d, '')}</b>`}</td>
-        <td><div class="pbar"><i style="width:${Math.min(100, r.rate) * 0.7}px;background:${r.rate >= f.target ? '#0A7BD8' : '#9DB3D6'}"></i><span>${f1(r.rate)}%</span></div></td>`}
-        <td><span class="badge xs ${r.cat === 'BAIK' ? 'ok' : r.cat === 'PENGUATAN' ? 'mid' : 'low'}">${CATL[r.cat]}</span></td>${P ? '' : html`<td>${spark(r.series, r.d != null && r.d < 0 ? '#C93C3C' : '#1E8E5A', 70, 22)}</td>`}
-        <td><span class="qdot" style="background:${Q()[r.quad][1]}"></span><span class="xs">${Q()[r.quad][0]}</span></td></tr>`; }) : html`<tr><td colspan="8">${empty('Tidak ada unit pada filter ini.')}</td></tr>`}
-      ${f.rk === 'all' && !f.find && !P ? hidden.map((r) => html`<tr class="hid"><td>–</td><td><b>${short(r.name)}</b>${r.population ? html`<div class="xs muted">${fmtNum(r.population, 0)} pegawai</div>` : ''}</td><td colspan="6" class="xs muted">🔒 Disembunyikan — responden kurang dari ${d.minN} orang. Dorong pengisian assessment.</td></tr>`) : ''}</tbody></table></div>
-      <div class="hc-mlg">${P ? html`<span>Hanya unit dengan ≥ ${d.minN} responden${d.pilot.unitsHidden ? ` · ${d.pilot.unitsHidden} unit disembunyikan` : ''}</span>` : html`<span><b>▲</b> naik · <b>▼</b> turun · <b>●</b> stabil (vs TW lalu)</span><span><i style="background:#0A7BD8;border-radius:3px;width:18px;height:8px"></i>partisipasi mencapai target ${f.target}%</span><span><i style="background:#9DB3D6;border-radius:3px;width:18px;height:8px"></i>di bawah target</span>`}</div>`;
+        ${P ? html`<td>${r.x == null ? '—' : html`<b style="color:${colOf(r.x)}">${f1(r.x)}</b>`}</td>` : html`<td>${r.d == null ? html`<span class="xs muted">${Object.keys(hist).length || !d.compare ? '—' : '…'}</span>` : trendCell(r.d, r.prev)}</td>
+        <td>${donut(r.rate, r.rate >= f.target)}</td>`}
+        <td><span class="badge xs ${r.cat === 'BAIK' ? 'ok' : r.cat === 'PENGUATAN' ? 'mid' : 'low'}">${CATL[r.cat]}</span></td>
+        <td><span class="qdot" style="background:${Q()[r.quad][1]}"></span><span class="xs">${Q()[r.quad][0]}</span></td></tr>`; }) : html`<tr><td colspan="7">${empty('Tidak ada unit pada filter ini.')}</td></tr>`}
+      ${f.rk === 'all' && !f.find && !P ? hidden.map((r) => html`<tr class="hid"><td>–</td><td><b>${short(r.name)}</b>${r.population ? html`<div class="xs muted">${fmtNum(r.population, 0)} pegawai</div>` : ''}</td><td colspan="5" class="xs muted">🔒 Disembunyikan — responden kurang dari ${d.minN} orang. Dorong pengisian assessment.</td></tr>`) : ''}</tbody></table></div>
+      <div class="hc-mlg">${P ? html`<span>Hanya unit dengan ≥ ${d.minN} responden${d.pilot.unitsHidden ? ` · ${d.pilot.unitsHidden} unit disembunyikan` : ''}</span>` : html`<span><b class="up">▲</b> naik · <b class="down">▼</b> turun · <b class="flat">▬</b> stabil (selisih indeks vs ${d.compare?.tw.label || 'TW lalu'})</span><span>${donut(85, true, 20)} partisipasi ≥ target ${f.target}%</span><span>${donut(60, false, 20)} di bawah target</span>`}</div>`;
   }
   function heatTable(list, rowHead, id) {
     const c = d.current; const cols = d.pilot ? [['overall', 'Indeks']] : [['overall', 'Indeks'], ['rate', 'Partisipasi']];
@@ -394,14 +417,15 @@ export async function hcDash(view, cfg) {
   function paneUnit() {
     const groupOpts = ctr ? ['ro', 'unit', 'uko', 'ukotype', 'jabatan', 'gender', 'age', 'tenure', 'employment'] : ['uko', 'unit', 'ukotype', 'jabatan', 'gender', 'age', 'tenure', 'employment'];
     const shown = rows.filter((r) => !r.suppressed && r.overall != null); const P = !!d.pilot; const gl = P ? 'Unit kerja' : GROUPS[q.groupBy];
-    const roN = (fn) => rows.filter((r) => /^RO-/.test(r.id) && fn(r)).length;
+    const onMap = (r) => (P ? !!geoOf(r) : /^RO-/.test(r.id)); const roN = (fn) => rows.filter((r) => onMap(r) && fn(r)).length; const U = P ? 'unit' : 'RO';
+    const offMap = P ? rows.filter((r) => !geoOf(r)).map((r) => r.name) : [];
     return html`${P ? '' : html`<div class="hc-crumb">${icon('home', 14)} ${q.unit ? html`<button type="button" class="link-btn bold" data-q-reset>${ctr ? 'Seluruh BRI' : 'Seluruh wilayah'}</button> › <b>${d.label}</b>` : html`<b>${d.label}</b>`}
         <span class="xs muted hide-sm">· klik titik, gelembung, atau baris untuk masuk ke unit</span><span class="spacer"></span>
         <label class="small">Rincian per <select data-q="groupBy" style="width:auto">${groupOpts.map((g) => html`<option value="${g}" ${q.groupBy === g ? 'selected' : ''}>${GROUPS[g]}</option>`)}</select></label>
         <label class="small">Target partisipasi <input data-target type="number" min="10" max="100" value="${f.target}" style="width:70px">%</label></div>`}
-      ${showMap() ? html`<section class="card" data-cardid="map"><div class="card-head"><div><h3 class="mb0">Peta wilayah Indonesia</h3><p class="xs muted mb0">Titik = kantor wilayah (RO). Kantor Pusat & RAO ada di ranking.</p></div>${tools('map')}</div>
+      ${showMap() ? html`<section class="card" data-cardid="map"><div class="card-head"><div><h3 class="mb0">Peta wilayah Indonesia</h3><p class="xs muted mb0">${P ? html`Titik = unit kerja piloting (lokasi kota), besar = jumlah responden. Label = 5 unit dengan indeks terendah.` : 'Titik = kantor wilayah (RO). Kantor Pusat & RAO ada di ranking.'}</p></div>${tools('map')}</div>
         <div data-map="full"><p class="small muted">Memuat peta…</p></div>
-        <div class="hc-map-foot">${mapLegend()}<div class="hc-map-sum"><div><b>${roN((r) => !r.suppressed && r.cat === 'BAIK')}</b>RO Baik</div><div><b>${roN((r) => !r.suppressed && r.overall != null && r.cat !== 'BAIK')}</b>RO di bawah Baik</div><div><b>${roN((r) => r.suppressed || r.overall == null)}</b>RO disembunyikan</div></div></div></section>`
+        <div class="hc-map-foot">${mapLegend()}<div class="hc-map-sum"><div><b>${roN((r) => !r.suppressed && r.cat === 'BAIK')}</b>${U} Baik</div><div><b>${roN((r) => !r.suppressed && r.overall != null && r.cat !== 'BAIK')}</b>${U} di bawah Baik</div><div><b>${P ? offMap.length : roN((r) => r.suppressed || r.overall == null)}</b>${P ? 'unit di luar peta' : 'RO disembunyikan'}</div></div></div>${offMap.length ? html`<p class="xs muted mb0">Belum terpetakan (nama unit tanpa nama kota): ${offMap.join(', ')}.</p>` : ''}</section>`
         : !ctr && !P ? html`<section class="card"><div class="card-head"><h3 class="mb0">Unit yang perlu dikunjungi</h3></div>${visitList(10)}</section>` : ''}
       <section class="card" data-cardid="quad"><div class="card-head"><div><h3 class="mb0">Kuadran ${P ? 'unit kerja' : 'pencapaian'}</h3><p class="xs muted mb0">${P ? 'Garis putus = rata-rata piloting.' : html`Garis putus = target partisipasi ${f.target}% & rata-rata indeks.`} Besar gelembung = jumlah ${P ? 'responden' : 'pegawai'}.</p></div>${tools('quad')}</div>
         <div class="hc-quad-grid"><div>${quadSvg()}</div><div>${quadList()}</div></div></section>
@@ -470,7 +494,8 @@ export async function hcDash(view, cfg) {
     if (d.eventFunnel) exportsReg.funnel = { title: 'Corong kegiatan', svg: '[data-cardid="funnel"] svg', rows: [['Tahap', 'Jumlah'], ['Mendaftar', d.eventFunnel.registered], ['Hadir', d.eventFunnel.attended ?? ''], ['Memberi ulasan', d.eventFunnel.reviewed ?? '']] };
     exportsReg.mood = { title: 'Tren mood', svg: '[data-cardid="mood"] svg', rows: [['Minggu', ...MOOD_KEYS.map((k) => MOODS[k].label + ' %')], ...d.mood.map((m) => [m.week, ...MOOD_KEYS.map((k) => (m.suppressed ? '' : m.pct[k] || 0))])] };
     if (d.pilot) {
-      ['trend', 'movers', 'map', 'programs', 'funnel', 'mood'].forEach((k) => delete exportsReg[k]);
+      ['trend', 'movers', 'programs', 'funnel', 'mood'].forEach((k) => delete exportsReg[k]);
+      exportsReg.map = { title: 'Peta unit piloting', svg: '[data-map="full"] svg', rows: [['Unit', 'Responden', 'Indeks', 'Kategori', 'Lintang', 'Bujur'], ...rows.map((r) => { const g = geoOf(r); return [r.name, r.n, r.overall, CATL[r.cat] || '', g?.[0] ?? '', g?.[1] ?? '']; })] };
       const k = d.pilot.kpi; exportsReg.kpidist = { title: 'Jumlah dimensi perhatian', rows: [['Jumlah dimensi', '% Perlu Dukungan', '% belum Baik'], ['0', k.perhatian.k0, k.belumBaik.k0], ['1', k.perhatian.k1, k.belumBaik.k1], ['2', k.perhatian.k2, k.belumBaik.k2], ['3 atau lebih', '', k.belumBaik.k3]] };
       exportsReg.quad = { title: 'Kuadran unit', svg: '[data-cardid="quad"] svg', rows: [['Unit', 'Responden', 'Indeks', 'Tuntutan kerja (WDD)', 'Kuadran'], ...rows.filter((r) => r.quad).map((r) => [r.name, r.n, r.overall, r.x, QUAD_P[r.quad][0]])] };
       exportsReg.units = { title: 'Ranking unit', rows: [['Unit', 'Tipe', 'Responden', 'Indeks', ...DIMS.map((x) => DIM[x].label), 'Kategori'], ...rows.map((r) => [r.name, r.type || '', r.n, r.overall, ...DIMS.map((x) => r.dims?.[x]?.avg ?? ''), CATL[r.cat] || ''])] };
