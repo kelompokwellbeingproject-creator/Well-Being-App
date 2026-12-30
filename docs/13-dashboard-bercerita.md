@@ -35,6 +35,19 @@ Pilihan **Sumber data** di bilah filter memisahkan:
 
 Metrik "Rincian unit" juga dapat memilih rincian aspek (dikelompokkan per aspek).
 
+## Dashboard HC 4 tab (Admin RO & Super Admin, sumber "Data sistem")
+`#/ctr/dashboard` dan `#/ro/dashboard` memakai `public/js/pages/hcdash.js` (Atasan `#/unit` tetap memakai tampilan di atas; sumber *Hasil piloting* tetap `pilot.js`). Bilah filter menempel di atas (Cakupan · Triwulan · Sumber data · Mode presentasi · Unduh Excel), lalu 4 tab — pilihan tab diingat selama sesi:
+- **Ringkasan** — gauge indeks dengan penanda batas Baik, KPI dengan sparkline (partisipasi, ikut program 90 hari, responden, SLA HSC khusus CTR / unit di bawah target untuk RO), kartu **Hasil keseluruhan** (maskot + cincin skor, legenda Baik/Penguatan/Dukungan, bar bertumpuk, perubahan vs TW lalu, *Rincian* subdimensi, dan strip *Konteks kerja* yang tidak masuk indeks), 3 sorotan (Kabar baik · Perlu perhatian · Saran tindak lanjut), daftar cerita otomatis, peta wilayah ringkas (CTR, Seluruh BRI) atau daftar unit yang perlu dikunjungi (RO), dan slope *Paling naik & paling turun*.
+- **Aspek** — diverging bar sebaran kategori, dumbbell per subdimensi (TW lalu → TW ini), tren per TW dengan label di ujung garis, pita zona Baik, dan tombol pilih garis.
+- **Unit kerja** — breadcrumb drill-down (klik titik peta/gelembung/baris ranking), peta Indonesia (Natural Earth 1:10m, domain publik, disederhanakan → `public/assets/indonesia-map.json`, dimuat lokal) dengan perbesaran Jawa & Bali, kuadran gelembung berlabel kode (A· = RAO) + daftar per kuadran beserta tindak lanjutnya, ranking lengkap (Δ vs TW lalu, partisipasi, kategori, tren 4 TW, saringan Naik/Turun/Perlu Dukungan/di bawah target, cari, urutkan; baris n kecil tampil "disembunyikan"), heatmap rinci yang kolom subdimensinya dapat dibuka/tutup per aspek, dan heatmap kelompok jabatan.
+- **Program & Mood** — program terpopuler (warna aspek + tren bulanan), corong kegiatan 90 hari (mendaftar → hadir → memberi ulasan), area 100% mood mingguan, layanan HSC (CTR), dan kartu **Peserta vs bukan peserta program** — **khusus Super Admin**.
+
+Data tambahan bersifat aditif di `GET /api/analytics/story` (sumber dan perhitungan lama tidak berubah):
+- `eventFunnel` — hitungan agregat pendaftaran kegiatan 90 hari; tahap < n minimal → `null`.
+- `programImpact` — hanya untuk `view=ctr`: rata-rata skor aspek program pada periode terpilih untuk pegawai yang pernah ikut vs belum; tampil hanya bila **kedua** kelompok ≥ n minimal. Untuk evaluasi program, bukan penilaian kinerja, dan bukan bukti sebab-akibat.
+- Perubahan per unit & tren 4 TW diambil dari endpoint yang sama dengan `tw` sebelumnya (tanpa endpoint baru).
+Kartu baru (`kpi`, `dist`, `movers`, `map`, `funnel`, `impact`) ikut tercatat di log unduhan. PNG dibuat dari diagram SVG di peramban.
+
 ## Privasi
 - Kelompok/minggu/bulan dengan n < `anonymity_min_n` disembunyikan (termasuk supresi komplementer di rincian unit); program yang semua bulannya < n minimal tidak ditampilkan.
 - Pegawai yang menarik persetujuan tidak diikutkan. Tidak ada data individu di respons (diuji di `test/security.test.js`).

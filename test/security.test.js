@@ -401,6 +401,15 @@ test('[DASHBOARD CERITA] Cakupan ditegakkan per role, hanya agregat, supresi < n
   assert.equal((await ro.post('/api/analytics/export-log', { card: 'units', view: 'ro' })).status, 200);
   assert.equal((await ro.post('/api/analytics/export-log', { card: '<script>', view: 'ro' })).status, 400);
   assert.equal((await ro.post('/api/analytics/export-log', { card: 'units', view: 'ctr' })).status, 403);
+
+  // Dashboard HC 4 tab: corong kegiatan & peserta-vs-bukan-peserta hanya agregat; perbandingan program khusus CTR, kedua kelompok ≥ n minimal
+  const fn = n.eventFunnel; assert.ok(fn && fn.registered >= n.minN);
+  for (const v of [fn.attended, fn.reviewed]) assert.ok(v == null || v >= n.minN);
+  assert.ok(Array.isArray(n.programImpact));
+  for (const p of n.programImpact) { assert.ok(p.participants.n >= n.minN && p.others.n >= n.minN); assert.deepEqual(Object.keys(p).sort(), ['dimension', 'name', 'others', 'participants']); }
+  assert.equal(r1.body.programImpact, null, 'Admin RO tidak menerima perbandingan peserta vs bukan peserta');
+  assert.equal((await dewi.get('/api/analytics/story?view=unit')).body.programImpact, null);
+  assert.equal((await ro.post('/api/analytics/export-log', { card: 'movers', view: 'ro' })).status, 200);
 });
 
 test('[PILOTING] Dataset hasil piloting: hanya CTR, hanya agregat, n minimal & supresi komplementer ditegakkan server', async () => {

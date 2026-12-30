@@ -1,0 +1,475 @@
+// Dashboard HC (Super Admin · CTR) & Dashboard wilayah (Admin RO) — sumber "Data sistem".
+// 4 tab: Ringkasan · Aspek · Unit kerja · Program & Mood. Diagram SVG ringan (tanpa pustaka baru, aman CSP).
+// Semua angka agregat dari /api/analytics/story (kelompok < anonymity_min_n disupresi di server). Sumber "Hasil piloting" tetap memakai pilot.js.
+import { api, html, raw, $, $$, on, toast, DIM, DIMS, MOODS, MOOD_KEYS, fmtNum, empty, saveFile } from '../core.js';
+import { icon, mascot } from '../art.js';
+import { writeXlsx } from '../xlsx.js';
+import { CATL, CATC, f1, storyFacts, ASPECT_FACETS, CONTEXT, facetName, facetRows, sourceSelect, txt, tsv, csv, tools } from './dash.js';
+
+const GROUPS = { ro: 'Wilayah (RO/RAO)', unit: 'Unit di bawahnya', uko: 'Setiap unit kerja (UKO)', ukotype: 'Jenis unit kerja', gender: 'Jenis kelamin', age: 'Kelompok usia', tenure: 'Masa kerja', jabatan: 'Kelompok jabatan', employment: 'Status kepegawaian' };
+const TABS = [['ringkasan', 'chart', 'Ringkasan'], ['aspek', 'heart', 'Aspek'], ['unit', 'compass', 'Unit kerja'], ['program', 'calendar', 'Program & Mood']];
+const QUAD = { TT: ['Teladan', '#1E8E5A', '#E8F7EF', 'Bagikan praktik baiknya ke unit lain'], TR: ['Indeks baik · partisipasi rendah', '#B07800', '#FFF6E5', 'Dorong partisipasi agar gambaran lebih utuh'],
+  RT: ['Partisipasi tinggi · indeks rendah', '#0A68C0', '#EEF4FD', 'Fokus ke program aspek terlemah'], RR: ['Prioritas pendampingan', '#C93C3C', '#FDECEF', 'Kunjungan & pendampingan RHCBP'] };
+// Kota kantor wilayah (lintang, bujur) untuk peta — kunci = kode unit setelah "RO-".
+const GEO = { MDN: [3.59, 98.67], PKU: [0.51, 101.45], PDG: [-0.95, 100.35], PLG: [-2.99, 104.76], BDL: [-5.43, 105.26], JKT1: [-6.13, 106.83], JKT2: [-6.24, 107.02], JKT3: [-6.36, 106.72],
+  BDG: [-6.91, 107.61], SMG: [-6.97, 110.42], YOG: [-7.8, 110.36], SBY: [-7.25, 112.75], MLG: [-7.98, 112.63], DPS: [-8.65, 115.22], BJM: [-3.32, 114.59], MKS: [-5.15, 119.43], MND: [1.47, 124.84], JYP: [-2.53, 140.72] };
+const JAVA = new Set(['JKT1', 'JKT2', 'JKT3', 'BDG', 'SMG', 'YOG', 'SBY', 'MLG', 'DPS']);
+const PRESENT_KEY = 'wb-hc-tab';
+
+const delta = (v, unit = ' poin', dp = 1) => (v == null ? '' : v >= 0.05 ? `▲ ${fmtNum(v, dp)}${unit}` : v <= -0.05 ? `▼ ${fmtNum(Math.abs(v), dp)}${unit}` : '● stabil');
+const dcls = (v, invert = false) => (v == null || Math.abs(v) < 0.05 ? 'flat' : (v > 0) !== invert ? 'up' : 'down');
+const short = (n) => String(n).replace(/^Regional Office /, 'RO ').replace(/^Regional Audit Office /, 'RAO ');
+const codeOf = (r) => (/^RO-/.test(r.id) ? r.id.slice(3) : r.id === 'KP' ? 'KP' : null);
+const tagOf = (r) => codeOf(r) || (/^RAO-/.test(r.id) ? 'A·' + r.id.slice(4) : null); // label gelembung (A· = RAO)
+const dodge = (ys, gap) => { const o = ys.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]); for (let k = 1; k < o.length; k++) if (o[k][0] - o[k - 1][0] < gap) o[k][0] = o[k - 1][0] + gap; const r = []; o.forEach(([v, i]) => { r[i] = v; }); return r; };
+const sv = (s) => raw(String(s)); // potongan SVG yang dibangun dari angka (bukan teks pengguna)
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let mapData = null; // aset peta Indonesia (Natural Earth, domain publik) — dimuat sekali
+const loadMap = () => mapData || (mapData = fetch('assets/indonesia-map.json').then((r) => (r.ok ? r.json() : null)).catch(() => null));
+
+// ---------- Komponen SVG ----------
+function spark(vals, col, w = 104, h = 32) {
+  const v = vals.filter((x) => x != null); if (v.length < 2) return '';
+  const mn = Math.min(...v), mx = Math.max(...v), n = vals.length, x = (i) => (i * w) / (n - 1), y = (t) => h - 4 - ((t - mn) / (mx - mn || 1)) * (h - 8);
+  const pts = vals.map((t, i) => (t == null ? null : `${x(i).toFixed(1)},${y(t).toFixed(1)}`)).filter(Boolean);
+  const lastI = vals.map((t, i) => (t == null ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+  return sv(`<svg class="hc-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(lastI)}" cy="${y(vals[lastI])}" r="3.5" fill="${col}"/></svg>`);
+}
+function gauge(v, cut) {
+  const R = 92, cx = 110, cy = 108, a = (p) => Math.PI * (1 - p / 100), pt = (p, r = R) => [cx + r * Math.cos(a(p)), cy - r * Math.sin(a(p))];
+  const arc = (p0, p1, col, w = 18, cap = 'butt') => { const [x0, y0] = pt(p0), [x1, y1] = pt(Math.max(p0 + 0.01, p1)); return `<path d="M${x0} ${y0}A${R} ${R} 0 0 1 ${x1} ${y1}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="${cap}"/>`; };
+  const col = v >= cut.baik ? CATC.BAIK : v >= cut.penguatan ? CATC.PENGUATAN : CATC.DUKUNGAN;
+  const [tx0, ty0] = pt(cut.baik, R - 14), [tx1, ty1] = pt(cut.baik, R + 14);
+  return sv(`<svg viewBox="0 0 220 132" width="220" height="132" role="img" aria-label="Indeks ${f1(v)} dari 100">${arc(0, cut.penguatan, '#F6D3D3')}${arc(cut.penguatan, cut.baik, '#FBE9C6')}${arc(cut.baik, 100, '#CFEBDD')}${arc(0, v, col, 18, 'round')}
+    <line x1="${tx0}" y1="${ty0}" x2="${tx1}" y2="${ty1}" stroke="#14254A" stroke-width="2.5"/><text x="${tx1 + 3}" y="${ty1 - 3}" font-size="9.5" fill="#55648A">Baik ${f1(cut.baik)}</text>
+    <text x="110" y="100" text-anchor="middle" font-size="40" font-weight="800" fill="#14254A">${f1(v)}</text><text x="110" y="122" text-anchor="middle" font-size="11" fill="#55648A">dari 100</text></svg>`);
+}
+function ring(v, col, s = 58) {
+  const r = s / 2 - 6, L = 2 * Math.PI * r;
+  return sv(`<svg width="${s}" height="${s}" aria-hidden="true"><circle cx="${s / 2}" cy="${s / 2}" r="${r}" stroke="#EEF2F8" stroke-width="7" fill="none"/><circle cx="${s / 2}" cy="${s / 2}" r="${r}" stroke="${col}" stroke-width="7" fill="none" stroke-dasharray="${(L * Math.max(0, Math.min(100, v))) / 100} ${L}" stroke-linecap="round" transform="rotate(-90 ${s / 2} ${s / 2})"/></svg>`);
+}
+function diverging(c) {
+  const ks = DIMS.filter((k) => c.dims[k]); const x0 = 300, sc = 3.6, rowH = 50;
+  const rows = ks.map((k, i) => { const p = c.dims[k].pct, y = 34 + i * rowH, du = p.DUKUNGAN * sc, pe = p.PENGUATAN * sc, ba = p.BAIK * sc;
+    return `<text x="0" y="${y + 20}" font-size="14" font-weight="700" fill="${DIM[k].color}">${DIM[k].happy}</text>
+      <rect x="${x0 - Math.max(du, 2)}" y="${y}" width="${Math.max(du, 2)}" height="30" rx="5" fill="${CATC.DUKUNGAN}"/><text x="${x0 - Math.max(du, 2) - 8}" y="${y + 20}" text-anchor="end" font-size="13" font-weight="800" fill="${CATC.DUKUNGAN}">${f1(p.DUKUNGAN)}%</text>
+      <rect x="${x0}" y="${y}" width="${pe}" height="30" fill="${CATC.PENGUATAN}"/><rect x="${x0 + pe}" y="${y}" width="${ba}" height="30" rx="5" fill="${CATC.BAIK}"/>
+      ${pe > 46 ? `<text x="${x0 + pe / 2}" y="${y + 20}" text-anchor="middle" font-size="12" font-weight="700" fill="#5B3A00">${f1(p.PENGUATAN)}%</text>` : ''}${ba > 46 ? `<text x="${x0 + pe + ba / 2}" y="${y + 20}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff">${f1(p.BAIK)}%</text>` : ''}`; }).join('');
+  return sv(`<svg viewBox="0 0 680 ${44 + ks.length * rowH}" width="100%" style="max-width:860px;display:block;margin:0 auto" role="img" aria-label="Sebaran kategori per aspek"><text x="${x0 - 8}" y="16" text-anchor="end" font-size="11.5" fill="#55648A">◀ Perlu Dukungan</text><text x="${x0 + 8}" y="16" font-size="11.5" fill="#55648A">Perlu Penguatan · Baik ▶</text>
+    <line x1="${x0}" y1="24" x2="${x0}" y2="${34 + ks.length * rowH - 10}" stroke="#14254A" stroke-width="1.5"/>${rows}</svg>`);
+}
+function dumbbell(items, col) { // items: [label, prev|null, cur]
+  const vals = items.flatMap(([, a, b]) => [a, b]).filter((v) => v != null); const lo = Math.floor(Math.min(...vals) / 5) * 5 - 5, hi = Math.ceil(Math.max(...vals) / 5) * 5 + 5;
+  const W = 600, x = (v) => 240 + ((v - lo) / (hi - lo || 1)) * (W - 330), H = items.length * 34 + 22;
+  const ticks = []; for (let t = lo; t <= hi; t += 5) ticks.push(t);
+  return sv(`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Perbandingan rincian">${ticks.map((t) => `<line x1="${x(t)}" x2="${x(t)}" y1="4" y2="${H - 18}" stroke="#EEF2F8"/><text x="${x(t)}" y="${H - 4}" text-anchor="middle" font-size="10" fill="#8A97B5">${t}</text>`).join('')}
+    ${items.map(([l, a, b], i) => { const y = 20 + i * 34; const up = a == null || b >= a; const d = a == null ? null : b - a;
+      return `<text x="0" y="${y + 4}" font-size="12.5" fill="#14254A">${esc(l)}</text>${a != null ? `<line x1="${x(a)}" x2="${x(b)}" y1="${y}" y2="${y}" stroke="${up ? '#9ED9BE' : '#F3B3BE'}" stroke-width="5" stroke-linecap="round"/><circle cx="${x(a)}" cy="${y}" r="5" fill="#C9D3E6"/>` : ''}
+        <circle cx="${x(b)}" cy="${y}" r="6.5" fill="${col}"/><text x="${x(a == null ? b : Math.max(a, b)) + 11}" y="${y + 4}" font-size="11.5" font-weight="700" text-anchor="start" fill="${d == null ? '#14254A' : up ? '#1E8E5A' : '#C93C3C'}">${f1(b)}${d == null ? '' : ` (${d >= 0 ? '+' : ''}${f1(d)})`}</text>`; }).join('')}</svg>`);
+}
+function trendChart(tr, cut, show) {
+  const series = [['IDX', 'Indeks', '#14254A', 3.5, tr.map((t) => t.overall)], ...DIMS.map((k) => [k, DIM[k].label, DIM[k].color, 2.2, tr.map((t) => t.dims[k] ?? null)])].filter(([k]) => show === 'ALL' || show === k);
+  const all = series.flatMap((s) => s[4]).filter((v) => v != null); if (!all.length) return empty('Belum ada data tren.');
+  const lo = Math.max(0, Math.floor((Math.min(...all) - 3) / 5) * 5), hi = Math.min(100, Math.ceil((Math.max(...all) + 3) / 5) * 5);
+  const W = 1100, H = 300, L = 40, R = 140, x = (i) => L + (tr.length > 1 ? (i * (W - L - R)) / (tr.length - 1) : (W - L - R) / 2), y = (v) => H - 32 - ((v - lo) / (hi - lo || 1)) * (H - 52);
+  const ticks = []; for (let t = lo; t <= hi; t += 5) ticks.push(t);
+  const zone = cut.baik < hi ? `<rect x="${L}" y="${y(hi)}" width="${W - L - R}" height="${y(Math.max(cut.baik, lo)) - y(hi)}" fill="#E3F6EF" opacity=".75"/><text x="${L + 6}" y="${y(hi) + 14}" font-size="11" fill="#1E8E5A">zona Baik ≥ ${f1(cut.baik)}</text>` : '';
+  const last = series.map((s) => { let i = s[4].length - 1; while (i >= 0 && s[4][i] == null) i--; return i; });
+  const ly = dodge(series.map((s, j) => (last[j] >= 0 ? y(s[4][last[j]]) : -99)), 16);
+  const lines = series.map(([, , col, w, v]) => { const segs = []; let cur = []; v.forEach((t, i) => { if (t == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push(`${x(i)},${y(t)}`); }); if (cur.length) segs.push(cur);
+    return segs.map((s) => (s.length > 1 ? `<polyline points="${s.join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>` : '')).join('') + v.map((t, i) => (t == null ? '' : `<circle cx="${x(i)}" cy="${y(t)}" r="${w > 3 ? 4 : 3}" fill="${col}"/>`)).join(''); }).join('');
+  const labels = series.map(([, l, col, , v], j) => (last[j] < 0 ? '' : `<text x="${x(last[j]) + 10}" y="${ly[j] + 4}" font-size="12.5" font-weight="700" fill="${col}">${l} ${f1(v[last[j]])}</text>`)).join('');
+  return sv(`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tren per triwulan">${zone}${ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="#EEF2F8"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end" font-size="11" fill="#8A97B5">${t}</text>`).join('')}
+    ${tr.map((t, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#8A97B5">${esc(t.tw)}</text>`).join('')}${lines}${labels}</svg>`);
+}
+function moodArea(mood) {
+  const wk = mood.filter((m) => !m.suppressed); if (wk.length < 2) return empty('Minggu dengan check-in cukup (≥ batas anonimitas) belum tersedia.', '🌤️');
+  const W = 1100, H = 240, L = 30, R = 150, x = (i) => L + (i * (W - L - R)) / (wk.length - 1), y = (p) => 10 + ((100 - p) / 100) * (H - 44);
+  let acc = wk.map(() => 0); let out = ''; const mids = [];
+  MOOD_KEYS.forEach((k) => { const top = wk.map((m, i) => acc[i] + (m.pct[k] || 0)); out += `<polygon points="${[...top.map((t, i) => `${x(i)},${y(t)}`), ...acc.map((a, i) => `${x(i)},${y(a)}`).reverse()].join(' ')}" fill="${MOODS[k].color}"/>`; mids.push(y((acc[wk.length - 1] + top[wk.length - 1]) / 2)); acc = top; });
+  const ly = dodge(mids.map((v) => -v), 15).map((v) => -v);
+  out += MOOD_KEYS.map((k, j) => `<text x="${x(wk.length - 1) + 10}" y="${ly[j] + 4}" font-size="12.5" font-weight="700" fill="#14254A">${esc(MOODS[k].label)} ${f1(wk[wk.length - 1].pct[k] || 0)}%</text>`).join('');
+  const step = Math.max(1, Math.ceil(wk.length / 6));
+  out += wk.map((m, i) => (i % step === 0 || i === wk.length - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#8A97B5">${esc(m.week)}</text>` : '')).join('');
+  return sv(`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tren mood mingguan">${out}</svg>`);
+}
+function funnel(fn) {
+  const st = [['Mendaftar', fn.registered, '#0A7BD8'], ['Hadir', fn.attended, '#3E9BF0'], ['Memberi ulasan', fn.reviewed, '#7CC8F2']];
+  return sv(`<svg viewBox="0 0 360 200" width="100%" style="max-width:460px;display:block;margin:0 auto" role="img" aria-label="Corong peserta kegiatan">${st.map(([n, v, c], i) => { const w = v == null ? 120 : 140 + 180 * (v / fn.registered), x = (360 - w) / 2, y = i * 64;
+    const pct = i && v != null && st[i - 1][1] ? ` · ${Math.round((v / st[i - 1][1]) * 100)}%` : '';
+    return `<path d="M${x} ${y}h${w}l-14 56h${-(w - 28)}z" fill="${v == null ? '#DCE5F2' : c}"/><text x="180" y="${y + 25}" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${v == null ? '—' : fmtNum(v, 0)}</text><text x="180" y="${y + 43}" text-anchor="middle" font-size="11.5" fill="#fff">${n}${pct}</text>`; }).join('')}</svg>`);
+}
+
+// ---------- Peta Indonesia ----------
+const proj = (lon0, lon1, lat0, lat1, W) => { const k = W / (lon1 - lon0); return { P: (lon, lat) => [(lon - lon0) * k, (lat1 - lat) * k], H: (lat1 - lat0) * k }; };
+const pathOf = (rings, P) => rings.map((r) => { let d = ''; for (let i = 0; i < r.length; i += 2) { const [x, y] = P(r[i], r[i + 1]); d += `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; } return d + 'Z'; }).join('');
+const HALO = 'paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"';
+const HATCH = '<defs><pattern id="hc-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#EEF2F8"/><line x1="0" y1="0" x2="0" y2="6" stroke="#C9D3E6" stroke-width="3"/></pattern></defs>';
+function marker(r, x, y, k, colOf) {
+  const rad = (5 + Math.sqrt(r.population || 1) / 6) * k;
+  const tip = esc(`${short(r.name)}: ${r.suppressed || r.overall == null ? 'disembunyikan (responden kurang dari batas anonimitas)' : `indeks ${f1(r.overall)} · partisipasi ${f1(r.rate)}%`}`);
+  return r.suppressed || r.overall == null ? `<circle class="hc-pick" data-pick="${esc(r.id)}" cx="${x}" cy="${y}" r="${rad}" fill="url(#hc-hatch)" stroke="#9AA6C2" stroke-width="1.5"><title>${tip}</title></circle>`
+    : `<circle class="hc-pick" data-pick="${esc(r.id)}" cx="${x}" cy="${y}" r="${rad}" fill="${colOf(r.overall)}" stroke="#fff" stroke-width="2"><title>${tip}</title></circle>`;
+}
+function indoMap(geo, rows, colOf, compact) {
+  const W = 1000; const { P, H } = proj(94.6, 141.4, -11.2, 6.6, W);
+  const pts = rows.filter((r) => GEO[codeOf(r)]).map((r) => { const c = codeOf(r); return [r, c, ...P(GEO[c][1], GEO[c][0])]; });
+  const off = { MDN: [12, -8], PDG: [-12, 10, 'end'], BDL: [-12, 14, 'end'], JYP: [-14, 18, 'end'] };
+  const [jx0, jy0] = P(105.0, -5.6), [jx1, jy1] = P(116.0, -9.2);
+  const lbl = pts.filter(([, c]) => !JAVA.has(c)).map(([r, c, x, y]) => { const [dx, dy, a] = (off[c] || [12, 4]).map((v) => (compact && typeof v === 'number' ? v * 1.6 : v)); const val = r.suppressed || r.overall == null ? 'n kecil' : f1(r.overall);
+    return `<text x="${x + dx}" y="${y + dy}" text-anchor="${a || 'start'}" font-size="${compact ? 24 : 14}" fill="#14254A" ${HALO}><tspan font-weight="800">${esc(compact ? c : short(r.name).replace(/^RO /, ''))}</tspan>${compact ? '' : ` ${val}`}</text>`; }).join('');
+  return sv(`<svg viewBox="0 0 ${W} ${H.toFixed(0)}" width="100%" role="img" aria-label="Peta indeks wellbeing per kantor wilayah">${HATCH}<rect width="${W}" height="${H}" fill="#F7FAFE" rx="12"/>
+    <path d="${pathOf(geo.NB || [], P)}" fill="#EEF1F6"/><path d="${pathOf(geo.ID || [], P)}" fill="#DCE6F4" stroke="#C3D2E8" stroke-width=".8"/>
+    <rect x="${jx0}" y="${jy0}" width="${jx1 - jx0}" height="${jy1 - jy0}" rx="8" fill="none" stroke="#0A7BD8" stroke-width="1.6" stroke-dasharray="5 4"/>${compact ? '' : `<text x="${jx0 + 4}" y="${jy1 + 18}" font-size="13" font-weight="700" fill="#0A7BD8" ${HALO}>Jawa & Bali → lihat perbesaran</text>`}
+    ${pts.map(([r, c, x, y]) => marker(r, x, y, (JAVA.has(c) ? 0.7 : 1) * (compact ? 1.7 : 1), colOf)).join('')}${lbl}</svg>`);
+}
+function javaInset(geo, rows, colOf) {
+  const W = 620; const { P, H } = proj(105.2, 116.3, -9.25, -5.45, W);
+  const off = { JKT1: [-2, -14, 'middle'], JKT2: [12, -2], JKT3: [8, 20], BDG: [6, 26, 'middle'], SMG: [0, -16, 'middle'], YOG: [0, 28, 'middle'], SBY: [0, -16, 'middle'], MLG: [0, 28, 'middle'], DPS: [-6, 30, 'middle'] };
+  const pts = rows.filter((r) => JAVA.has(codeOf(r))).map((r) => { const c = codeOf(r); return [r, c, ...P(GEO[c][1], GEO[c][0])]; });
+  return sv(`<svg viewBox="0 0 ${W} ${H.toFixed(0)}" width="100%" role="img" aria-label="Perbesaran Jawa dan Bali">${HATCH}<rect width="${W}" height="${H}" fill="#F7FAFE" rx="12"/><path d="${pathOf(geo.ID || [], P)}" fill="#DCE6F4" stroke="#C3D2E8" stroke-width=".8"/>
+    ${pts.map(([r, c, x, y]) => marker(r, x, y, 0.95, colOf)).join('')}${pts.map(([r, c, x, y]) => { const [dx, dy, a] = off[c]; return `<text x="${x + dx}" y="${y + dy}" text-anchor="${a || 'start'}" font-size="13" fill="#14254A" ${HALO}><tspan font-weight="800">${esc(short(r.name).replace(/^RO /, ''))}</tspan> ${r.suppressed || r.overall == null ? 'n kecil' : f1(r.overall)}</text>`; }).join('')}</svg>`);
+}
+
+// ---------- Halaman ----------
+export async function hcDash(view, cfg) {
+  const ctr = cfg.view === 'ctr';
+  const q = { view: cfg.view, tw: '', unit: '', groupBy: ctr ? 'ro' : 'uko' };
+  const f = { target: 80, trend: 'ALL', rk: 'all', sort: 'desc', find: '', hm: new Set(['SOUL']) };
+  let tab = (() => { try { return sessionStorage.getItem(PRESENT_KEY) || 'ringkasan'; } catch { return 'ringkasan'; } })();
+  const [units, pilots] = await Promise.all([api.get('/api/admin/units'), api.get(ctr ? '/api/admin/lab/pilots' : '/api/analytics/pilots').then((x) => x.datasets).catch(() => [])]);
+  const picks = new Set((ctr ? units.filter((u) => ['KP', 'GROUP', 'RO', 'RAO', 'KC'].includes(u.type)) : units.filter((u) => u.id !== u.ro_id)).map((u) => u.id));
+  let d = null, rows = [], hist = {}, histFor = '', geo = null; const exportsReg = {};
+  const qs = (extra = {}) => new URLSearchParams({ ...q, ...extra });
+
+  async function load() {
+    d = await api.get('/api/analytics/story?' + qs()); hist = {}; render();
+    // Riwayat TW sebelumnya (data agregat yang sama, TW berbeda) untuk perubahan per unit, tren 4 TW & sparkline KPI.
+    const key = JSON.stringify(q); histFor = key;
+    const codes = d.twTrend.filter((t) => t.code !== d.tw.code && t.period && t.period !== d.period).map((t) => t.code).slice(-3);
+    const got = await Promise.all(codes.map((c) => api.get('/api/analytics/story?' + qs({ tw: c })).catch(() => null)));
+    if (histFor !== key) return; // filter berubah selama memuat
+    codes.forEach((c, i) => { if (got[i]) hist[c] = got[i]; }); rows = rowsOf(); paintTab();
+  }
+  const cut = () => d.cutoffs;
+  const catOf = (v) => (v == null ? null : v >= cut().baik ? 'BAIK' : v >= cut().penguatan ? 'PENGUATAN' : 'DUKUNGAN');
+  const colOf = (v) => CATC[catOf(v)] || '#C9D3E6';
+  const prevStory = () => (d.compare ? hist[d.compare.tw.code] : null);
+  function rowsOf() {
+    const prev = prevStory(); const pmap = new Map((prev?.current.breakdown || []).map((r) => [r.id, r]));
+    const hcodes = Object.keys(hist).sort();
+    return (d.current.breakdown || []).map((r) => { const rate = r.population ? (r.n / r.population) * 100 : 0; const p = pmap.get(r.id);
+      const ok = !r.suppressed && r.overall != null;
+      return { ...r, rate, cat: ok ? catOf(r.overall) : null, prev: p && !p.suppressed ? p.overall : null, d: ok && p && !p.suppressed && p.overall != null ? r.overall - p.overall : null,
+        series: [...hcodes.map((c) => { const x = hist[c].current.breakdown?.find((b) => b.id === r.id); return x && !x.suppressed ? x.overall : null; }), ok ? r.overall : null],
+        quad: ok ? `${r.overall >= d.current.overall ? 'T' : 'R'}${rate >= f.target ? 'T' : 'R'}` : null };
+    });
+  }
+
+  // ----- kerangka -----
+  function render() {
+    if (!d) return; rows = rowsOf();
+    view.innerHTML = html`<div class="stack dash2 hc">${cfg.intro || ''}
+      <div class="hc-sticky"><div class="card pad-sm dash-filter hc-filter">
+        ${ctr ? html`<label class="small">Cakupan <select data-q="unit"><option value="">Seluruh BRI</option>${units.filter((u) => picks.has(u.id)).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${u.name}</option>`)}</select></label>`
+          : html`<label class="small">Cakupan <select data-q="unit"><option value="">Seluruh wilayah</option>${units.filter((u) => picks.has(u.id)).map((u) => html`<option value="${u.id}" ${q.unit === u.id ? 'selected' : ''}>${u.name}</option>`)}</select></label>`}
+        <label class="small">Triwulan <select data-q="tw">${d.tws.map((t, i) => html`<option value="${t.code}" ${t.code === d.tw.code ? 'selected' : ''}>${t.label}${i === 0 ? ' · berjalan' : ''}</option>`)}</select></label>
+        ${sourceSelect(pilots, null)}
+        <span class="spacer"></span>
+        <button class="btn sm ghost hide-sm" data-present>${icon('play', 16)} Mode presentasi</button>
+        <button class="btn sm primary" data-xlsx>${icon('download', 16)} Unduh (Excel)</button></div>
+        <nav class="seg-tabs hc-tabs" role="tablist" aria-label="Bagian dashboard">${TABS.map(([k, i, l]) => html`<button type="button" role="tab" data-tab="${k}" aria-selected="${String(k === tab)}" class="${k === tab ? 'on' : ''}">${icon(i, 16)} ${l}</button>`)}</nav></div>
+      <p class="xs muted mb0">${d.label} · ${d.tw.label} · periode assessment ${d.periodLabel}${d.compare ? ` · pembanding ${d.compare.tw.label}` : ''} · semua angka agregat; kelompok &lt; ${d.minN} orang disembunyikan.</p>
+      <div data-pane></div>
+      <p class="xs muted">${icon('lock', 14)} Seluruh angka agregat. Kelompok dengan responden &lt; ${d.minN} disembunyikan (termasuk supresi komplementer). Pegawai yang menarik persetujuan tidak diikutkan. Data tidak boleh digunakan untuk penilaian kinerja.</p></div>`;
+    paintTab();
+  }
+  function paintTab() {
+    const box = $('[data-pane]', view); if (!box || !d) return;
+    const c = d.current;
+    if (c.suppressed) { box.innerHTML = String(html`<div class="card"><div class="alert warn">${icon('lock')}<div><b>Data belum dapat ditampilkan.</b> Responden pada cakupan & TW ini kurang dari ${d.minN} orang.</div></div></div>`); return; }
+    box.innerHTML = String(({ ringkasan: paneSummary, aspek: paneAspect, unit: paneUnit, program: paneProgram })[tab]());
+    if (tab === 'ringkasan' || tab === 'unit') drawMaps();
+    registerExports();
+  }
+
+  // ----- Ringkasan -----
+  function highlights() {
+    const c = d.current; const ks = DIMS.filter((k) => c.dims[k]); const out = [];
+    const ch = d.compare ? ks.map((k) => [k, c.dims[k].avg - (d.compare.dims[k]?.avg ?? c.dims[k].avg)]) : [];
+    const best = ch.length ? [...ch].sort((a, b) => b[1] - a[1])[0] : null; const worst = ch.length ? [...ch].sort((a, b) => a[1] - b[1])[0] : null;
+    const hi = [...ks].sort((a, b) => c.dims[b].avg - c.dims[a].avg)[0]; const lo = [...ks].sort((a, b) => c.dims[a].avg - c.dims[b].avg)[0];
+    out.push(['good', '🌱 Kabar baik', best && best[1] >= 0.05 ? html`${DIM[best[0]].happy} naik ${f1(best[1])} poin` : html`${DIM[hi].happy} jadi kekuatan utama`,
+      best && best[1] >= 0.05 ? html`Skornya kini ${f1(c.dims[best[0]].avg)} dibanding ${d.compare.tw.label}.` : html`Skor tertinggi di antara 4 aspek: ${f1(c.dims[hi].avg)}.`]);
+    const prio = rows.filter((r) => r.quad === 'RR');
+    out.push(['warn', '⚠️ Perlu perhatian', worst && worst[1] <= -0.05 ? html`${DIM[worst[0]].happy} turun ${f1(Math.abs(worst[1]))} poin` : html`${DIM[lo].happy} paling rendah (${f1(c.dims[lo].avg)})`,
+      prio.length ? html`${prio.length} unit di kuadran Prioritas pendampingan: ${prio.slice(0, 3).map((r) => short(r.name)).join(', ')}${prio.length > 3 ? ', dll.' : '.'}` : html`${f1(c.dims[lo].pct.DUKUNGAN)}% pegawai Perlu Dukungan di aspek ini.`]);
+    const top = d.programTrend.programs.find((p) => p.dimension === lo);
+    out.push(['idea', '💡 Saran tindak lanjut', html`Perkuat ${DIM[lo].happy}`, top ? html`Program ${DIM[lo].label} yang paling diminati: <b>${top.name}</b> (${fmtNum(top.total, 0)} pegawai). Dorong lewat Siaran Info di menu Program & Kegiatan.` : html`Promosikan program ${DIM[lo].label} lewat Siaran Info di menu Program & Kegiatan.`]);
+    return out;
+  }
+  function kpis() {
+    const c = d.current; const hs = Object.keys(hist).sort().map((k) => hist[k].current);
+    const out = [['Partisipasi assessment', `${f1(c.responseRate)}%`, prevStory() ? c.responseRate - prevStory().current.responseRate : null, ' poin %', [...hs.map((x) => (x.suppressed ? null : x.responseRate)), c.responseRate], '#7A5AF8', `${fmtNum(c.n, 0)} dari ${fmtNum(c.population, 0)} pegawai`],
+      ['Pegawai ikut program (90 hr)', c.participation ? `${f1(c.participation.rate)}%` : '—', null, '%', [], '#1E8E5A', c.participation ? `${fmtNum(c.participation.participants, 0)} pegawai aktif` : ''],
+      ['Responden', fmtNum(c.n, 0), d.compare ? c.n - d.compare.n : null, ' orang', [...hs.map((x) => (x.suppressed ? null : x.n)), c.n], '#0A7BD8', d.compare ? `vs ${d.compare.tw.label}` : '']];
+    if (d.hsc) out.push(['Kepatuhan SLA HSC', d.hsc.slaPct == null ? '—' : `${f1(d.hsc.slaPct)}%`, null, '%', [], '#E59A12', `${fmtNum(d.hsc.total, 0)} rujukan (total nasional)`]);
+    else out.push(['Unit di bawah target partisipasi', fmtNum(rows.filter((r) => !r.suppressed && r.rate < f.target).length, 0), null, '', [], '#C93C3C', `target ${f.target}% · dari ${rows.length} unit`]);
+    return out;
+  }
+  function overallCard() {
+    const c = d.current;
+    return html`<section class="card" data-cardid="overall"><div class="card-head"><div><h3 class="mb0">Hasil keseluruhan wellbeing · ${d.tw.label}</h3><p class="xs muted mb0">Skor rata-rata 0–100 dan sebaran kategori pegawai per aspek, beserta rinciannya.</p></div>${tools('overall', false)}</div>
+      <div class="grid g4">${DIMS.filter((k) => c.dims[k]).map((k) => { const x = c.dims[k]; const p = d.compare?.dims[k]; const dv = p ? x.avg - p.avg : null; const ds = p ? x.pct.DUKUNGAN - p.pct.DUKUNGAN : null;
+        return html`<div class="asp-card hc-asp" style="--c:${DIM[k].color};--s:${DIM[k].soft}"><div class="hc-asp-top">${mascot(k, 46)}<b style="color:${DIM[k].color}">${DIM[k].happy}</b><span class="hc-ring">${ring(x.avg, DIM[k].color)}<span class="asp-score">${f1(x.avg)}</span></span></div>
+          <div class="asp-legend"><span><i style="background:${CATC.BAIK}"></i>Baik ${f1(x.pct.BAIK)}%</span><span><i style="background:${CATC.PENGUATAN}"></i>Penguatan ${f1(x.pct.PENGUATAN)}%</span><span><i style="background:${CATC.DUKUNGAN}"></i>Dukungan ${f1(x.pct.DUKUNGAN)}%</span></div>
+          <div class="asp-bar" role="img" aria-label="Sebaran ${DIM[k].label}"><i style="width:${x.pct.BAIK}%;background:${CATC.BAIK}"></i><i style="width:${x.pct.PENGUATAN}%;background:${CATC.PENGUATAN}"></i><i style="width:${x.pct.DUKUNGAN}%;background:${CATC.DUKUNGAN}"></i></div>
+          <div class="asp-cmp">${p ? html`<span class="${dcls(dv)}">${delta(dv)}</span> · Perlu Dukungan <span class="${dcls(ds, true)}">${ds >= 0 ? '+' : ''}${f1(ds)}%</span><br><span class="muted">dibanding ${d.compare.tw.label} (${f1(p.avg)})</span>` : html`<span class="muted">Belum ada TW pembanding.</span>`}</div>
+          ${facetRows(ASPECT_FACETS[k], (fk) => c.facets?.[fk], d.compare?.facets ? (fk) => d.compare.facets[fk]?.avg : null)}</div>`; })}</div>
+      ${ASPECT_FACETS.CONTEXT.some((fk) => c.facets?.[fk]) ? html`<div class="asp-ctx"><div><b style="color:${CONTEXT.color}">${CONTEXT.label}</b><div class="xs muted">Tidak masuk indeks · menjelaskan kondisi kerja</div></div>
+        ${facetRows(ASPECT_FACETS.CONTEXT, (fk) => c.facets?.[fk], d.compare?.facets ? (fk) => d.compare.facets[fk]?.avg : null)}</div>` : ''}</section>`;
+  }
+  function moversSvg() {
+    const m = rows.filter((r) => r.d != null).sort((a, b) => b.d - a.d); if (!m.length) return Object.keys(hist).length || !d.compare ? empty('Belum ada pembanding per unit.') : html`<p class="small muted">Memuat pembanding TW lalu…</p>`;
+    const sel = [...m.slice(0, 3).filter((r) => r.d > 0), ...m.slice(-3).filter((r) => r.d < 0)].filter((r, i, a) => a.indexOf(r) === i);
+    if (!sel.length) return empty('Tidak ada perubahan berarti dibanding TW lalu.');
+    const vals = sel.flatMap((r) => [r.prev, r.overall]); const lo = Math.min(...vals) - 1, hi = Math.max(...vals) + 1;
+    const W = 460, H = 270, xa = 110, xb = 270, y = (v) => 26 + ((hi - v) / (hi - lo || 1)) * (H - 46);
+    const la = dodge(sel.map((r) => y(r.prev)), 16), lb = dodge(sel.map((r) => y(r.overall)), 16);
+    return sv(`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Unit paling naik dan paling turun"><text x="${xa}" y="12" text-anchor="middle" font-size="11" fill="#8A97B5">${esc(d.compare.tw.label)}</text><text x="${xb}" y="12" text-anchor="middle" font-size="11" fill="#8A97B5">${esc(d.tw.label)}</text>
+      <line x1="${xa}" x2="${xa}" y1="18" y2="${H - 8}" stroke="#EEF2F8" stroke-width="2"/><line x1="${xb}" x2="${xb}" y1="18" y2="${H - 8}" stroke="#EEF2F8" stroke-width="2"/>
+      ${sel.map((r, i) => { const up = r.d > 0, col = up ? '#1E8E5A' : '#C93C3C'; return `<g class="hc-pick" data-pick="${esc(r.id)}"><title>${esc(short(r.name))}: ${f1(r.prev)} → ${f1(r.overall)}</title><line x1="${xa}" y1="${y(r.prev)}" x2="${xb}" y2="${y(r.overall)}" stroke="${col}" stroke-width="3"/><circle cx="${xa}" cy="${y(r.prev)}" r="4.5" fill="${col}"/><circle cx="${xb}" cy="${y(r.overall)}" r="5.5" fill="${col}"/>
+        <text x="${xa - 10}" y="${la[i] + 4}" text-anchor="end" font-size="11" fill="#55648A">${f1(r.prev)}</text><text x="${xb + 10}" y="${lb[i] + 4}" font-size="11.5" font-weight="700" fill="${col}">${esc(short(r.name).replace(/^RO /, ''))} ${up ? '+' : ''}${f1(r.d)}</text></g>`; }).join('')}</svg>`);
+  }
+  const showMap = () => ctr && !q.unit && q.groupBy === 'ro';
+  const mapLegend = () => html`<div class="hc-mlg"><span><i style="background:${CATC.BAIK}"></i>Baik ≥ ${f1(cut().baik)}</span><span><i style="background:${CATC.PENGUATAN}"></i>Penguatan</span><span><i style="background:${CATC.DUKUNGAN}"></i>Dukungan &lt; ${f1(cut().penguatan)}</span><span><i class="hz"></i>Disembunyikan (n kecil)</span><span class="muted">● besar = jumlah pegawai</span></div>`;
+  function visitList(limit = 6) {
+    const list = rows.filter((r) => r.quad === 'RR' || r.quad === 'RT').sort((a, b) => a.overall - b.overall).slice(0, limit);
+    return list.length ? html`<div class="list">${list.map((r) => html`<button type="button" class="rec hc-pick" data-pick="${r.id}"><span class="qdot" style="background:${QUAD[r.quad][1]}"></span><div class="grow"><b class="small">${short(r.name)}</b><div class="xs muted">Indeks ${f1(r.overall)} · partisipasi ${f1(r.rate)}% · ${QUAD[r.quad][0]}</div></div>${icon('right', 16)}</button>`)}</div>
+      <a class="small bold mt" style="display:inline-block" href="#/ro/monitoring">Susun tindak lanjut di Monitoring & Laporan →</a>` : empty('Tidak ada unit di kuadran prioritas. 👏');
+  }
+  function paneSummary() {
+    const c = d.current;
+    return html`<div class="hc-hero"><section class="card hc-gauge" data-cardid="kpi"><h3>Indeks wellbeing · ${d.label}</h3>${gauge(c.overall, cut())}
+        <div class="row center">${d.compare ? html`<b class="${dcls(c.overall - d.compare.overall)}">${delta(c.overall - d.compare.overall)}</b><span class="xs muted">vs ${d.compare.tw.label}</span>` : html`<span class="xs muted">Belum ada TW pembanding</span>`}</div>
+        <p class="xs muted center mb0">Kategori ${CATL[catOf(c.overall)]} · ${fmtNum(c.n, 0)} responden</p></section>
+      <div class="hc-kpis">${kpis().map(([l, v, dv, u, s, col, sub]) => html`<section class="card hc-kpi"><div class="l">${l}</div><div class="hc-kpi-row"><div><div class="v">${v}</div>${dv != null ? html`<div class="xs"><b class="${dcls(dv)}">${delta(dv, u, u === ' orang' ? 0 : 1)}</b> <span class="muted">vs TW lalu</span></div>` : html`<div class="xs muted">${sub}</div>`}</div>${spark(s, col)}</div>${dv != null && sub ? html`<div class="xs muted">${sub}</div>` : ''}</section>`)}</div></div>
+      ${overallCard()}
+      <div class="grid g3 hc-hl">${highlights().map(([k, h, t, p]) => html`<section class="card hl ${k}"><div class="hl-h">${h}</div><b>${t}</b><p>${p}</p></section>`)}</div>
+      <details class="card hc-story" data-cardid="story"><summary><b>${icon('sparkle', 16)} Semua cerita dari data</b> <span class="xs muted">— ringkasan otomatis, siap disalin ke laporan</span></summary>
+        <div class="row" style="justify-content:flex-end">${tools('story', false)}</div><ol class="story-list">${storyFacts(d, rows, f.target).map(([ic, t]) => html`<li><span class="story-ico">${MOODS[ic] ? '🌤️' : icon(ic, 16)}</span><span>${t}</span></li>`)}</ol></details>
+      <div class="grid g2">
+        <section class="card">${showMap() ? html`<div class="card-head"><h3 class="mb0">Peta wilayah</h3><button type="button" class="link-btn small bold" data-tab="unit">Buka tab Unit kerja →</button></div><div data-map="compact"><p class="small muted">Memuat peta…</p></div>${mapLegend()}`
+          : html`<div class="card-head"><div><h3 class="mb0">Unit yang perlu dikunjungi</h3><p class="xs muted mb0">Kuadran Prioritas pendampingan & partisipasi tinggi–indeks rendah, dari indeks terendah.</p></div></div>${visitList()}`}</section>
+        <section class="card" data-cardid="movers"><div class="card-head"><div><h3 class="mb0">Paling naik & paling turun</h3><p class="xs muted mb0">${GROUPS[q.groupBy]} · dibanding TW lalu</p></div></div>${moversSvg()}</section></div>`;
+  }
+
+  // ----- Aspek -----
+  function paneAspect() {
+    const c = d.current; const pf = d.compare?.facets; const pd = d.compare?.dims;
+    const panels = [...DIMS.filter((k) => c.dims[k]).map((k) => { const fs = ASPECT_FACETS[k].filter((fk) => c.facets?.[fk]);
+      const items = fs.length > 1 ? fs.map((fk) => [facetName(fk), pf?.[fk]?.avg ?? null, c.facets[fk].avg]) : [[fs.length ? facetName(fs[0]) : `Skor ${DIM[k].label}`, pd?.[k]?.avg ?? null, c.dims[k].avg]];
+      return [k, DIM[k].happy, DIM[k].color, items]; }),
+      ...(ASPECT_FACETS.CONTEXT.some((fk) => c.facets?.[fk]) ? [['CONTEXT', `${CONTEXT.label} (tidak masuk indeks)`, CONTEXT.color, ASPECT_FACETS.CONTEXT.filter((fk) => c.facets?.[fk]).map((fk) => [facetName(fk), pf?.[fk]?.avg ?? null, c.facets[fk].avg])]] : [])];
+    return html`<section class="card" data-cardid="dist"><div class="card-head"><div><h3 class="mb0">Sebaran kategori per aspek</h3><p class="xs muted mb0">Yang Perlu Dukungan ke kiri, yang sudah Baik ke kanan. Makin panjang ke kiri, makin perlu perhatian.</p></div>${tools('dist')}</div>${diverging(c)}</section>
+      <section class="card" data-cardid="facets"><div class="card-head"><div><h3 class="mb0">Rincian aspek${d.compare ? html`: ${d.compare.tw.label} → ${d.tw.label}` : ''}</h3><p class="xs muted mb0"><span class="lg-dot" style="background:#C9D3E6"></span> TW lalu &nbsp;<span class="lg-dot" style="background:#0A7BD8"></span> TW ini — garis hijau naik, merah turun.</p></div>${tools('facets', false)}</div>
+        <div class="hc-dumb">${panels.map(([k, l, col, items]) => html`<div><div class="row gap nowrap mb">${k === 'CONTEXT' ? icon('briefcase', 22) : mascot(k, 30)}<b style="color:${col}">${l}</b></div>${dumbbell(items, col)}</div>`)}</div></section>
+      <section class="card" data-cardid="trend"><div class="card-head"><div><h3 class="mb0">Tren per triwulan</h3><p class="xs muted mb0">Skor periode assessment yang berlaku di setiap triwulan · label langsung di ujung garis · pita hijau = zona Baik.</p></div>
+        <div class="row gap"><div class="seg-mini" role="group" aria-label="Pilih garis">${[['ALL', 'Semua'], ['IDX', 'Indeks'], ...DIMS.map((k) => [k, DIM[k].label])].map(([k, l]) => html`<button type="button" data-trend="${k}" class="${f.trend === k ? 'on' : ''}" aria-pressed="${String(f.trend === k)}">${l}</button>`)}</div>${tools('trend')}</div></div>
+        <div data-trendbox>${trendChart(d.twTrend, cut(), f.trend)}</div></section>`;
+  }
+
+  // ----- Unit kerja -----
+  function quadSvg() {
+    const pts = rows.filter((r) => r.quad); if (!pts.length) return empty('Belum ada unit dengan responden cukup.');
+    const ys = pts.map((r) => r.overall); const ylo = Math.floor(Math.min(...ys, d.current.overall) - 2), yhi = Math.ceil(Math.max(...ys, d.current.overall) + 2);
+    const xs = pts.map((r) => r.rate); const xlo = Math.max(0, Math.floor(Math.min(...xs, f.target) / 10) * 10 - 5), xhi = 100;
+    const W = 760, H = 460, L = 54, B = 46, T = 16, Rr = 34, x = (v) => L + ((v - xlo) / (xhi - xlo)) * (W - L - Rr), y = (v) => H - B - ((v - ylo) / (yhi - ylo || 1)) * (H - B - T), tx = x(f.target), ty = y(d.current.overall);
+    const q4 = [['TR', L, T, tx - L, ty - T, 'start', 'top'], ['TT', tx, T, W - Rr - tx, ty - T, 'end', 'top'], ['RR', L, ty, tx - L, H - B - ty, 'start', 'bottom'], ['RT', tx, ty, W - Rr - tx, H - B - ty, 'end', 'bottom']];
+    const cnt = (k) => pts.filter((r) => r.quad === k).length; const xt = []; for (let t = Math.ceil(xlo / 10) * 10; t <= 100; t += 10) xt.push(t); const yt = []; for (let t = Math.ceil(ylo / 5) * 5; t <= yhi; t += 5) yt.push(t);
+    const lab = (r, i) => tagOf(r) || String(i + 1);
+    return sv(`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Kuadran pencapaian">${q4.map(([k, a, b, w, h, ax, ay]) => `<rect x="${a}" y="${b}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" fill="${QUAD[k][2]}"/>${w > 120 && h > 30 ? `<text x="${ax === 'end' ? a + w - 10 : a + 10}" y="${ay === 'top' ? b + 20 : b + h - 10}" text-anchor="${ax}" font-size="13" font-weight="800" fill="${QUAD[k][1]}">${QUAD[k][0]} · ${cnt(k)}</text>` : ''}`).join('')}
+      ${xt.map((v) => `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - B}" stroke="#fff" stroke-width="1.5"/><text x="${x(v)}" y="${H - B + 18}" text-anchor="middle" font-size="12" fill="#8A97B5">${v}%</text>`).join('')}
+      ${yt.map((v) => `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-width="1.5"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#8A97B5">${v}</text>`).join('')}
+      <line x1="${tx}" x2="${tx}" y1="${T}" y2="${H - B}" stroke="#14254A" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${tx + 6}" y="${T + 40}" font-size="11.5" font-weight="700" fill="#14254A" ${HALO}>target ${f.target}%</text>
+      <line x1="${L}" x2="${W - Rr}" y1="${ty}" y2="${ty}" stroke="#14254A" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W - Rr - 6}" y="${ty + 16}" text-anchor="end" font-size="11.5" font-weight="700" fill="#14254A" ${HALO}>rata-rata ${esc(d.label)} ${f1(d.current.overall)}</text>
+      <text x="${(W + L) / 2}" y="${H - 6}" text-anchor="middle" font-size="12.5" fill="#55648A">Partisipasi assessment →</text><text transform="translate(16 ${(H - B) / 2}) rotate(-90)" text-anchor="middle" font-size="12.5" fill="#55648A">Indeks wellbeing →</text>
+      ${pts.map((r, i) => { const rad = Math.min(24, 11 + Math.sqrt(r.population || 1) / 4); const t = lab(r, i);
+        return `<g class="hc-pick" data-pick="${esc(r.id)}"><circle cx="${x(r.rate)}" cy="${y(r.overall)}" r="${rad}" fill="${QUAD[r.quad][1]}" fill-opacity=".86" stroke="#fff" stroke-width="2"/><text x="${x(r.rate)}" y="${y(r.overall) + 4}" text-anchor="middle" font-size="${t.length > 4 ? 8.5 : t.length > 3 ? 9.5 : 11}" font-weight="800" fill="#fff">${esc(t)}</text><title>${esc(short(r.name))} · indeks ${f1(r.overall)} · partisipasi ${f1(r.rate)}% · ${QUAD[r.quad][0]}</title></g>`; }).join('')}</svg>`);
+  }
+  function quadList() {
+    const pts = rows.filter((r) => r.quad); const num = new Map(pts.map((r, i) => [r.id, tagOf(r) || String(i + 1)]));
+    return ['RR', 'RT', 'TR', 'TT'].map((k) => { const list = pts.filter((r) => r.quad === k).sort((a, b) => a.overall - b.overall);
+      return html`<div class="ql" style="--q:${QUAD[k][1]};--qs:${QUAD[k][2]}"><div class="ql-h"><b>${QUAD[k][0]}</b><span>${list.length} unit</span></div><div class="xs muted">${QUAD[k][3]}</div>
+        ${list.length ? html`<div class="ql-items">${list.map((r) => html`<button type="button" class="hc-pick" data-pick="${r.id}" title="${r.name}"><b>${num.get(r.id)}</b> ${tagOf(r) ? '' : short(r.name) + ' · '}${f1(r.overall)} · ${f1(r.rate)}%</button>`)}</div>` : ''}</div>`; });
+  }
+  function rankFiltered() {
+    let list = rows.filter((r) => !r.suppressed && r.overall != null);
+    if (f.rk === 'up') list = list.filter((r) => r.d != null && r.d >= 0.05); if (f.rk === 'down') list = list.filter((r) => r.d != null && r.d <= -0.05);
+    if (f.rk === 'duk') list = list.filter((r) => r.cat === 'DUKUNGAN'); if (f.rk === 'low') list = list.filter((r) => r.rate < f.target);
+    if (f.find) list = list.filter((r) => r.name.toLowerCase().includes(f.find.toLowerCase()));
+    const s = { desc: (a, b) => b.overall - a.overall, asc: (a, b) => a.overall - b.overall, delta: (a, b) => (b.d ?? -99) - (a.d ?? -99), rate: (a, b) => b.rate - a.rate, name: (a, b) => a.name.localeCompare(b.name) }[f.sort];
+    return list.sort(s);
+  }
+  function rankTable() {
+    const all = rows.filter((r) => !r.suppressed && r.overall != null); const list = rankFiltered(); const hidden = rows.filter((r) => r.suppressed || r.overall == null);
+    const order = [...all].sort((a, b) => b.overall - a.overall).map((r) => r.id); const medal = ['🥇', '🥈', '🥉'];
+    const n = (fn) => all.filter(fn).length;
+    const lo = Math.max(0, Math.floor(Math.min(...all.map((r) => r.overall), 100) - 5)), hi = Math.min(100, Math.ceil(Math.max(...all.map((r) => r.overall), 0) + 2));
+    return html`<div class="rk-tools"><div class="seg-mini" role="group" aria-label="Saring ranking">${[['all', `Semua (${all.length})`], ['up', `▲ Naik (${n((r) => r.d != null && r.d >= 0.05)})`], ['down', `▼ Turun (${n((r) => r.d != null && r.d <= -0.05)})`], ['duk', `Perlu Dukungan (${n((r) => r.cat === 'DUKUNGAN')})`], ['low', `Di bawah target partisipasi (${n((r) => r.rate < f.target)})`]].map(([k, l]) => html`<button type="button" data-rk="${k}" class="${f.rk === k ? 'on' : ''}" aria-pressed="${String(f.rk === k)}">${l}</button>`)}</div>
+        <span class="spacer"></span><input type="search" data-find placeholder="Cari unit…" value="${f.find}" aria-label="Cari unit" style="width:180px">
+        <label class="small">Urutkan <select data-sort style="width:auto">${[['desc', 'Indeks tertinggi'], ['asc', 'Indeks terendah'], ['delta', 'Perubahan terbesar'], ['rate', 'Partisipasi'], ['name', 'Nama']].map(([v, l]) => html`<option value="${v}" ${f.sort === v ? 'selected' : ''}>${l}</option>`)}</select></label></div>
+      <div class="tbl-wrap"><table class="tbl rk"><thead><tr><th>#</th><th>${GROUPS[q.groupBy]}</th><th class="w-bar">Indeks</th><th>Δ vs TW lalu</th><th>Partisipasi</th><th>Kategori</th><th>Tren</th><th>Kuadran</th></tr></thead><tbody>
+      ${list.length ? list.map((r) => { const rank = order.indexOf(r.id); return html`<tr class="hc-pick" data-pick="${r.id}"><td class="rk-n">${medal[rank] || rank + 1}</td><td><b>${short(r.name)}</b><div class="xs muted">${fmtNum(r.n, 0)} dari ${fmtNum(r.population, 0)} pegawai</div></td>
+        <td><div class="ibar"><i style="width:${Math.max(4, ((r.overall - lo) / (hi - lo || 1)) * 100)}%;background:${CATC[r.cat]}"></i><b>${f1(r.overall)}</b></div></td>
+        <td>${r.d == null ? html`<span class="xs muted">${Object.keys(hist).length || !d.compare ? '—' : '…'}</span>` : html`<b class="${dcls(r.d)}">${delta(r.d, '')}</b>`}</td>
+        <td><div class="pbar"><i style="width:${Math.min(100, r.rate) * 0.7}px;background:${r.rate >= f.target ? '#0A7BD8' : '#9DB3D6'}"></i><span>${f1(r.rate)}%</span></div></td>
+        <td><span class="badge xs ${r.cat === 'BAIK' ? 'ok' : r.cat === 'PENGUATAN' ? 'mid' : 'low'}">${CATL[r.cat]}</span></td><td>${spark(r.series, r.d != null && r.d < 0 ? '#C93C3C' : '#1E8E5A', 70, 22)}</td>
+        <td><span class="qdot" style="background:${QUAD[r.quad][1]}"></span><span class="xs">${QUAD[r.quad][0]}</span></td></tr>`; }) : html`<tr><td colspan="8">${empty('Tidak ada unit pada filter ini.')}</td></tr>`}
+      ${f.rk === 'all' && !f.find ? hidden.map((r) => html`<tr class="hid"><td>–</td><td><b>${short(r.name)}</b>${r.population ? html`<div class="xs muted">${fmtNum(r.population, 0)} pegawai</div>` : ''}</td><td colspan="6" class="xs muted">🔒 Disembunyikan — responden kurang dari ${d.minN} orang. Dorong pengisian assessment.</td></tr>`) : ''}</tbody></table></div>`;
+  }
+  function heatTable(list, rowHead, id) {
+    const c = d.current; const cols = [['overall', 'Indeks', null, true], ['rate', 'Partisipasi', null, true]];
+    const groups = [...DIMS.filter((k) => c.dims[k]).map((k) => [k, DIM[k].label, DIM[k].color, ASPECT_FACETS[k].filter((fk) => c.facets?.[fk])]), ['CONTEXT', 'Konteks kerja', CONTEXT.color, ASPECT_FACETS.CONTEXT.filter((fk) => c.facets?.[fk])]];
+    const val = (r, key) => (key === 'overall' ? r.overall : key === 'rate' ? (r.population ? (r.n / r.population) * 100 : null) : key.startsWith('f:') ? r.facets?.[key.slice(2)]?.avg ?? null : r.dims?.[key]?.avg ?? null);
+    const base = { overall: c.overall, rate: c.responseRate, ...Object.fromEntries(DIMS.map((k) => [k, c.dims[k]?.avg])), ...Object.fromEntries(Object.keys(c.facets || {}).map((fk) => [`f:${fk}`, c.facets[fk].avg])) };
+    const head = []; const keys = [];
+    cols.forEach(([k, l]) => { head.push(html`<th class="hm-fix">${l}</th>`); keys.push([k, 'fix']); });
+    for (const [k, l, col, fs] of groups) {
+      const expandable = fs.length > 1 || (k === 'CONTEXT' && fs.length); const open = f.hm.has(k);
+      if (k !== 'CONTEXT') { head.push(html`<th class="hm-a" style="color:${col};border-bottom:3px solid ${col}">${expandable ? html`<button type="button" class="link-btn" data-hm="${k}" aria-expanded="${String(open)}" style="color:${col}">${l} ${open ? '▾' : '▸'}</button>` : l}</th>`); keys.push([k, 'asp']); }
+      else if (fs.length) { head.push(html`<th class="hm-a" style="color:${col};border-bottom:3px solid ${col}"><button type="button" class="link-btn" data-hm="CONTEXT" aria-expanded="${String(open)}" style="color:${col}">Konteks ${open ? '▾' : '▸'}</button></th>`); keys.push(['ctx', 'ctxhead']); }
+      if (expandable && open) fs.forEach((fk) => { head.push(html`<th class="hm-f" style="color:${col}" title="${facetName(fk)}"><span>${facetName(fk)}</span></th>`); keys.push([`f:${fk}`, 'fac']); });
+    }
+    const bg = (dv) => (dv == null ? '' : dv >= 4 ? '#A9E0C4' : dv >= 1.5 ? '#D5F0E2' : dv > -1.5 ? '#F5F7FB' : dv > -4 ? '#FBDDE2' : '#F4B8C3');
+    const cell = (r, [k, kind]) => { if (kind === 'ctxhead') { const v = ASPECT_FACETS.CONTEXT.map((fk) => r.facets?.[fk]?.avg).filter((x) => x != null); const m = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; return html`<td class="hm-a">${m == null ? '—' : f1(m)}</td>`; }
+      const v = r.suppressed ? null : val(r, k); if (v == null) return html`<td class="${kind === 'fac' ? 'hm-f' : ''}" title="Disembunyikan (n kecil)">—</td>`;
+      const style = k === 'rate' ? `background:${v >= f.target ? '#DCEBFB' : '#F5F7FB'}` : `background:${bg(base[k] != null ? v - base[k] : null)}`;
+      return html`<td class="${kind === 'asp' ? 'hm-a' : kind === 'fac' ? 'hm-f' : ''}" style="${style}">${k === 'rate' ? `${f1(v)}%` : f1(v)}</td>`; };
+    const sorted = [...list].sort((a, b) => (a.suppressed - b.suppressed) || ((b.overall ?? -1) - (a.overall ?? -1)));
+    return html`<div class="rk-tools"><span class="xs muted">Klik nama aspek untuk membuka/menutup rinciannya.</span><span class="spacer"></span><div class="seg-mini" role="group" aria-label="Rincian heatmap"><button type="button" data-hmall="open">Buka semua rincian</button><button type="button" data-hmall="close">Tutup semua</button></div></div>
+      <div class="tbl-wrap"><table class="hm" data-hmid="${id}"><thead><tr><th class="hm-ro">${rowHead}</th>${head}</tr></thead><tbody>
+      ${sorted.map((r) => html`<tr><td class="hm-ro"><b>${short(r.name)}</b>${r.suppressed ? html` <span class="xs muted">(n kecil)</span>` : ''}</td>${keys.map((k) => cell(r, k))}</tr>`)}
+      <tr class="hm-avg"><td class="hm-ro">${d.label}</td>${keys.map(([k, kind]) => html`<td>${kind === 'ctxhead' ? '' : base[k] == null ? '' : k === 'rate' ? `${f1(base[k])}%` : f1(base[k])}</td>`)}</tr></tbody></table></div>
+      <div class="hc-mlg"><span><i style="background:#A9E0C4"></i>≥ 4 poin di atas rata-rata</span><span><i style="background:#D5F0E2"></i>sedikit di atas</span><span><i style="background:#F5F7FB;border:1px solid #DCE5F2"></i>setara</span><span><i style="background:#FBDDE2"></i>sedikit di bawah</span><span><i style="background:#F4B8C3"></i>≥ 4 poin di bawah</span><span><i style="background:#DCEBFB"></i>partisipasi ≥ target</span></div>`;
+  }
+  function paneUnit() {
+    const groupOpts = ctr ? ['ro', 'unit', 'uko', 'ukotype', 'jabatan', 'gender', 'age', 'tenure', 'employment'] : ['uko', 'unit', 'ukotype', 'jabatan', 'gender', 'age', 'tenure', 'employment'];
+    const shown = rows.filter((r) => !r.suppressed && r.overall != null);
+    return html`<div class="hc-crumb">${icon('home', 14)} ${q.unit ? html`<button type="button" class="link-btn bold" data-q-reset>${ctr ? 'Seluruh BRI' : 'Seluruh wilayah'}</button> › <b>${d.label}</b>` : html`<b>${d.label}</b>`}
+        <span class="xs muted">— klik titik peta, gelembung, atau baris ranking untuk masuk ke unit; semua diagram ikut menyaring</span><span class="spacer"></span>
+        <label class="small">Rincian per <select data-q="groupBy" style="width:auto">${groupOpts.map((g) => html`<option value="${g}" ${q.groupBy === g ? 'selected' : ''}>${GROUPS[g]}</option>`)}</select></label>
+        <label class="small">Target partisipasi <input data-target type="number" min="10" max="100" value="${f.target}" style="width:70px">%</label></div>
+      ${showMap() ? html`<section class="card" data-cardid="map"><div class="card-head"><div><h3 class="mb0">Peta wilayah Indonesia</h3><p class="xs muted mb0">Titik = kantor wilayah (RO), warna = kategori indeks, besar titik = jumlah pegawai. Jawa & Bali diperbesar di kanan. Kantor Pusat & RAO ada di ranking.</p></div>${tools('map')}</div>
+        <div class="hc-map-grid"><div><div data-map="full"><p class="small muted">Memuat peta…</p></div>${mapLegend()}</div><div><p class="inset-h">🔍 Perbesaran Jawa & Bali</p><div data-map="java"></div>
+          <div class="hc-map-sum"><div><b>${shown.filter((r) => /^RO-/.test(r.id) && r.cat === 'BAIK').length} RO</b>kategori Baik</div><div><b>${shown.filter((r) => /^RO-/.test(r.id) && r.cat !== 'BAIK').length} RO</b>di bawah Baik</div><div><b>${rows.filter((r) => /^RO-/.test(r.id) && (r.suppressed || r.overall == null)).length} RO</b>disembunyikan</div></div></div></div></section>`
+        : !ctr ? html`<section class="card"><div class="card-head"><div><h3 class="mb0">Unit yang perlu dikunjungi</h3><p class="xs muted mb0">Dari kuadran Prioritas pendampingan & partisipasi tinggi–indeks rendah.</p></div></div>${visitList(10)}</section>` : ''}
+      <section class="card" data-cardid="quad"><div class="card-head"><div><h3 class="mb0">Kuadran pencapaian</h3><p class="xs muted mb0">Gelembung diberi kode/nomor (arahkan kursor untuk nama lengkap). Warna = kuadran, besar = jumlah pegawai. Garis putus: target partisipasi ${f.target}% & rata-rata ${d.label}.</p></div>${tools('quad')}</div>
+        <div class="hc-quad-grid"><div>${quadSvg()}</div><div>${quadList()}</div></div></section>
+      <section class="card" data-cardid="units"><div class="card-head"><div><h3 class="mb0">Ranking lengkap</h3><p class="xs muted mb0">Semua ${GROUPS[q.groupBy].toLowerCase()} dengan perubahan dari TW lalu, partisipasi, kategori & tren. Klik baris untuk masuk ke unit.</p></div>${tools('units', false)}</div><div data-rank>${rankTable()}</div></section>
+      <section class="card" data-cardid="heat"><div class="card-head"><div><h3 class="mb0">Heatmap rinci per ${GROUPS[q.groupBy].replace(/^\w/, (x) => x.toLowerCase())}</h3><p class="xs muted mb0">Indeks, partisipasi, 4 aspek & rinciannya, serta konteks kerja. Warna dibanding rata-rata ${d.label}.</p></div>${tools('heat', false)}</div><div data-heat>${heatTable(rows, GROUPS[q.groupBy], 'main')}</div></section>
+      ${d.byJabatan ? html`<section class="card" data-cardid="heatj"><div class="card-head"><div><h3 class="mb0">Heatmap per kelompok jabatan</h3><p class="xs muted mb0">Pelaksana ≤ 9 · Supervisor/Junior Manager 10–12 · Manager 13–14 · Senior Manager ke atas ≥ 15 (job grade).</p></div>${tools('heatj', false)}</div><div data-heatj>${heatTable(d.byJabatan, 'Kelompok jabatan', 'jab')}</div></section>` : ''}`;
+  }
+
+  // ----- Program & Mood -----
+  function paneProgram() {
+    const pr = d.programTrend.programs; const mx = Math.max(1, ...pr.map((p) => p.total));
+    return html`<div class="grid g2">
+        <section class="card" data-cardid="programs"><div class="card-head"><div><h3 class="mb0">Program paling banyak diikuti</h3><p class="xs muted mb0">Peserta unik 6 bulan · warna = aspek · garis kecil = tren bulanan (bulan &lt; ${d.minN} peserta tidak ditampilkan).</p></div>${tools('programs', false)}</div>
+          ${pr.length ? html`<div class="hc-pb">${pr.map((p) => html`<div class="pb"><div class="pb-l"><span class="qdot" style="background:${DIM[p.dimension]?.color || '#8A97B5'}"></span>${p.name}</div><div class="pb-t"><i style="width:${(p.total / mx) * 100}%;background:${DIM[p.dimension]?.color || '#8A97B5'}"></i></div><b>${fmtNum(p.total, 0)}</b><span class="pb-s">${spark(p.series, DIM[p.dimension]?.color || '#8A97B5', 64, 22)}</span></div>`)}</div>` : empty('Belum ada program dengan peserta yang cukup.')}</section>
+        <section class="card" data-cardid="funnel"><div class="card-head"><div><h3 class="mb0">Perjalanan peserta kegiatan</h3><p class="xs muted mb0">Semua kegiatan 90 hari terakhir dalam cakupan ini (hitungan pendaftaran).</p></div>${tools('funnel')}</div>
+          ${d.eventFunnel ? funnel(d.eventFunnel) : empty(`Pendaftaran kegiatan 90 hari terakhir belum mencapai ${d.minN}.`, '📅')}</section></div>
+      <section class="card" data-cardid="mood"><div class="card-head"><div><h3 class="mb0">Tren mood mingguan</h3><p class="xs muted mb0">Proporsi check-in suasana hati 12 minggu terakhir · minggu dengan &lt; ${d.minN} pegawai tidak ditampilkan · "Cerah" makin lebar = suasana hati membaik.</p></div>${tools('mood')}</div>${moodArea(d.mood)}</section>
+      ${d.hsc ? html`<section class="card"><div class="card-head"><h3 class="mb0">Layanan tindak lanjut HSC</h3><span class="xs muted">total nasional, tanpa identitas</span></div><div class="grid g3"><div class="stat"><div class="l">Rujukan</div><div class="v">${fmtNum(d.hsc.total, 0)}</div></div><div class="stat"><div class="l">Kepatuhan SLA kontak</div><div class="v">${d.hsc.slaPct == null ? '—' : `${f1(d.hsc.slaPct)}%`}</div></div><div class="small muted">Rincian individu hanya dapat dilihat konselor HSC atas persetujuan pegawai.</div></div></section>` : ''}
+      ${d.programImpact ? html`<section class="card hc-impact" data-cardid="impact"><span class="hc-tag">🔒 Khusus Super Admin (CTR)</span><div class="card-head"><div><h3 class="mb0">Peserta vs bukan peserta program</h3><p class="xs muted mb0">Rata-rata skor aspek program pada ${d.tw.label}, pegawai yang pernah ikut vs belum. Agregat, minimal ${d.minN} orang per kelompok. Hanya untuk evaluasi program — bukan penilaian kinerja, dan bukan bukti sebab-akibat.</p></div>${tools('impact', false)}</div>
+        ${d.programImpact.length ? html`<div class="grid g3">${d.programImpact.map((p) => { const col = DIM[p.dimension]?.color || '#0A7BD8'; const dv = p.participants.avg - p.others.avg;
+          return html`<div class="hc-cmp"><div class="small bold">${p.name}</div><div class="xs muted">skor ${DIM[p.dimension]?.label || p.dimension} · selisih <b class="${dcls(dv)}">${dv >= 0 ? '+' : ''}${f1(dv)}</b></div>
+            <div class="hc-cmp-r"><span>Peserta</span><div class="pb-t"><i style="width:${p.participants.avg}%;background:${col}"></i></div><b>${f1(p.participants.avg)}</b></div><div class="xs muted">n = ${fmtNum(p.participants.n, 0)}</div>
+            <div class="hc-cmp-r"><span>Belum ikut</span><div class="pb-t"><i style="width:${p.others.avg}%;background:#C9D3E6"></i></div><b>${f1(p.others.avg)}</b></div><div class="xs muted">n = ${fmtNum(p.others.n, 0)}</div></div>`; })}</div>` : empty('Belum ada program dengan dua kelompok yang memenuhi batas anonimitas.')}</section>` : ''}`;
+  }
+
+  // ----- peta (dimuat asinkron) -----
+  async function drawMaps() {
+    if (!showMap()) return; geo = geo || await loadMap(); const t = tab;
+    const put = (sel, s) => { const el = $(`[data-map="${sel}"]`, view); if (el && tab === t) el.innerHTML = String(s); };
+    if (!geo) { put('compact', html`<p class="small muted">Peta tidak dapat dimuat.</p>`); put('full', html`<p class="small muted">Peta tidak dapat dimuat.</p>`); return; }
+    put('compact', indoMap(geo, rows, colOf, true)); put('full', indoMap(geo, rows, colOf, false)); put('java', javaInset(geo, rows, colOf));
+  }
+
+  // ----- data unduhan -----
+  function registerExports() {
+    const c = d.current; Object.keys(exportsReg).forEach((k) => delete exportsReg[k]);
+    const cmpL = `Skor ${d.compare?.tw.label || 'TW sebelumnya'}`;
+    exportsReg.kpi = { title: 'Ringkasan KPI', rows: [['Indikator', 'Nilai'], ['Indeks wellbeing', c.overall], ...kpis().map(([l, v]) => [l, v])] };
+    exportsReg.story = { title: 'Cerita dari data', rows: [['Cerita'], ...storyFacts(d, rows, f.target).map(([, t]) => [txt(t)])] };
+    const ovRow = (name, kind, x, p) => [name, kind, x.avg, x.pct.BAIK, x.pct.PENGUATAN, x.pct.DUKUNGAN, p ?? '', p != null ? Math.round((x.avg - p) * 10) / 10 : ''];
+    exportsReg.overall = { title: 'Hasil keseluruhan', rows: [['Aspek / rincian', 'Jenis', 'Skor', '% Baik', '% Perlu Penguatan', '% Perlu Dukungan', cmpL, 'Selisih'],
+      ...[...DIMS, 'CONTEXT'].flatMap((k) => [...(k !== 'CONTEXT' && c.dims[k] ? [ovRow(DIM[k].happy, 'Aspek', c.dims[k], d.compare?.dims[k]?.avg)] : []),
+        ...ASPECT_FACETS[k].filter((fk) => c.facets?.[fk]).map((fk) => ovRow(`${k === 'CONTEXT' ? 'Konteks kerja › ' : '   '}${facetName(fk)}`, k === 'CONTEXT' ? 'Konteks kerja' : 'Rincian', c.facets[fk], d.compare?.facets?.[fk]?.avg))])] };
+    exportsReg.dist = { title: 'Sebaran kategori', svg: '[data-cardid="dist"] svg', rows: [['Aspek', '% Perlu Dukungan', '% Perlu Penguatan', '% Baik'], ...DIMS.filter((k) => c.dims[k]).map((k) => [DIM[k].happy, c.dims[k].pct.DUKUNGAN, c.dims[k].pct.PENGUATAN, c.dims[k].pct.BAIK])] };
+    exportsReg.facets = { title: 'Rincian aspek', rows: [['Rincian', cmpL, `Skor ${d.tw.label}`], ...Object.keys(c.facets || {}).map((fk) => [facetName(fk), d.compare?.facets?.[fk]?.avg ?? '', c.facets[fk].avg])] };
+    exportsReg.trend = { title: 'Tren aspek per TW', svg: '[data-trendbox] svg', rows: [['TW', 'Periode', 'Indeks', ...DIMS.map((k) => DIM[k].label)], ...d.twTrend.map((t) => [t.tw, t.periodLabel, t.overall ?? '', ...DIMS.map((k) => t.dims[k] ?? '')])] };
+    exportsReg.movers = { title: 'Paling naik & turun', svg: '[data-cardid="movers"] svg', rows: [['Unit', cmpL, `Skor ${d.tw.label}`, 'Selisih'], ...rows.filter((r) => r.d != null).sort((a, b) => b.d - a.d).map((r) => [r.name, r.prev, r.overall, Math.round(r.d * 10) / 10])] };
+    exportsReg.map = { title: 'Peta wilayah', svg: '[data-map="full"] svg', rows: [['Kantor wilayah', 'Indeks', 'Partisipasi %', 'Kategori'], ...rows.filter((r) => /^RO-/.test(r.id)).map((r) => [r.name, r.suppressed ? '' : r.overall, r.suppressed ? '' : Math.round(r.rate * 10) / 10, r.suppressed ? 'Disembunyikan' : CATL[r.cat] || ''])] };
+    exportsReg.quad = { title: 'Kuadran unit', svg: '[data-cardid="quad"] svg', rows: [['Unit', 'Partisipasi %', 'Indeks', 'Kuadran'], ...rows.filter((r) => r.quad).map((r) => [r.name, Math.round(r.rate * 10) / 10, r.overall, QUAD[r.quad][0]])] };
+    exportsReg.units = { title: 'Ranking unit', rows: [['Unit', 'Populasi', 'Responden', 'Partisipasi %', 'Indeks', cmpL, 'Selisih', ...DIMS.map((k) => DIM[k].label), 'Kategori'], ...rows.map((r) => [r.name, r.population, r.suppressed ? '' : r.n, r.suppressed ? '' : Math.round(r.rate * 10) / 10, r.suppressed ? '' : r.overall, r.prev ?? '', r.d != null ? Math.round(r.d * 10) / 10 : '', ...DIMS.map((k) => (r.suppressed ? '' : r.dims?.[k]?.avg ?? '')), r.suppressed ? 'Disembunyikan' : CATL[r.cat] || ''])] };
+    const fk = Object.keys(c.facets || {}); const hrows = (list) => list.map((r) => [r.name, r.suppressed ? '' : r.n, r.suppressed ? '' : r.overall, ...DIMS.map((k) => (r.suppressed ? '' : r.dims?.[k]?.avg ?? '')), ...fk.map((x) => (r.suppressed ? '' : r.facets?.[x]?.avg ?? ''))]);
+    const hhead = (h) => [h, 'n', 'Indeks', ...DIMS.map((k) => DIM[k].label), ...fk.map(facetName)];
+    exportsReg.heat = { title: 'Heatmap', rows: [hhead(GROUPS[q.groupBy]), [d.label, c.n, c.overall, ...DIMS.map((k) => c.dims[k]?.avg ?? ''), ...fk.map((x) => c.facets[x].avg)], ...hrows(rows)] };
+    if (d.byJabatan) exportsReg.heatj = { title: 'Heatmap kelompok jabatan', rows: [hhead('Kelompok jabatan'), ...hrows(d.byJabatan)] };
+    exportsReg.programs = { title: 'Program terpopuler', rows: [['Program', 'Aspek', 'Total peserta', ...d.programTrend.months], ...d.programTrend.programs.map((p) => [p.name, DIM[p.dimension]?.label || '', p.total, ...p.series.map((v) => v ?? '')])] };
+    if (d.eventFunnel) exportsReg.funnel = { title: 'Corong kegiatan', svg: '[data-cardid="funnel"] svg', rows: [['Tahap', 'Jumlah'], ['Mendaftar', d.eventFunnel.registered], ['Hadir', d.eventFunnel.attended ?? ''], ['Memberi ulasan', d.eventFunnel.reviewed ?? '']] };
+    exportsReg.mood = { title: 'Tren mood', svg: '[data-cardid="mood"] svg', rows: [['Minggu', ...MOOD_KEYS.map((k) => MOODS[k].label + ' %')], ...d.mood.map((m) => [m.week, ...MOOD_KEYS.map((k) => (m.suppressed ? '' : m.pct[k] || 0))])] };
+    if (d.programImpact) exportsReg.impact = { title: 'Peserta vs bukan peserta', rows: [['Program', 'Aspek', 'Skor peserta', 'n peserta', 'Skor belum ikut', 'n belum ikut'], ...d.programImpact.map((p) => [p.name, DIM[p.dimension]?.label || p.dimension, p.participants.avg, p.participants.n, p.others.avg, p.others.n])] };
+  }
+  async function svgPng(svgEl, name) {
+    const vb = svgEl.viewBox.baseVal; const w = Math.round(vb?.width || svgEl.clientWidth), h = Math.round(vb?.height || svgEl.clientHeight); const k = 2;
+    const clone = svgEl.cloneNode(true); clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); clone.setAttribute('width', w); clone.setAttribute('height', h);
+    clone.setAttribute('style', 'font-family:Plus Jakarta Sans,Segoe UI,Arial,sans-serif');
+    const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    await img.decode();
+    const out = document.createElement('canvas'); out.width = w * k; out.height = (h + 40) * k; const g = out.getContext('2d'); g.scale(k, k);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h + 40); g.fillStyle = '#14254A'; g.font = 'bold 15px sans-serif'; g.fillText(name, 10, 24); g.drawImage(img, 0, 40, w, h);
+    out.toBlob((bl) => saveFile(bl, `${name}.png`));
+  }
+
+  // ----- interaksi -----
+  const setTab = (k) => { tab = k; try { sessionStorage.setItem(PRESENT_KEY, k); } catch { /* */ } $$('[data-tab]', view).forEach((b) => { const on2 = b.dataset.tab === k; b.classList.toggle('on', on2); if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', String(on2)); }); paintTab(); };
+  on(view, 'click', '[data-tab]', (e, b) => { setTab(b.dataset.tab); if (b.closest('[data-pane]')) view.querySelector('.hc-tabs')?.scrollIntoView({ block: 'nearest' }); });
+  on(view, 'change', '[data-src]', (e, s) => { const h = `#/${cfg.view}/dashboard`; location.hash = s.value === 'sys' ? h : `${h}?src=pilot&id=${Number(s.value)}`; });
+  on(view, 'change', '[data-q]', async (e, s) => {
+    const before = { ...q }; q[s.dataset.q] = s.value; if (s.dataset.q === 'unit' && s.value && q.groupBy === 'ro') q.groupBy = 'uko';
+    try { await load(); } catch (ex) { toast(ex.message, 'error'); Object.assign(q, before); render(); }
+  });
+  on(view, 'click', '[data-q-reset]', async () => { q.unit = ''; q.groupBy = ctr ? 'ro' : 'uko'; try { await load(); } catch (ex) { toast(ex.message, 'error'); } });
+  on(view, 'click', '.hc-pick', async (e, el) => {
+    const id = el.dataset.pick; if (!id || !picks.has(id)) { if (id) toast('Unit ini tidak dapat dibuka lebih rinci dari dashboard ini.', 'info'); return; }
+    const before = { ...q }; q.unit = id; if (q.groupBy === 'ro') q.groupBy = 'uko';
+    try { await load(); view.querySelector('.hc-tabs')?.scrollIntoView({ block: 'nearest' }); } catch (ex) { toast(ex.message, 'error'); Object.assign(q, before); render(); }
+  });
+  on(view, 'click', '[data-trend]', (e, b) => { f.trend = b.dataset.trend; $$('[data-trend]', view).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); $('[data-trendbox]', view).innerHTML = String(trendChart(d.twTrend, cut(), f.trend)); });
+  on(view, 'click', '[data-rk]', (e, b) => { f.rk = b.dataset.rk; $('[data-rank]', view).innerHTML = String(rankTable()); });
+  on(view, 'change', '[data-sort]', (e, s) => { f.sort = s.value; $('[data-rank]', view).innerHTML = String(rankTable()); });
+  on(view, 'input', '[data-find]', (e, s) => { f.find = s.value; const pos = s.selectionStart; $('[data-rank]', view).innerHTML = String(rankTable()); const n2 = $('[data-find]', view); n2.focus(); n2.setSelectionRange(pos, pos); });
+  on(view, 'change', '[data-target]', (e, s) => { f.target = Math.min(100, Math.max(10, Number(s.value) || 80)); rows = rowsOf(); paintTab(); });
+  const repaintHeat = () => { const a = $('[data-heat]', view); if (a) a.innerHTML = String(heatTable(rows, GROUPS[q.groupBy], 'main')); const b = $('[data-heatj]', view); if (b && d.byJabatan) b.innerHTML = String(heatTable(d.byJabatan, 'Kelompok jabatan', 'jab')); };
+  on(view, 'click', '[data-hm]', (e, b) => { const k = b.dataset.hm; if (f.hm.has(k)) f.hm.delete(k); else f.hm.add(k); repaintHeat(); });
+  on(view, 'click', '[data-hmall]', (e, b) => { f.hm = b.dataset.hmall === 'open' ? new Set([...DIMS, 'CONTEXT']) : new Set(); repaintHeat(); });
+  on(view, 'click', '[data-present]', async () => { const el = view.querySelector('.hc'); try { if (document.fullscreenElement) await document.exitFullscreen(); else { await el.requestFullscreen(); } } catch { el.classList.toggle('present'); } });
+  document.addEventListener('fullscreenchange', () => view.querySelector('.hc')?.classList.toggle('present', !!document.fullscreenElement && document.fullscreenElement === view.querySelector('.hc')));
+  on(view, 'click', '[data-dl]', async (e, b) => {
+    e.stopPropagation(); const x = exportsReg[b.dataset.card]; if (!x) return;
+    const name = `${x.title} - ${d.label} - ${d.tw.label}`.replace(/[\\/:*?"<>|]+/g, '-');
+    if (b.dataset.dl === 'png') { const el = x.svg && $(x.svg, view); if (!el) { toast('Diagram belum siap.', 'info'); return; } try { await svgPng(el, name); } catch { toast('Gambar tidak dapat dibuat di peramban ini. Gunakan CSV.', 'error'); } return; }
+    if (b.dataset.dl === 'csv') { saveFile(new Blob([csv(x.rows)], { type: 'text/csv;charset=utf-8' }), `${name}.csv`); api.post('/api/analytics/export-log', { card: b.dataset.card, view: q.view }).catch(() => {}); return; }
+    try { await navigator.clipboard.writeText(tsv(x.rows)); toast('Data disalin — tempel ke Excel/PowerPoint.', 'success'); } catch { toast('Peramban tidak mengizinkan salin otomatis. Gunakan CSV.', 'error'); }
+  });
+  on(view, 'click', '[data-xlsx]', async () => {
+    const sheets = Object.entries(exportsReg).map(([, x]) => ({ name: x.title.slice(0, 31), header: true, rows: x.rows, widths: x.rows[0].map((_, i) => (i === 0 ? 40 : 16)) }));
+    sheets.unshift({ name: 'Info', rows: [['Dashboard Wellbeing'], ['Cakupan', d.label], ['Triwulan', d.tw.label], ['Periode assessment', d.periodLabel], ['Pembanding', d.compare ? `${d.compare.tw.label} (${d.compare.periodLabel})` : '-'], ['Catatan', `Data agregat; kelompok < ${d.minN} orang disembunyikan. Tidak untuk penilaian kinerja.`]], widths: [22, 70], titleRows: [0] });
+    saveFile(new Blob([await writeXlsx(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Dashboard-Wellbeing-${d.label}-${d.tw.label}.xlsx`.replace(/\s+/g, '-'));
+    api.post('/api/analytics/export-log', { card: 'xlsx', view: q.view }).catch(() => {});
+  });
+  await load().catch((e) => { view.innerHTML = String(html`<div class="card"><div class="alert danger">${icon('lock')}<div>${e.message}</div></div></div>`); });
+}

@@ -284,8 +284,37 @@ function story(o) {
     .map((g) => ({ name: g.name, dimension: g.dimension, total: g.users.size, series: months.map((m) => { const n = g.months.get(m.key)?.size || 0; return n >= minN ? n : null; }) })).filter((g) => g.series.some((v) => v != null));
   return { label: o.label, minN, tw, tws, period, periodLabel: R.periodLabel(period), current: cur, byJabatan,
     compare: prev ? { tw: prevTw, period: prevPeriod, periodLabel: R.periodLabel(prevPeriod), overall: prev.overall, n: prev.n, dims: prev.dims, facets: prev.facets } : null,
+    eventFunnel: eventFunnel(ids, minN), programImpact: o.withImpact && !cur.suppressed ? programImpact(all.filter((r) => r.period === period), minN) : null,
     twTrend, programTrend: { months: months.map((m) => m.label), programs }, mood: cur.suppressed ? moodWeekly(ids, 12) : moodWeekly(ids, 12),
     cutoffs: { baik: params.num('cutoff_baik'), penguatan: params.num('cutoff_penguatan') } };
+}
+
+/** Corong kegiatan 90 hari terakhir (hitungan agregat): mendaftar → hadir → memberi ulasan. Tahap < minN → null. */
+function eventFunnel(ids, minN) {
+  const set = new Set(ids); const now = params.now(); const since = new Date(+now - 90 * 864e5).toISOString();
+  const rows = db.all("SELECT r.user_id, r.status, r.checkin_at, r.feedback_rating FROM event_regs r JOIN events e ON e.id=r.event_id WHERE e.start_at>=? AND e.start_at<=? AND r.status<>'BATAL'", since, now.toISOString()).filter((r) => set.has(r.user_id));
+  const n = (x) => (x >= minN ? x : null);
+  if (rows.length < minN) return null;
+  return { registered: rows.length, attended: n(rows.filter((r) => r.checkin_at || r.status === 'HADIR').length), reviewed: n(rows.filter((r) => r.feedback_rating != null).length) };
+}
+
+/**
+ * Evaluasi program (khusus CTR): rata-rata skor aspek program antara pegawai yang pernah ikut vs belum, pada periode terpilih.
+ * Hanya agregat; kedua kelompok wajib ≥ minN (supresi komplementer). Bukan untuk penilaian kinerja.
+ */
+function programImpact(curRows, minN) {
+  const byUser = new Map(curRows.map((r) => [r.user_id, r]));
+  const progs = new Map();
+  for (const r of db.all('SELECT DISTINCT p.user_id, pr.id, pr.name, pr.dimension FROM participations p JOIN programs pr ON pr.id=p.program_id WHERE pr.dimension IS NOT NULL')) {
+    if (!byUser.has(r.user_id)) continue;
+    if (!progs.has(r.id)) progs.set(r.id, { name: r.name, dimension: r.dimension, users: new Set() });
+    progs.get(r.id).users.add(r.user_id);
+  }
+  const avg = (list, dim) => { const v = list.map((r) => r.dims[dim]?.score).filter((x) => x != null); return v.length ? { n: v.length, avg: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 } : { n: 0, avg: null }; };
+  return [...progs.values()].map((g) => {
+    const a = avg([...g.users].map((id) => byUser.get(id)), g.dimension); const b = avg(curRows.filter((r) => !g.users.has(r.user_id)), g.dimension);
+    return a.n >= minN && b.n >= minN ? { name: g.name, dimension: g.dimension, participants: a, others: b } : null;
+  }).filter(Boolean).sort((x, y) => y.participants.n - x.participants.n).slice(0, 6);
 }
 
 /** Kondisi kritis per unit untuk notifikasi intervensi (agregat, tanpa identitas). */

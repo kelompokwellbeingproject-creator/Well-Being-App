@@ -110,3 +110,6 @@ Tujuan: satu pola yang sama untuk semua peran, tanpa menu bertingkat.
 - "Aktivitas Saya" jadi 4 item: *Booking & kegiatan saya* dipindah ke dalam Kalender (pintasan di atas kalender).
 - **Semua fitur:** satu kelompok per aspek (Pusat aspek + fitur unggulannya), tanpa kelompok campuran dan tanpa tautan ganda.
 - **Admin RO & Super Admin:** menu *Program Inisiatif* dan *Konten* dilebur ke **Program & Kegiatan** sebagai tab: Kalender · Program · Komunitas · Talks & SoBat · Konten (khusus CTR) · Umpan Balik · Siaran. Penetapan pengurus/Humas komunitas ada di tab Komunitas (tombol *Pengurus*, khusus CTR). Rute lama `#/ctr/initiatives` dan `#/ctr/content` tetap berfungsi (dialihkan ke tab terkait).
+
+### Dashboard HC 4 tab (Admin RO & Super Admin)
+Ringkasan · Aspek · Unit kerja · Program & Mood dengan bilah filter menempel. Diagram dibuat sebagai SVG ringan (gauge, sparkline, diverging bar, dumbbell, slope, peta Indonesia, kuadran gelembung, corong, area mood) tanpa pustaka baru dan aman CSP. Warna kategori tetap Baik #1E8E5A · Penguatan #E9A93A · Dukungan #C93C3C; warna aspek mengikuti maskot. Label diletakkan langsung di ujung garis/titik (tanpa legenda terpisah bila memungkinkan). Di layar ≤ 720 px kartu tersusun 1 kolom dan tabel lebar bergulir di dalam kartu. Rincian di [13-dashboard-bercerita.md](13-dashboard-bercerita.md).
