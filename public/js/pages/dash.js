@@ -293,9 +293,9 @@ async function dashboard(view, cfg) {
 }
 
 export const unitDash = (view) => dashboard(view, { view: 'unit', intro: html`<div class="alert">${icon('users')}<div><b>Wellbeing Unit — ${state.me.user.leads_unit_name}</b><br><span class="small">Sebagai atasan, Anda hanya melihat data <b>agregat</b> unit kerja yang Anda pimpin. Hasil individu tidak pernah ditampilkan kepada atasan.</span></div></div>` });
-// Admin RO & Super Admin: Dashboard HC 4 tab (hcdash.js). Sumber "Hasil piloting" tetap memakai pilot.js; atasan tetap memakai dashboard() di atas.
-export const roDash = async (view, params, query = {}) => (query.src === 'pilot' ? (await import('./pilot.js')).pilotDash(view, params, query, { embed: true, role: 'ro' }) : (await import('./hcdash.js')).hcDash(view, { view: 'ro' }));
-export const ctrDash = async (view, params, query = {}) => (query.src === 'pilot' ? (await import('./pilot.js')).pilotDash(view, params, query, { embed: true }) : (await import('./hcdash.js')).hcDash(view, { view: 'ctr' }));
+// Admin RO & Super Admin: Dashboard HC 4 tab (hcdash.js) untuk kedua sumber data; atasan tetap memakai dashboard() di atas. #/ctr/pilot (Instrumen & Riset) tetap pilot.js.
+export const roDash = async (view, params, query = {}) => (await import('./hcdash.js')).hcDash(view, query.src === 'pilot' ? { view: 'ro', pilot: Number(query.id) || null } : { view: 'ro' });
+export const ctrDash = async (view, params, query = {}) => (await import('./hcdash.js')).hcDash(view, query.src === 'pilot' ? { view: 'ctr', pilot: Number(query.id) || null } : { view: 'ctr' });
 
 // ================= Beranda admin (CTR / Admin RO) =================
 export async function adminHome(view) {

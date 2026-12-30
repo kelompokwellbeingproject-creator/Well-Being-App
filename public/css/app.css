@@ -1318,3 +1318,6 @@ table.hm tr.hm-avg td { border-top: 2px solid #14254A; font-weight: 800; backgro
 }
 @media (max-width: 600px) { .hc .grid.g4 { grid-template-columns: 1fr; } .hc .grid > * { min-width: 0; } }
 .pb-s { width: 64px; display: inline-flex; } @media (max-width: 720px) { .pb .pb-s { display: none; } }
+.hc-map-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.hc-map-foot .hc-map-sum { margin-top: 8px; min-width: 300px; }
+.hc-sym { margin-top: -6px; }
