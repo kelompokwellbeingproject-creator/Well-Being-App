@@ -41,9 +41,10 @@ const CITY = { klaten: [-7.71, 110.6], kepanjen: [-8.13, 112.57], masamba: [-2.5
   padang: [-0.95, 100.35], banjarmasin: [-3.32, 114.59], manado: [1.47, 124.84], jayapura: [-2.53, 140.72], lampung: [-5.43, 105.26], pontianak: [-0.03, 109.33], balikpapan: [-1.24, 116.85], samarinda: [-0.5, 117.15],
   ambon: [-3.7, 128.18], mataram: [-8.58, 116.12], kendari: [-3.97, 122.51], palu: [-0.9, 119.87], jambi: [-1.61, 103.61], bengkulu: [-3.8, 102.27], bandaaceh: [5.55, 95.32], batam: [1.13, 104.05], bogor: [-6.6, 106.8],
   bekasi: [-6.24, 107.0], depok: [-6.4, 106.82], cirebon: [-6.71, 108.55], tasikmalaya: [-7.33, 108.22], surakarta: [-7.57, 110.82], solo: [-7.57, 110.82], kediri: [-7.82, 112.01], jember: [-8.17, 113.7], sorong: [-0.88, 131.25] };
+const KP_GEO = [-6.21, 106.82]; // Kantor Pusat BRI (Jakarta) — unit tipe "Kantor Pusat / Divisi"
 const CITY_KEYS = Object.keys(CITY).sort((a, b) => b.length - a.length);
 /** [lat, lon] untuk baris peta: kantor wilayah (RO-xxx) atau unit piloting yang namanya memuat nama kota; null bila tidak dikenal. */
-const geoOf = (r) => { const c = codeOf(r); if (c && GEO[c]) return GEO[c]; if (!r.pilotUnit) return null; const nm = String(r.name).toLowerCase().replace(/^(bo|kc|kcp|kanca|bri unit)\s+/, '').replace(/[^a-z]/g, ''); const k = nm && CITY_KEYS.find((x) => nm.includes(x)); return k ? CITY[k] : null; };
+const geoOf = (r) => { const c = codeOf(r); if (c && GEO[c]) return GEO[c]; if (!r.pilotUnit) return null; if (/kantor pusat|divisi/i.test(r.type || '')) return KP_GEO; const nm = String(r.name).toLowerCase().replace(/^(bo|kc|kcp|kanca|bri unit)\s+/, '').replace(/[^a-z]/g, ''); const k = nm && CITY_KEYS.find((x) => nm.includes(x)); return k ? CITY[k] : null; };
 const JAVA = new Set(['JKT1', 'JKT2', 'JKT3', 'BDG', 'SMG', 'YOG', 'SBY', 'MLG', 'DPS']);
 const PRESENT_KEY = 'wb-hc-tab';
 
@@ -145,7 +146,9 @@ function marker(r, x, y, k, colOf) {
 }
 function indoMap(geo, rows, colOf, compact) {
   const W = 1000; const { P, H } = proj(94.6, 141.4, -11.2, 6.6, W);
-  const pts = rows.map((r) => [r, geoOf(r)]).filter(([, g]) => g).map(([r, g]) => [r, codeOf(r) || r.id, ...P(g[1], g[0])]);
+  const seen = {}; // unit di titik yang sama (mis. beberapa divisi Kantor Pusat) digeser sedikit agar semuanya terlihat
+  const pts = rows.map((r) => [r, geoOf(r)]).filter(([, g]) => g).map(([r, g]) => { const [x, y] = P(g[1], g[0]); const key = g.join(','); const i = (seen[key] = (seen[key] ?? -1) + 1); const a = i * 2.4; const dd = i ? (compact ? 14 : 9) : 0;
+    return [r, codeOf(r) || r.id, x + dd * Math.cos(a), y + dd * Math.sin(a)]; });
   // Unit piloting: hanya 5 unit dengan indeks terendah yang diberi label (lainnya lewat tooltip) agar peta tetap bersih.
   const pilotLbl = new Set(pts.filter(([r]) => r.pilotUnit && r.overall != null).sort((a, b) => a[0].overall - b[0].overall).slice(0, 5).map(([r]) => r.id));
   // Label di luar pulau: wilayah Jawa & Bali disebar ke laut utara/selatan dengan garis penunjuk agar tidak bertumpuk.
@@ -423,9 +426,9 @@ export async function hcDash(view, cfg) {
         <span class="xs muted hide-sm">· klik titik, gelembung, atau baris untuk masuk ke unit</span><span class="spacer"></span>
         <label class="small">Rincian per <select data-q="groupBy" style="width:auto">${groupOpts.map((g) => html`<option value="${g}" ${q.groupBy === g ? 'selected' : ''}>${GROUPS[g]}</option>`)}</select></label>
         <label class="small">Target partisipasi <input data-target type="number" min="10" max="100" value="${f.target}" style="width:70px">%</label></div>`}
-      ${showMap() ? html`<section class="card" data-cardid="map"><div class="card-head"><div><h3 class="mb0">Peta wilayah Indonesia</h3><p class="xs muted mb0">${P ? html`Titik = unit kerja piloting (lokasi kota), besar = jumlah responden. Label = 5 unit dengan indeks terendah.` : 'Titik = kantor wilayah (RO). Kantor Pusat & RAO ada di ranking.'}</p></div>${tools('map')}</div>
+      ${showMap() ? html`<section class="card" data-cardid="map"><div class="card-head"><div><h3 class="mb0">Peta wilayah Indonesia</h3><p class="xs muted mb0">${P ? html`Titik = unit kerja piloting (lokasi kota; divisi Kantor Pusat di Jakarta), besar = jumlah responden. Label = 5 unit dengan indeks terendah.` : 'Titik = kantor wilayah (RO). Kantor Pusat & RAO ada di ranking.'}</p></div>${tools('map')}</div>
         <div data-map="full"><p class="small muted">Memuat peta…</p></div>
-        <div class="hc-map-foot">${mapLegend()}<div class="hc-map-sum"><div><b>${roN((r) => !r.suppressed && r.cat === 'BAIK')}</b>${U} Baik</div><div><b>${roN((r) => !r.suppressed && r.overall != null && r.cat !== 'BAIK')}</b>${U} di bawah Baik</div><div><b>${P ? offMap.length : roN((r) => r.suppressed || r.overall == null)}</b>${P ? 'unit di luar peta' : 'RO disembunyikan'}</div></div></div>${offMap.length ? html`<p class="xs muted mb0">Belum terpetakan (nama unit tanpa nama kota): ${offMap.join(', ')}.</p>` : ''}</section>`
+        <div class="hc-map-foot">${mapLegend()}<div class="hc-map-sum"><div><b>${roN((r) => !r.suppressed && r.cat === 'BAIK')}</b>${U} Baik</div><div><b>${roN((r) => !r.suppressed && r.overall != null && r.cat !== 'BAIK')}</b>${U} di bawah Baik</div><div><b>${P ? offMap.length : roN((r) => r.suppressed || r.overall == null)}</b>${P ? 'unit di luar peta' : 'RO disembunyikan'}</div></div></div>${offMap.length ? html`<p class="xs muted mb0">Belum terpetakan (lokasi tidak diketahui): ${offMap.join(', ')}.</p>` : ''}</section>`
         : !ctr && !P ? html`<section class="card"><div class="card-head"><h3 class="mb0">Unit yang perlu dikunjungi</h3></div>${visitList(10)}</section>` : ''}
       <section class="card" data-cardid="quad"><div class="card-head"><div><h3 class="mb0">Kuadran ${P ? 'unit kerja' : 'pencapaian'}</h3><p class="xs muted mb0">${P ? 'Garis putus = rata-rata piloting.' : html`Garis putus = target partisipasi ${f.target}% & rata-rata indeks.`} Besar gelembung = jumlah ${P ? 'responden' : 'pegawai'}.</p></div>${tools('quad')}</div>
         <div class="hc-quad-grid"><div>${quadSvg()}</div><div>${quadList()}</div></div></section>
