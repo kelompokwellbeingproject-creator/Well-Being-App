@@ -72,3 +72,4 @@ Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) u
 - [docs/12-instrumen-riset.md](docs/12-instrumen-riset.md) — Instrumen & Riset: format Excel kuesioner, survei, piloting, parameter
 - [docs/13-dashboard-bercerita.md](docs/13-dashboard-bercerita.md) — dashboard bercerita & beranda admin
 - [docs/14-hasil-piloting.md](docs/14-hasil-piloting.md) — hasil piloting → instrumen WBA-34/WB-MINI & dashboard hasil piloting
+- [docs/16-laporan-pemeliharaan-2026-12-31.md](docs/16-laporan-pemeliharaan-2026-12-31.md) — laporan pemeliharaan 31 Desember 2026

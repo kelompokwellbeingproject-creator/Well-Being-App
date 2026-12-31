@@ -30,7 +30,7 @@ const once = (userId, programCode, activity, ref) => {
   const p = db.get('SELECT id FROM programs WHERE code=?', programCode);
   if (!db.get('SELECT 1 FROM participations WHERE user_id=? AND program_id IS ? AND activity=? AND ref IS ?', userId, p?.id ?? null, activity, ref)) logPart(userId, programCode, activity, ref);
 };
-const json = (s, d = null) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+const json = (s, d = null) => { if (s && typeof s === 'object') return s; try { return s ? JSON.parse(s) : d; } catch { return d; } }; // req.user.prefs sudah berupa objek
 const P = (k) => params.num(k);
 
 // Seluruh fitur di sini adalah fitur wellbeing pribadi → akun FUNGSIONAL tidak boleh mengakses.
@@ -100,6 +100,7 @@ router.post('/donor/:id/register', (req, res) => {
   if (!slot) return bad(res, 'Pilih jam donor yang tersedia.');
   if (new Date(slot.start_at) < now()) return bad(res, 'Jam tersebut sudah lewat. Pilih jam lain.');
   try {
+    if (db.get("SELECT 1 FROM event_regs WHERE event_id=? AND user_id=? AND status='HADIR'", e.id, req.user.id)) throw err('Kehadiran donormu sudah tercatat.', 409);
     db.tx(() => {
       const used = db.get("SELECT count(*) c FROM event_regs WHERE slot_id=? AND status!='BATAL' AND user_id!=?", slot.id, req.user.id).c;
       if (used >= slot.quota) throw err('Kuota jam ini sudah penuh. Silakan pilih jam lain.', 409);
@@ -528,12 +529,17 @@ function talksEvent(req, res) {
   if (!e || !audienceOk(e, req.user)) { bad(res, 'Agenda BRILiaN Talks tidak ditemukan.', 404); return null; }
   return e;
 }
+// Kode kehadiran pendek: batasi tebakan (5 salah / 15 menit per pegawai per sesi).
+const codeFails = new Map(); const CODE_MAX = 5, CODE_WINDOW = 15 * 60e3;
 router.post('/talks/:id/checkin', (req, res) => {
   const e = talksEvent(req, res); if (!e) return;
   const start = new Date(e.start_at), end = new Date(e.end_at || +start + 2 * 36e5);
   if (now() < new Date(+start - 36e5) || now() > new Date(+end + 24 * 36e5)) return bad(res, 'Check-in hanya dapat dilakukan saat sesi berlangsung.');
   const code = String(req.body?.code || '').trim().toUpperCase();
-  if (!e.checkin_code || code !== e.checkin_code.toUpperCase()) return bad(res, 'Kode kehadiran salah. Lihat kode/QR yang ditampilkan host.');
+  const fk = `${req.user.id}:${e.id}`; const fails = (codeFails.get(fk) || []).filter((t) => Date.now() - t < CODE_WINDOW);
+  if (fails.length >= CODE_MAX) return bad(res, 'Terlalu banyak percobaan kode. Coba lagi 15 menit lagi atau hubungi host.', 429);
+  if (!e.checkin_code || code !== e.checkin_code.toUpperCase()) { codeFails.set(fk, [...fails, Date.now()]); if (codeFails.size > 5000) codeFails.clear(); return bad(res, 'Kode kehadiran salah. Lihat kode/QR yang ditampilkan host.'); }
+  codeFails.delete(fk);
   db.run(`INSERT INTO event_regs(event_id,user_id,status,registered_at,checkin_at) VALUES(?,?,?,?,?) ON CONFLICT(event_id,user_id) DO UPDATE SET status='HADIR', checkin_at=excluded.checkin_at`, e.id, req.user.id, 'HADIR', iso(), iso());
   once(req.user.id, 'TALKS', 'CHECKIN', `event:${e.id}`);
   const pts = I.award(req.user.id, { source: 'TALKS', activity: 'TALKS_ATTEND', ref: `event:${e.id}`, raw: P('pts_talks_attend'), label: `Hadir ${e.title}` });

@@ -122,7 +122,7 @@ function messages(d, sendKind, placeholder) {
   return html`<section class="card"><h3>Pesan</h3>
     ${d.case.directive || d.case.target ? html`<div class="note note-ctr mb"><b class="small">Arahan Pusat</b>${d.case.directive ? html`<p class="small mb0">${d.case.directive}</p>` : ''}${d.case.target ? html`<p class="small mb0"><b>Target:</b> ${d.case.target}</p>` : ''}${d.case.standard ? html`<p class="small mb0"><b>Pelaporan:</b> ${d.case.standard}</p>` : ''}</div>` : ''}
     <div class="list">${list.length ? list.map((n) => html`<div class="note note-${n.role.toLowerCase()}"><div class="row between"><b class="small">${FROM[n.role] || n.role} · ${n.author || ''}${n.unit_name ? html` <span class="leaf">${n.unit_name}</span>` : ''}</b><span class="xs muted">${relTime(n.created_at)}</span></div><p class="small mb0" style="white-space:pre-line">${n.body}</p></div>`) : html`<p class="small muted">Belum ada pesan.</p>`}</div>
-    ${sendKind && !d.readonly ? html`<form class="row gap mt nowrap" data-msg="${sendKind}"><input name="body" maxlength="2000" required placeholder="${placeholder}"><button class="btn primary">Kirim</button></form><p class="xs muted mb0">Jangan menuliskan nama atau kondisi pribadi pegawai.</p>` : ''}</section>`;
+    ${sendKind && !d.readonly ? html`<form class="row gap mt nowrap" data-msg="${sendKind}"><input name="body" aria-label="Tulis pesan" maxlength="2000" required placeholder="${placeholder}"><button class="btn primary">Kirim</button></form><p class="xs muted mb0">Jangan menuliskan nama atau kondisi pribadi pegawai.</p>` : ''}</section>`;
 }
 
 // ---------- Modal "Buat tindak lanjut" dengan pilihan ide ----------
@@ -203,7 +203,7 @@ export async function roMonitoring(view, params, query) {
     const done = d.plans.filter((p) => p.status === 'SELESAI').length;
     task = html`<section class="task-card"><div class="task-ico">🚀</div><div style="flex:1;min-width:0"><h3 class="mb0">Jalankan tindak lanjut di unit</h3>
       <p class="small mb0">${d.plans.length ? `${done} dari ${d.plans.length} tindak lanjut selesai. Setelah berjalan, kirim laporan ke Pusat.` : 'Buat tindak lanjut untuk unit yang perlu perhatian di bawah ini.'}</p>
-      ${editable && d.plans.length ? html`<details class="mt"><summary class="small bold" style="cursor:pointer">Kirim laporan hasil ke Pusat</summary><form data-report class="mt"><textarea name="ro_conclusion" rows="4">${c.ro_conclusion || d.autoConclusion}</textarea><div class="row end mt"><button class="btn primary">Kirim laporan</button></div></form></details>` : ''}</div></section>`;
+      ${editable && d.plans.length ? html`<details class="mt"><summary class="small bold" style="cursor:pointer">Kirim laporan hasil ke Pusat</summary><form data-report class="mt"><textarea name="ro_conclusion" aria-label="Kesimpulan laporan ke Pusat" rows="4">${c.ro_conclusion || d.autoConclusion}</textarea><div class="row end mt"><button class="btn primary">Kirim laporan</button></div></form></details>` : ''}</div></section>`;
   } else if (c.stage === 5) {
     task = html`<section class="task-card calm"><div class="task-ico">📨</div><div><h3 class="mb0">Laporan sudah dikirim ke Pusat</h3><p class="small mb0">Pusat akan memberikan evaluasi. Anda tetap bisa memperbarui progres tindak lanjut.</p></div></section>`;
   } else {

@@ -9,8 +9,9 @@ const ROLE_LABEL = {
   PIHAK_KETIGA: 'Pihak Ketiga', SUPER_ADMIN: 'Super Admin (CTR Group)',
 };
 
+const decode = (v) => { try { return decodeURIComponent(v); } catch { return v; } }; // cookie rusak (mis. dari situs lain di domain yang sama) tidak boleh menjatuhkan halaman
 function parseCookies(h = '') {
-  return Object.fromEntries(h.split(';').map((p) => p.trim().split('=')).filter((x) => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+  return Object.fromEntries(h.split(';').map((p) => p.trim().split('=')).filter((x) => x[0]).map(([k, ...v]) => [k, decode(v.join('='))]));
 }
 
 function loadUser(id) {

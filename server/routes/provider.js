@@ -6,6 +6,7 @@ const params = require('../lib/params');
 const { encrypt, decrypt } = require('../lib/security');
 const { audit, has } = require('../lib/auth');
 const { notify } = require('../lib/notify');
+const V = require('../lib/validate');
 
 const router = express.Router();
 const iso = () => params.now().toISOString();
@@ -43,18 +44,23 @@ router.put('/bookings/:id', (req, res) => {
   if (!b) return res.status(404).json({ error: 'Booking tidak ditemukan.' });
   const st = req.body?.status;
   if (!['SELESAI', 'DIBATALKAN', 'TIDAK_HADIR'].includes(st)) return res.status(400).json({ error: 'Status tidak valid.' });
-  db.run('UPDATE bookings SET status=? WHERE id=?', st, b.id);
-  if (st === 'DIBATALKAN' && b.slot_id) db.run('UPDATE provider_slots SET is_booked=0 WHERE id=?', b.slot_id);
+  // Booking yang sudah dibatalkan/selesai tidak diubah lagi: slotnya mungkin sudah dipakai pegawai lain (mencegah double-booking).
+  if (b.status !== 'DIJADWALKAN') return res.status(409).json({ error: 'Status sesi ini sudah final.' });
+  db.tx(() => {
+    db.run('UPDATE bookings SET status=? WHERE id=?', st, b.id);
+    if (st === 'DIBATALKAN' && b.slot_id) db.run('UPDATE provider_slots SET is_booked=0 WHERE id=?', b.slot_id);
+  });
   if (st === 'DIBATALKAN') notify(b.user_id, { type: 'BOOKING', title: 'Jadwal layanan dibatalkan penyedia', body: 'Silakan pilih jadwal lain. Mohon maaf atas ketidaknyamanannya.', link: '#/my-bookings', key: `bkp:${b.id}` });
   audit(req, 'BOOKING_UPDATE', b.user_id, { booking: b.id, status: st });
   res.json({ ok: true });
 });
 
 router.post('/slots', (req, res) => {
-  const { date, times = [], mode = 'ONLINE' } = req.body || {};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return res.status(400).json({ error: 'Tanggal tidak valid.' });
+  const { date, mode = 'ONLINE' } = req.body || {}; const times = Array.isArray(req.body?.times) ? [...new Set(req.body.times.map(String))].slice(0, 24) : [];
+  if (!['ONLINE', 'OFFLINE', 'CHAT'].includes(mode)) return res.status(400).json({ error: 'Mode sesi tidak valid.' });
+  if (!V.isYmd(date)) return res.status(400).json({ error: 'Tanggal tidak valid.' });
   let c = 0;
-  for (const t of times) if (/^\d{2}:\d{2}$/.test(t)) { const at = new Date(`${date}T${t}:00`); if (at > params.now()) { db.run('INSERT INTO provider_slots(provider_id,start_at,mode) VALUES(?,?,?)', req.user.id, at.toISOString(), mode); c++; } }
+  for (const t of times) if (/^\d{2}:\d{2}$/.test(t)) { const at = new Date(`${date}T${t}:00`); if (at > params.now() && !db.get('SELECT 1 FROM provider_slots WHERE provider_id=? AND start_at=?', req.user.id, at.toISOString())) { db.run('INSERT INTO provider_slots(provider_id,start_at,mode) VALUES(?,?,?)', req.user.id, at.toISOString(), mode); c++; } }
   res.json({ ok: true, created: c });
 });
 router.delete('/slots/:id', (req, res) => {

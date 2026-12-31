@@ -13,8 +13,9 @@
 :root[data-text="lg"] { font-size: 18px; }
 :root[data-text="xl"] { font-size: 20px; }
 :root[data-contrast="high"] { --text: #000; --muted: #222; --border: #556; --bri-700: #003F99; --bg: #fff; --ok: #00613F; --mid: #6B3E00; --low: #9A0020; }
-:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) { * { animation-duration: .001s !important; transition-duration: .001s !important; } }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation: none !important; transition: none !important; }
+/* Iterasi dibatasi 1×: tanpa ini animasi tak berhingga berulang tiap 1 ms = kedipan cepat (berbahaya bagi pengguna fotosensitif). */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; scroll-behavior: auto !important; } }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -251,6 +252,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .like { border: 0; background: none; font: inherit; color: var(--muted); font-weight: 700; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
 .like.on { color: var(--soul); }
 .like.on svg { fill: var(--soul); }
+.like.pop svg { animation: like-pop .35s ease-out; }
+@keyframes like-pop { 40% { transform: scale(1.35); } }
 
 /* ---------- Login & onboarding ---------- */
 /* Login: satu layar biru penuh, konten bertumpuk di tengah */
@@ -1117,9 +1120,10 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .log-item:last-child { border-bottom: 0; }
 .note { background: #FFFBEA; border-radius: 8px; padding: 6px 10px; font-size: .82rem; margin-top: 4px; white-space: pre-wrap; }
 .guide-steps { padding-left: 20px; } .guide-steps li { margin-bottom: 6px; }
-.breath { display: grid; place-items: center; height: 170px; }
-.breath span { width: 70px; height: 70px; border-radius: 50%; background: radial-gradient(circle, #F7B5CB, var(--soul)); animation: breath 8s ease-in-out infinite; }
-@keyframes breath { 0%, 100% { transform: scale(1); opacity: .7; } 50% { transform: scale(2); opacity: 1; } }
+.breath { position: relative; display: grid; place-items: center; height: 190px; margin: 8px 0; }
+.breath span { width: 70px; height: 70px; border-radius: 50%; background: radial-gradient(circle, #F7B5CB, var(--soul)); opacity: .55; transition: transform 1s ease-in-out; }
+.breath-txt { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-variant-numeric: tabular-nums; }
+.breath-txt b { font-size: 1.05rem; } .breath-txt small { color: var(--text); font-weight: 600; }
 .psy { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
 .psy .avatar { width: 44px; height: 44px; border-radius: 50%; background: #FDE5EE; color: var(--soul); font-weight: 800; display: grid; place-items: center; flex: none; }
 .lc-item { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; border: 1px solid var(--border); background: #fff; color: var(--text); }
@@ -1325,3 +1329,9 @@ table.hm tr.hm-avg td { border-top: 2px solid #14254A; font-weight: 800; backgro
 .hc-trend { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hc-trend .ar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: .78rem; }
 .hc-trend.up .ar { background: #E3F6EC; } .hc-trend.down .ar { background: #FDECEF; } .hc-trend.flat .ar { background: #EEF2F8; color: #55648A; }
+
+/* Pilihan dengan teks panjang tidak boleh melebarkan halaman di ponsel. */
+select { max-width: 100%; }
+.row > label:has(> select), .unit-filter > label { max-width: 100%; }
+.grid > * { min-width: 0; }
+.modal:focus { outline: none; }

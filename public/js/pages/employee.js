@@ -268,7 +268,7 @@ function contentExtras(view, c, meta) {
     const tick = () => {
       pos = Math.min(dur, pos + speed);
       const pct = Math.round((pos / dur) * 100);
-      if (pos >= dur) { clearInterval(timer); timer = null; done = true; save(100).then(paintMeta); }
+      if (pos >= dur) { clearInterval(timer); timer = null; done = true; save(100).then(() => { meta.progress = { pct: 100 }; paintMeta(); }); }
       else if (Date.now() - lastSave > 5000) { lastSave = Date.now(); save(pct); }
       if (!box.isConnected) { clearInterval(timer); timer = null; return; }
       paint();
@@ -401,14 +401,16 @@ function eventModal(e, after) {
   const n = today(); const start = new Date(e.start_at); const end = new Date(e.end_at || +start + 72e5);
   const live = n >= new Date(+start - 36e5) && n <= new Date(+end + 864e5);
   const past = n > end;
+  // Kegiatan dengan alur khusus (jam donor, kupon, kode hadir) diarahkan ke halamannya.
+  const own = { DONOR: ['#/donor', 'Pilih jam donor'], WELLNESS: ['#/wellness-day', 'Daftar & ambil kupon'] }[e.kind];
   modal(html`<span class="badge" style="background:${DIM[e.dimension]?.soft};color:${DIM[e.dimension]?.color}">${DIM[e.dimension]?.happy || 'Kegiatan'}</span>
     <h2 class="mt">${e.emoji || ''} ${e.title}</h2><p>${e.description}</p>
     <dl class="kv"><dt>Waktu</dt><dd>${fmtDateTime(e.start_at)}${e.end_at ? ' – ' + fmtTime(e.end_at) : ''}</dd><dt>Lokasi</dt><dd>${e.location} (${e.mode})</dd>
       ${e.ro_name ? html`<dt>Wilayah</dt><dd>${e.ro_name}</dd>` : ''}${e.community_name ? html`<dt>Komunitas</dt><dd>${e.community_name}</dd>` : ''}<dt>Peserta</dt><dd>${e.registered}${e.quota ? ' / ' + e.quota : ''}</dd></dl>
     <div class="row gap mt" data-actions>
-      ${!past && e.my_status !== 'TERDAFTAR' && e.my_status !== 'HADIR' ? html`<button class="btn primary" data-act="register">Daftar kegiatan</button>` : ''}
+      ${!past && e.my_status !== 'TERDAFTAR' && e.my_status !== 'HADIR' ? (own ? html`<a class="btn primary" href="${own[0]}">${own[1]}</a>` : html`<button class="btn primary" data-act="register">Daftar kegiatan</button>`) : ''}
       ${!past && e.my_status === 'TERDAFTAR' ? html`<button class="btn ghost" data-act="cancel">Batalkan pendaftaran</button>` : ''}
-      ${live && e.my_status !== 'HADIR' ? html`<button class="btn orange" data-act="checkin">Check-in kehadiran</button>` : ''}
+      ${live && e.my_status !== 'HADIR' && (!own || e.my_status === 'TERDAFTAR') ? (e.needs_code ? html`<a class="btn orange" href="#/talks">Masukkan kode hadir</a>` : html`<button class="btn orange" data-act="checkin">Check-in kehadiran</button>`) : ''}
       ${e.my_status === 'HADIR' ? html`<span class="badge ok">✓ Hadir</span>` : ''}</div>
     ${e.my_status === 'HADIR' && !e.my_rating ? html`<form class="card flat mt" data-fb><h4>Bagaimana kegiatannya? (opsional)</h4><div class="chips">${[1, 2, 3, 4, 5].map((v) => html`<label class="chip"><input type="radio" name="rating" value="${v}" style="width:16px;height:16px"> ${'⭐'.repeat(v)}</label>`)}</div>
       <label class="field mt"><span>Apa topik/kegiatan yang ingin kamu ikuti berikutnya?</span><input name="text" maxlength="500"></label><button class="btn sm primary">Kirim umpan balik</button></form>` : ''}
@@ -428,13 +430,14 @@ export async function timeline(view) {
   const posts = await api.get('/api/timeline');
   let f = '';
   const draw = () => {
-    $('[data-posts]', view).innerHTML = html`${posts.filter((p) => !f || p.dimension === f).map((p) => html`<article class="card post"><div class="row gap nowrap"><div class="avatar">${p.emoji || initials(p.author)}</div><div><b>${p.author}</b><div class="xs muted">${relTime(p.created_at)}${p.community ? ' · ' + p.community : ''}</div></div></div>
+    const rows = posts.filter((p) => !f || p.dimension === f);
+    $('[data-posts]', view).innerHTML = !rows.length ? empty('Belum ada kabar untuk aspek ini.', '📭') : html`${rows.map((p) => html`<article class="card post"><div class="row gap nowrap"><div class="avatar">${p.emoji || initials(p.author)}</div><div><b>${p.author}</b><div class="xs muted">${relTime(p.created_at)}${p.community ? ' · ' + p.community : ''}</div></div></div>
       <h3 class="mt" style="margin-top:10px">${p.title}</h3><p class="mb0">${p.body}</p>${scene(p.image)}
       <div class="row"><button class="like ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${!!p.liked}">${icon('heart', 18)} <span>${p.likes}</span></button></div></article>`)}`;
   };
   view.innerHTML = html`<div style="max-width:720px" class="stack"><div class="chips scroll">${['', ...DIMS].map((k) => html`<button class="chip" data-f="${k}" aria-pressed="${!k}">${k ? DIM[k].happy : 'Semua'}</button>`)}</div><div class="stack" data-posts></div></div>`;
   on(view, 'click', '[data-f]', (e, b) => { f = b.dataset.f; $$('[data-f]', view).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
-  on(view, 'click', '[data-like]', async (e, b) => { const r = await api.post(`/api/posts/${b.dataset.like}/like`); const p = posts.find((x) => x.id === Number(b.dataset.like)); p.liked = r.liked; p.likes += r.liked ? 1 : -1; draw(); });
+  on(view, 'click', '[data-like]', async (e, b) => { const r = await api.post(`/api/posts/${b.dataset.like}/like`); const p = posts.find((x) => x.id === Number(b.dataset.like)); p.liked = r.liked; p.likes += r.liked ? 1 : -1; draw(); if (r.liked) $(`[data-like="${p.id}"]`, view)?.classList.add('pop'); });
   draw();
 }
 
@@ -453,7 +456,7 @@ export async function notifications(view) {
 }
 
 // ================= Profil, aksesibilitas, privasi =================
-const ACT = { JOIN_CHALLENGE: 'Gabung challenge', CHECKIN: 'Check-in kegiatan', MCU_REGISTER: 'Daftar Mini MCU', WATCH_TALKS: 'Menonton rekaman BRILiaN Talks', USE_CALCULATOR: 'Menggunakan kalkulator finansial', READ_CONTENT: 'Membaca konten', BOOKING: 'Booking layanan', JOIN_COMMUNITY: 'Gabung komunitas', REGISTER_EVENT: 'Daftar kegiatan', JOIN_PROGRAM: 'Ikut program', MCU_REMINDER_ON: 'Aktifkan pengingat MCU' };
+const ACT = { JOIN_CHALLENGE: 'Gabung challenge', CHECKIN: 'Check-in kegiatan', MCU_REGISTER: 'Daftar Mini MCU', WATCH_TALKS: 'Menonton rekaman BRILiaN Talks', USE_CALCULATOR: 'Menggunakan kalkulator finansial', READ_CONTENT: 'Membaca konten', BOOKING: 'Booking layanan', JOIN_COMMUNITY: 'Gabung komunitas', REGISTER_EVENT: 'Daftar kegiatan', JOIN_PROGRAM: 'Ikut program', MCU_REMINDER_ON: 'Aktifkan pengingat MCU', SCREENING: 'Skrining Soul Profile', SELFCARE: 'Aktivitas self-care', QUIZ: 'Mengerjakan kuis', CHALLENGE_DONE: 'Menyelesaikan challenge Talks' };
 export async function profile(view, params, query = {}) {
   await refreshMe();
   const me = state.me; const u = me.user;
@@ -499,7 +502,7 @@ export async function profile(view, params, query = {}) {
     await api.post('/api/consent/withdraw'); toast('Persetujuan ditarik.'); rerender();
   });
   on(view, 'click', '[data-delete]', async () => {
-    if (!(await confirmBox('Ajukan penghapusan data assessment dan mood check-in? Permintaan akan diproses oleh admin data (CTR) dan tidak dapat dibatalkan setelah diproses.', { danger: true, ok: 'Ajukan penghapusan' }))) return;
+    if (!(await confirmBox('Ajukan penghapusan data assessment, mood, Soul Profile, jurnal self-care, salinan MCU, jawaban survei, dan catatan booking? Permintaan akan diproses oleh admin data (CTR) dan tidak dapat dibatalkan setelah diproses.', { danger: true, ok: 'Ajukan penghapusan' }))) return;
     try { await api.post('/api/privacy/delete-request', {}); toast('Permintaan penghapusan diajukan.', 'success'); } catch (ex) { toast(ex.message, 'error'); }
   });
   on(view, 'click', '[data-logout-p]', async () => { await api.post('/api/auth/logout'); state.me = null; location.hash = '#/login'; });

@@ -80,7 +80,7 @@ function nudges(now) {
   for (const r of rows) {
     if (db.get('SELECT 1 FROM notifications WHERE dedupe_key=?', `nudge:${r.aid}`)) continue;
     const user = db.get('SELECT * FROM users WHERE id=? AND is_active=1', r.user_id);
-    if (!user) continue;
+    if (!user || !W.consentActive(user.id)) continue; // persetujuan ditarik: hasilnya tidak dipakai untuk pengingat
     const recs = W.recommendationsFor(user).items;
     if (!recs.length) continue;
     const since = W.participatedSet(user.id, r.submitted_at);
@@ -139,7 +139,13 @@ function surveyClose(now) {
   return Number(r.changes || 0);
 }
 
-const JOBS = { surveyClose, eventReminders, dayHReminders, communityRequestReminders, birthdays, periodReminders, nudges, tier1Reminders, referralSla, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
+/** Bersihkan sesi kedaluwarsa (token yang tidak pernah dipakai lagi) agar tabel sesi tidak menumpuk. */
+function sessionCleanup() {
+  const idle = new Date(Date.now() - params.num('session_idle_minutes') * 60e3).toISOString();
+  return Number(db.run('DELETE FROM sessions WHERE expires_at < ? OR last_seen < ?', new Date().toISOString(), idle).changes || 0);
+}
+
+const JOBS = { surveyClose, sessionCleanup, eventReminders, dayHReminders, communityRequestReminders, birthdays, periodReminders, nudges, tier1Reminders, referralSla, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
 
 function runAll() {
   const now = params.now();

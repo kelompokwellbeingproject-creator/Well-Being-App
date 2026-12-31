@@ -25,14 +25,15 @@ async function request(method, url, body) {
     if (r.status >= 400) { const e = new Error(r.data?.error || `Kesalahan ${r.status}`); e.status = r.status; e.data = r.data; throw e; }
     return r.data;
   }
-  const res = await fetch(url, {
+  let res;
+  try { res = await fetch(url, {
     method, credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'wellbeing-hub' },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }); } catch { const e = new Error('Koneksi terputus. Periksa jaringanmu lalu coba lagi.'); e.status = 0; throw e; }
   let data = null;
   try { data = await res.json(); } catch { /* kosong */ }
-  if (res.status === 401 && !url.includes('/auth/')) { state.me = null; location.hash = '#/login'; throw new Error(data?.error || 'Sesi berakhir'); }
+  if (res.status === 401 && !url.includes('/auth/')) { state.me = null; location.hash = '#/login'; const e = new Error(data?.error || 'Sesi berakhir'); e.status = 401; throw e; }
   if (!res.ok) { const e = new Error(data?.error || `Kesalahan ${res.status}`); e.status = res.status; e.data = data; throw e; }
   return data;
 }
@@ -101,18 +102,36 @@ export function toast(msg, type = 'info') {
   setTimeout(() => t.classList.add('out'), 3600); setTimeout(() => t.remove(), 4000);
 }
 
-export function modal(content, { onMount, size = '', dismissible = true, label = 'Dialog' } = {}) {
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]';
+export const reducedMotion = () => document.documentElement.dataset.motion === 'reduce' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+export function modal(content, { onMount, onClose, size = '', dismissible = true, label = 'Dialog' } = {}) {
+  const opener = document.activeElement; // fokus dikembalikan ke pemicu saat dialog ditutup
   const wrap = document.createElement('div');
   wrap.className = 'modal-wrap';
-  wrap.innerHTML = `<div class="modal ${size}" role="dialog" aria-modal="true" aria-label="${esc(label)}">${dismissible ? '<button class="modal-x" data-close aria-label="Tutup">×</button>' : ''}${rend(content)}</div>`;
+  wrap.innerHTML = `<div class="modal ${size}" tabindex="-1" role="dialog" aria-modal="true" aria-label="${esc(label)}">${dismissible ? '<button class="modal-x" data-close aria-label="Tutup">×</button>' : ''}${rend(content)}</div>`;
   document.body.append(wrap);
   document.body.classList.add('no-scroll');
-  const close = () => { wrap.classList.add('out'); document.body.classList.remove('no-scroll'); setTimeout(() => wrap.remove(), 180); };
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    wrap.classList.add('out');
+    if (!document.querySelector('.modal-wrap:not(.out)')) document.body.classList.remove('no-scroll'); // dialog bertumpuk: latar tetap terkunci
+    setTimeout(() => wrap.remove(), 180);
+    if (opener?.isConnected && wrap.contains(document.activeElement)) opener.focus?.({ preventScroll: true });
+    onClose?.();
+  };
   if (dismissible) {
     wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
     wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   }
   const m = wrap.querySelector('.modal');
+  // Tab berputar di dalam dialog (tidak lolos ke halaman di belakangnya).
+  wrap.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const f = [...m.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent); if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], cur = document.activeElement;
+    if (e.shiftKey && (cur === first || cur === m)) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
+  });
   onMount?.(m, close);
   setTimeout(() => (m.querySelector('[autofocus], button:not(.modal-x), input, select, textarea') || m).focus?.(), 50);
   return { el: m, close };
@@ -120,7 +139,7 @@ export function modal(content, { onMount, size = '', dismissible = true, label =
 export function confirmBox(message, { ok = 'Ya, lanjutkan', cancel = 'Batal', danger = false } = {}) {
   return new Promise((resolve) => {
     modal(html`<p class="lead">${message}</p><div class="row end gap"><button class="btn ghost" data-no>${cancel}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-yes>${ok}</button></div>`, {
-      label: 'Konfirmasi', onMount: (m, close) => { m.querySelector('[data-yes]').onclick = () => { close(); resolve(true); }; m.querySelector('[data-no]').onclick = () => { close(); resolve(false); }; },
+      label: 'Konfirmasi', onClose: () => resolve(false), /* Esc / × / klik di luar = batal */ onMount: (m, close) => { m.querySelector('[data-yes]').onclick = () => { resolve(true); close(); }; m.querySelector('[data-no]').onclick = () => close(); },
     });
   });
 }
@@ -139,7 +158,7 @@ const charts = new WeakMap();
 export function chart(canvas, config) {
   if (!canvas || !window.Chart) return null;
   charts.get(canvas)?.destroy();
-  const reduce = document.documentElement.dataset.motion === 'reduce';
+  const reduce = reducedMotion();
   window.Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   window.Chart.defaults.color = '#4A5878';
   // Layar sempit: label sumbu tidak dimiringkan & huruf sedikit lebih kecil agar grafik tetap terbaca.

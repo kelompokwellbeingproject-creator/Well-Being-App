@@ -146,7 +146,7 @@ router.get('/case', (req, res) => {
 // ================= Laporan per Triwulan (TW) =================
 // RO/RAO: laporan kondisi wilayahnya per TW. CTR: laporan TW setiap RO/RAO + konsolidasi nasional.
 // Seluruh angka berasal dari analytics.js/monitoring.js (agregat + supresi); tidak ada data individu.
-const ymd = (d) => new Date(d).toISOString().slice(0, 10);
+const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }; // tanggal lokal (WIB), bukan UTC
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const tgl = (s) => { const [y, m, d] = s.split('-').map(Number); return `${d} ${BLN[m - 1]} ${y}`; };
 const periodsAvail = () => db.all("SELECT DISTINCT period_code p FROM assessments WHERE status='SUBMITTED'").map((r) => r.p).sort((a, b) => R.periodSortKey(a) - R.periodSortKey(b));
@@ -346,7 +346,7 @@ router.put('/case/:id', (req, res) => {
   }
   if ('stage' in b) {
     const to = Number(b.stage);
-    const ok = role === 'CTR' ? to >= 1 && to <= 6 : (STAGE_MOVE.RO[c.stage] || []).includes(to);
+    const ok = role === 'CTR' ? Number.isInteger(to) && to >= 1 && to <= 6 : (STAGE_MOVE.RO[c.stage] || []).includes(to);
     if (!ok) return bad(res, role === 'RO' ? 'Tahap ini dilanjutkan oleh CTR sesuai matriks kewenangan.' : 'Tahap tidak valid.', 403);
     if (role === 'RO' && to === 3 && !(sets.ro_analysis ?? c.ro_analysis)) return bad(res, 'Isi analisis awal & isu regional sebelum mengirim ke CTR untuk validasi.');
     if (role === 'CTR' && to === 4 && (sets.ctr_validation ?? c.ctr_validation) !== 'VALID') return bad(res, 'Validasi hasil analisis terlebih dahulu sebelum masuk tahap tindak lanjut.');

@@ -86,6 +86,14 @@ function migrate() {
   addCols('events', [['kind', 'TEXT'], ['meta', 'TEXT'], ['checkin_code', 'TEXT']]);
   addCols('event_regs', [['slot_id', 'INTEGER'], ['coupon', 'TEXT']]);
   addCols('contents', [['topic', 'TEXT'], ['module_code', 'TEXT'], ['points', 'TEXT']]);
+  // Siaran wilayah: kolom baru + isi untuk siaran lama dari catatan audit (sebelumnya siaran RO tampil di timeline seluruh BRI).
+  if (!all('PRAGMA table_info(posts)').some((c) => c.name === 'ro_id')) {
+    exec('ALTER TABLE posts ADD COLUMN ro_id TEXT');
+    for (const a of all("SELECT detail FROM audit_logs WHERE action='BROADCAST'")) {
+      let d = null; try { d = JSON.parse(a.detail); } catch { /* detail lama tidak terbaca */ }
+      if (d?.post && d.ro) run('UPDATE posts SET ro_id=? WHERE id=?', d.ro, d.post);
+    }
+  }
   // Program Inisiatif 2.0 pada database lama: tambahkan program, komunitas resmi, dan konten yang belum ada (tidak mengubah data yang sudah ada).
   if (get("SELECT 1 FROM programs WHERE code='CTR' OR code='WAM' LIMIT 1")) {
     const INI = require('./catalog-initiatives');

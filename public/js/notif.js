@@ -5,7 +5,7 @@ import { api, html, safeHref, on, $, fmtDateTime, relTime, empty } from './core.
 import { icon } from './art.js';
 import { state } from './core.js';
 
-export const NTYPE = { EVENT: ['📅', 'Kegiatan'], BIRTHDAY: ['🎂', 'Ulang tahun'], NUDGE: ['🌱', 'Pengingat'], SUPPORT_REMINDER: ['💙', 'Dukungan'], ASSESSMENT: ['📝', 'Assessment'], UNIT_ALERT: ['⚠️', 'Perlu intervensi'], REFERRAL: ['🩺', 'Rujukan'], BOOKING: ['🗓️', 'Booking'], INFO: ['📣', 'Informasi'], PROGRAM: ['✨', 'Program'], COMMUNITY: ['🤝', 'Komunitas'] };
+export const NTYPE = { EVENT: ['📅', 'Kegiatan'], BIRTHDAY: ['🎂', 'Ulang tahun'], NUDGE: ['🌱', 'Pengingat'], SUPPORT_REMINDER: ['💙', 'Dukungan'], ASSESSMENT: ['📝', 'Assessment'], UNIT_ALERT: ['⚠️', 'Perlu intervensi'], REFERRAL: ['🩺', 'Rujukan'], BOOKING: ['🗓️', 'Booking'], INFO: ['📣', 'Informasi'], PROGRAM: ['✨', 'Program'], KOMUNITAS: ['🤝', 'Komunitas'], SOBAT: ['🏅', 'Si SoBat'] };
 const typeOf = (n) => NTYPE[n.type] || ['🔔', 'Notifikasi'];
 const ico = (n) => html`<span class="n-ico ${n.type === 'UNIT_ALERT' ? 'warn' : ''}" aria-hidden="true">${typeOf(n)[0]}</span>`;
 /** Tautan yang layak ditawarkan sebagai "Buka halaman terkait" (bukan halaman notifikasi itu sendiri). */

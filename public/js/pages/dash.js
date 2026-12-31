@@ -177,7 +177,7 @@ async function dashboard(view, cfg) {
           <label class="small">Urutkan <select data-f="sort" style="width:auto">${[['desc', 'Tertinggi'], ['asc', 'Terendah'], ['rate', 'Partisipasi'], ['name', 'Nama']].map(([v, l]) => html`<option value="${v}" ${f.sort === v ? 'selected' : ''}>${l}</option>`)}</select></label>
           <label class="small">Tampilkan <select data-f="limit" style="width:auto">${[10, 15, 25, 50].map((n) => html`<option ${f.limit === n ? 'selected' : ''}>${n}</option>`)}</select></label>
           <label class="small">Target partisipasi <input data-f="target" type="number" min="10" max="100" value="${f.target}" style="width:72px">%</label>
-          <input data-f="find" placeholder="Cari unit…" value="${f.find}" style="width:170px"></div>
+          <input data-f="find" aria-label="Cari unit" placeholder="Cari unit…" value="${f.find}" style="width:170px"></div>
         <div data-unitchart></div></section>
 
       <section class="card" data-cardid="heat"><div class="card-head"><div><h3 class="mb0">Heatmap aspek per ${GROUPS[q.groupBy].replace(/^\w/, (x) => x.toLowerCase())}</h3><p class="xs muted mb0">Setiap aspek diikuti rinciannya. Hijau = di atas rata-rata, merah = di bawah. Mengikuti pilihan "Rincian per".</p></div>${tools('heat', false)}</div>

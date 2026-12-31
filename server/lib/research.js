@@ -41,11 +41,12 @@ function summary(code, period, { target } = {}) {
     const its = all.filter(answered); const fresh = all.filter((i) => !answered(i));
     const raw = d.rows.map((r) => its.map((i) => r.answers[i.id] ?? null));
     const matrix = d.rows.map((r) => its.map((i) => (r.answers[i.id] == null ? null : R.itemValue(i, r.answers[i.id], R.pointsOf(i.answer_type))))).filter((row) => row.every((v) => v != null));
-    const stats = matrix.length ? S.itemAnalysis(matrix) : [];
-    return { dimension: dim, scale: sc, label: R.FACETS[sc] ? `${R.FACETS[sc].label} (${sc})` : R.DIM_LABEL[sc] || sc, points: pts, n: matrix.length, k: its.length, alpha: S.r3(S.cronbachAlpha(matrix)),
+    const enough = matrix.length >= minN; // < n minimal: statistik butir = jawaban individu → tidak ditampilkan
+    const stats = enough ? S.itemAnalysis(matrix) : [];
+    return { dimension: dim, scale: sc, label: R.FACETS[sc] ? `${R.FACETS[sc].label} (${sc})` : R.DIM_LABEL[sc] || sc, points: pts, n: matrix.length, k: its.length, alpha: enough ? S.r3(S.cronbachAlpha(matrix)) : null,
       items: its.map((i, j) => {
         const col = raw.map((r) => r[j]).filter((v) => v != null);
-        const pct = (v) => (col.length ? Math.round((col.filter((x) => x === v).length / col.length) * 1000) / 10 : null);
+        const pct = (v) => (enough && col.length ? Math.round((col.filter((x) => x === v).length / col.length) * 1000) / 10 : null);
         return { code: i.code, text: i.text, indicator: i.indicator, reverse: !!i.reverse, redFlag: i.red_flag_threshold != null, mean: S.r3(stats[j]?.mean), sd: S.r3(stats[j]?.sd), citc: S.r3(stats[j]?.citc), alphaIfDeleted: S.r3(stats[j]?.alphaIfDeleted), floor: pct(1), ceiling: pct(R.pointsOf(i.answer_type)) };
       }).concat(fresh.map((i) => ({ code: i.code, text: i.text, indicator: i.indicator, reverse: !!i.reverse, redFlag: i.red_flag_threshold != null, noData: true }))) };
   });

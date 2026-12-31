@@ -13,6 +13,15 @@ const JOB_BANDS = [['Pelaksana', 0, 10], ['Supervisor/Junior Manager', 10, 13], 
 const yearsSince = (d, now) => (now - new Date(d)) / (365.25 * 864e5);
 const band = (bands, v) => bands.find(([, a, b]) => v >= a && v < b)?.[0] ?? '-';
 
+/** Pegawai yang persetujuan terakhirnya ditarik — dikecualikan dari semua agregat. */
+const withdrawnIds = () => new Set(db.all('SELECT c.user_id FROM consents c JOIN (SELECT user_id, max(id) id FROM consents GROUP BY user_id) l ON l.id=c.id WHERE c.withdrawn_at IS NOT NULL').map((r) => r.user_id));
+/** Hitung aktivitas per kelompok, hanya untuk kelompok dengan ≥ n pegawai unik (mis. "Konseling: 2" di unit kecil dapat dikenali). */
+function countSafe(rows, key, minN) {
+  const m = new Map();
+  for (const r of rows) { const k = r[key]; if (!k) continue; if (!m.has(k)) m.set(k, { c: 0, u: new Set() }); const g = m.get(k); g.c++; g.u.add(r.user_id); }
+  return Object.fromEntries([...m].filter(([, g]) => g.u.size >= minN).map(([k, g]) => [k, g.c]));
+}
+
 /**
  * Populasi dalam cakupan. Pegawai yang menarik persetujuan dikecualikan dari agregat.
  * scope: { unitPath?, roId? }
@@ -22,8 +31,7 @@ function population(scope) {
   const args = [];
   if (scope.unitPath) { where.push('un.path LIKE ?'); args.push(scope.unitPath + '%'); }
   if (scope.roId) { where.push('u.ro_id=?'); args.push(scope.roId); }
-  // Satu query untuk daftar pegawai yang persetujuan terakhirnya ditarik (lebih cepat dari subquery per baris).
-  const withdrawn = new Set(db.all('SELECT c.user_id FROM consents c JOIN (SELECT user_id, max(id) id FROM consents GROUP BY user_id) l ON l.id=c.id WHERE c.withdrawn_at IS NOT NULL').map((r) => r.user_id));
+  const withdrawn = withdrawnIds();
   return db.all(`SELECT u.id, u.unit_id, u.ro_id, u.gender, u.birth_date, u.join_date, u.employment_type, u.job_grade, un.path, un.type unit_type
     FROM users u JOIN units un ON un.id=u.unit_id WHERE ${where.join(' AND ')}`, ...args).filter((u) => !withdrawn.has(u.id));
 }
@@ -130,7 +138,7 @@ function moodWeekly(userIds, weeks = 8) {
     const end = new Date(+now - w * 7 * 864e5), start = new Date(+end - 7 * 864e5);
     const inWeek = rows.filter((r) => { const d = new Date(r.date + 'T12:00:00'); return d > start && d <= end; });
     const users = new Set(inWeek.map((r) => r.user_id)).size;
-    const label = `${start.getDate() + 1}/${start.getMonth() + 1}`;
+    const d1 = new Date(+start + 864e5); const label = `${d1.getDate()}/${d1.getMonth() + 1}`; // hari pertama minggu tsb. (aman di akhir bulan)
     if (users < minN) { out.push({ week: label, suppressed: true }); continue; }
     const dist = {}; inWeek.forEach((r) => (dist[r.mood] = (dist[r.mood] || 0) + 1));
     out.push({ week: label, users, pct: Object.fromEntries(Object.entries(dist).map(([k, v]) => [k, Math.round((v / inWeek.length) * 1000) / 10])) });
@@ -142,9 +150,10 @@ function participation(userIds, days = 90) {
   const set = new Set(userIds);
   const since = new Date(+params.now() - days * 864e5).toISOString();
   const rows = db.all(`SELECT p.user_id, p.activity, pr.name program, pr.dimension FROM participations p LEFT JOIN programs pr ON pr.id=p.program_id WHERE p.created_at>=?`, since).filter((r) => set.has(r.user_id));
-  const byAct = {}, byProg = {}, byDim = {};
-  rows.forEach((r) => { byAct[r.activity] = (byAct[r.activity] || 0) + 1; if (r.program) byProg[r.program] = (byProg[r.program] || 0) + 1; if (r.dimension) byDim[r.dimension] = (byDim[r.dimension] || 0) + 1; });
+  const minN = params.num('anonymity_min_n');
   const participants = new Set(rows.map((r) => r.user_id)).size;
+  if (participants < minN) return null; // terlalu sedikit peserta: tidak ditampilkan
+  const byAct = countSafe(rows, 'activity', minN), byProg = countSafe(rows, 'program', minN), byDim = countSafe(rows, 'dimension', minN);
   return { participants, rate: userIds.length ? Math.round((participants / userIds.length) * 1000) / 10 : 0, byActivity: byAct, byDimension: byDim,
     topPrograms: Object.entries(byProg).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, count]) => ({ name, count })) };
 }
@@ -189,10 +198,9 @@ function activity(scope, from, to) {
   const mood = moodUsers < minN ? { suppressed: true, users: null } : { users: moodUsers, checkins: moods.length, rate: Math.round((moodUsers / pop.length) * 1000) / 10,
     pct: Object.fromEntries(Object.entries(dist).map(([k, v]) => [k, Math.round((v / moods.length) * 1000) / 10])) };
   const rows = db.all(`SELECT p.user_id, p.activity, pr.name program, pr.dimension FROM participations p LEFT JOIN programs pr ON pr.id=p.program_id
-    WHERE p.created_at >= ? AND p.created_at < ?`, from, `${to}T23:59:59.999Z`).filter((r) => set.has(r.user_id));
+    WHERE p.created_at >= ? AND p.created_at <= ?`, new Date(`${from}T00:00:00`).toISOString(), new Date(`${to}T23:59:59.999`).toISOString()).filter((r) => set.has(r.user_id));
   const participants = new Set(rows.map((r) => r.user_id)).size;
-  const byDim = {}; const byProg = {};
-  rows.forEach((r) => { if (r.dimension) byDim[r.dimension] = (byDim[r.dimension] || 0) + 1; if (r.program) byProg[r.program] = (byProg[r.program] || 0) + 1; });
+  const byDim = countSafe(rows, 'dimension', minN), byProg = countSafe(rows, 'program', minN);
   const participation = participants < minN ? { suppressed: true, participants: null, activities: rows.length } : { participants, activities: rows.length, rate: Math.round((participants / pop.length) * 1000) / 10,
     byDimension: byDim, topPrograms: Object.entries(byProg).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count })) };
   return { suppressed: false, minN, population: pop.length, mood, participation };
@@ -215,7 +223,7 @@ function programParticipants(scope) {
  */
 function surveyResults(survey) {
   const minN = params.num('anonymity_min_n');
-  const withdrawn = new Set(db.all('SELECT c.user_id FROM consents c JOIN (SELECT user_id, max(id) id FROM consents GROUP BY user_id) l ON l.id=c.id WHERE c.withdrawn_at IS NOT NULL').map((r) => r.user_id));
+  const withdrawn = withdrawnIds();
   const rows = db.all('SELECT user_id, answers FROM survey_responses WHERE survey_id=?', survey.id).filter((r) => !withdrawn.has(r.user_id)).map((r) => JSON.parse(r.answers));
   const n = rows.length;
   if (n < minN) return { n: null, minN, suppressed: true, questions: [] };
@@ -231,6 +239,26 @@ function surveyResults(survey) {
     return { ...q, answered: vals.length, texts, textsHidden: !survey.allow_text || vals.length < minN };
   });
   return { n, minN, suppressed: false, questions };
+}
+
+/**
+ * Umpan balik kegiatan per program (BR-14), anonim. Penilaian & komentar hanya tampil bila penilai ≥ n minimal
+ * (komentar dari 1–2 orang mudah dikenali); pegawai yang menarik persetujuan dikecualikan.
+ */
+function feedbackSummary({ roId = null, since = null } = {}) {
+  const minN = params.num('anonymity_min_n');
+  const withdrawn = withdrawnIds();
+  const rows = db.all(`SELECT r.user_id, pr.name, e.title, e.start_at, r.feedback_rating, r.feedback_text FROM event_regs r JOIN events e ON e.id=r.event_id LEFT JOIN programs pr ON pr.id=e.program_id
+    WHERE r.feedback_rating IS NOT NULL ${roId ? 'AND e.ro_id=?' : ''} ${since ? 'AND e.start_at>=?' : ''} ORDER BY e.start_at DESC`, ...(roId ? [roId] : []), ...(since ? [since] : [])).filter((r) => !withdrawn.has(r.user_id));
+  const by = new Map();
+  for (const r of rows) {
+    const k = r.name || r.title;
+    if (!by.has(k)) by.set(k, { program: k, users: new Set(), n: 0, sum: 0, low: 0, last: r.start_at, comments: [] });
+    const g = by.get(k); g.users.add(r.user_id); g.n++; g.sum += r.feedback_rating; if (r.feedback_rating <= 2) g.low++; if (r.feedback_text) g.comments.push(r.feedback_text);
+  }
+  return [...by.values()].map((g) => (g.users.size < minN
+    ? { program: g.program, suppressed: true, minN, n: null, avg: null, low: null, last: g.last, comments: [] }
+    : { program: g.program, suppressed: false, n: g.n, avg: Math.round((g.sum / g.n) * 100) / 100, low: g.low, last: g.last, comments: [...new Set(g.comments)].slice(0, 12) }));
 }
 
 // ---------- Dashboard bercerita (per triwulan) ----------
@@ -335,4 +363,4 @@ function criticalUnits(period) {
   return out;
 }
 
-module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, surveyResults, story, twList, periodForTw, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, JOB_BANDS, band, yearsSince };
+module.exports = { groupRows, moodWeekly, participation, activity, programParticipants, surveyResults, feedbackSummary, story, twList, periodForTw, overview, population, latestPerPeriod, summarize, criticalUnits, AGE_BANDS, TENURE_BANDS, JOB_BANDS, band, yearsSince };

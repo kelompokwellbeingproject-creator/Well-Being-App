@@ -251,7 +251,7 @@ function match(hash) {
     const keys = [];
     const re = new RegExp('^' + r.path.replace(/:(\w+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '$');
     const m = (path || '/home').match(re);
-    if (m) return { route: r, params: Object.fromEntries(keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])), query: Object.fromEntries(new URLSearchParams(qs || '')) };
+    if (m) return { route: r, params: Object.fromEntries(keys.map((k, i) => { try { return [k, decodeURIComponent(m[i + 1])]; } catch { return [k, m[i + 1]]; } })), query: Object.fromEntries(new URLSearchParams(qs || '')) };
   }
   return null;
 }
@@ -293,9 +293,11 @@ async function router() {
     const fn = await m.route.page();
     await fn(view, m.params, m.query);
   } catch (e) {
+    if (!view.isConnected) return; // pengguna sudah pindah halaman
     console.error(e);
     view.innerHTML = html`<div class="card"><div class="alert danger">${icon('x')}<div><b>Halaman tidak dapat dimuat.</b><br>${e.message}</div></div></div>`;
   }
+  if (!view.isConnected) { const t = $('#page-title'); const now = match(location.hash || '#/home'); if (t && now?.route.title && !now.route.path.includes(':')) t.textContent = (isMobile() && now.route.short) || now.route.title; return; } // halaman lambat yang sudah ditinggalkan: jangan ubah judul/pop-up halaman baru
   if (!tourDone(me) && ['/home', '/admin/home', '/provider', '/unit'].includes(p)) setTimeout(() => { if (!document.querySelector('.modal-wrap, .tour') && location.hash.split('?')[0] === hash.split('?')[0]) startTour(me); }, 700);
   else if (p === '/home' && me?.user?.unit_id) import('./pages/initiative.js').then((x) => x.dayHPopup(me)).then((shown) => { if (!shown) maybeMood(p); }).catch(() => maybeMood(p));
   else maybeMood(p);
@@ -331,6 +333,9 @@ function maybeMood(path) {
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* storage tidak tersedia */ }
   setTimeout(() => moodModal(), 600);
 }
+
+// Jaring pengaman: aksi yang gagal tanpa penanganan khusus tetap memberi tahu pengguna (bukan diam saja).
+window.addEventListener('unhandledrejection', (e) => { if (e.reason && typeof e.reason.status === 'number') { e.preventDefault(); if (e.reason.status !== 401) toast(e.reason.message, 'error'); } });
 
 export const rerender = () => router();
 window.addEventListener('hashchange', router);

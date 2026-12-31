@@ -92,17 +92,35 @@ export async function soulJourney(view, params, query = {}) {
     const a = d.activities.find((x) => x.key === key); if (!a) return;
     modal(html`<div class="center"><div style="font-size:2.4rem" aria-hidden="true">${a.icon}</div><h2 class="mb0">${a.name}</h2><p class="small muted">${a.desc}</p></div>
       ${a.steps ? html`<ol class="guide-steps">${a.steps.map((s) => html`<li>${s}</li>`)}</ol>` : ''}
-      ${a.key === 'BREATH' ? html`<div class="breath" aria-hidden="true"><span></span></div>` : ''}
+      ${a.key === 'BREATH' ? html`<div class="breath"><span data-orb aria-hidden="true"></span><div class="breath-txt" aria-hidden="true"><b data-phase>Siap?</b><small data-cycle>Ikuti lingkarannya</small></div></div>` : ''}
       ${a.note ? html`<label class="field"><span>${a.prompt}</span><textarea data-note rows="4" maxlength="1000" placeholder="Tulis bebas — hanya kamu yang bisa membaca"></textarea></label>` : ''}
       <label class="field"><span>Bagaimana perasaanmu sesudahnya? (opsional)</span><select data-mood><option value="">—</option>${[5, 4, 3, 2, 1].map((v) => html`<option value="${v}">${v} · ${['', 'Berat', 'Kurang baik', 'Biasa', 'Lebih baik', 'Jauh lebih tenang'][v]}</option>`)}</select></label>
       <div class="row gap mt"><button class="btn primary grow" data-done>Selesai</button><button class="btn ghost" data-x>Nanti</button></div>`, { label: a.name, onMount: (m, close) => {
+      if (a.key === 'BREATH') breathGuide(m);
       on(m, 'click', '[data-x]', () => close());
       on(m, 'click', '[data-done]', async (e, b) => { b.disabled = true; try { await api.post('/api/soul/selfcare', { activity: a.key, note: $('[data-note]', m)?.value || '', mood_after: $('[data-mood]', m).value }); close(); toast('Tercatat. Terima kasih sudah merawat dirimu 🌿', 'success'); rerender(); } catch (ex) { b.disabled = false; toast(ex.message, 'error'); } });
     } });
   };
   on(view, 'click', '[data-act]', (e, b) => open(b.dataset.act));
   on(view, 'click', '[data-chal]', async (e, b) => { await api.post(`/api/soul/challenges/${b.dataset.chal}/start`); toast('Challenge dimulai! Lakukan aktivitasnya setiap hari.', 'success'); rerender(); });
-  if (query.do) setTimeout(() => open(query.do), 300);
+  // Buka sekali saja: parameter dibuang agar dialog tidak muncul lagi setelah aktivitas selesai & halaman dimuat ulang.
+  if (query.do) { history.replaceState(null, '', '#/soul-journey'); setTimeout(() => { if (view.isConnected) open(query.do); }, 300); }
+}
+
+// Pemandu napas 4-7-8: lingkaran mengembang 4 hitungan, ditahan 7, mengempis 8 — sebanyak 4 siklus. Berhenti saat dialog ditutup.
+function breathGuide(m) {
+  const orb = $('[data-orb]', m), phase = $('[data-phase]', m), cyc = $('[data-cycle]', m);
+  const PH = [['Tarik napas', 4, 2], ['Tahan', 7, 2], ['Hembuskan', 8, 1]]; const CYCLES = 4, LEN = 19;
+  let t = -3;
+  const tick = () => {
+    if (!m.isConnected) return clearInterval(timer);
+    if (t < 0) { phase.textContent = 'Bersiap'; cyc.textContent = `Mulai dalam ${-t}`; t++; return; }
+    if (t >= CYCLES * LEN) { clearInterval(timer); phase.textContent = 'Selesai 🌿'; cyc.textContent = 'Rasakan tubuhmu lebih rileks'; return; }
+    let s = t % LEN; const i = s < 4 ? 0 : s < 11 ? 1 : 2; s -= [0, 4, 11][i];
+    if (s === 0 && i !== 1) { orb.style.transitionDuration = `${PH[i][1]}s`; orb.style.transform = `scale(${PH[i][2]})`; }
+    phase.textContent = PH[i][0]; cyc.textContent = `${PH[i][1] - s} · siklus ${Math.floor(t / LEN) + 1}/${CYCLES}`; t++;
+  };
+  const timer = setInterval(tick, 1000); tick();
 }
 
 // ---------------- Teman Cerita BRILiaN ----------------

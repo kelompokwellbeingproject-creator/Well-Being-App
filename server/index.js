@@ -40,7 +40,12 @@ function createApp() {
   app.use('/api', requireAuth, require('./routes/initiatives'));
   app.use('/api', requireAuth, require('./routes/employee'));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint tidak ditemukan.' }));
-  app.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Terjadi kesalahan pada server.' }); });
+  app.use((err, req, res, next) => {
+    // Kesalahan klien (JSON rusak, isi terlalu besar, URL tidak valid) bukan kesalahan server.
+    if (err.status === 413) return res.status(413).json({ error: 'Data yang dikirim terlalu besar.' });
+    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'Permintaan tidak valid.' });
+    console.error(err); res.status(500).json({ error: 'Terjadi kesalahan pada server.' });
+  });
   app.use('/vendor/chart.umd.min.js', express.static(path.join(__dirname, '..', 'node_modules/chart.js/dist/chart.umd.min.js')));
   app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
   return app;

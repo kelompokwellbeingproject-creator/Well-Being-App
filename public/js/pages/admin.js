@@ -140,7 +140,7 @@ export async function programsAdmin(view, params, query) {
   let mode = query.v === 'table' ? 'table' : 'cards'; let dim = DIMS.includes(query.dim) ? query.dim : ''; let q = ''; let showOff = true;
   view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Program inisiatif wellbeing</h2><p class="small muted mb0">${isSuper() ? 'Atur katalog program nasional & RO: urutan tampil, program unggulan, dan status aktif. Perubahan langsung terlihat di aplikasi pegawai.' : 'Program nasional tampil sesuai pengaturan CTR. Anda dapat menambah & mengatur program khusus wilayah Anda.'}</p></div><button class="btn primary" data-new>${icon('plus', 18)} Program baru</button></div>
     <div class="row gap wrap mb between"><div class="chips scroll"><button class="chip" data-dim="" aria-pressed="${String(!dim)}">Semua</button>${DIMS.map((k) => html`<button class="chip" data-dim="${k}" aria-pressed="${String(dim === k)}">${DIM[k].happy}</button>`)}</div>
-      <div class="row gap"><input data-q placeholder="Cari program…" style="width:200px"><label class="check small"><input type="checkbox" data-off checked> Tampilkan nonaktif</label>
+      <div class="row gap"><input data-q aria-label="Cari program" placeholder="Cari program…" style="width:200px"><label class="check small"><input type="checkbox" data-off checked> Tampilkan nonaktif</label>
       <div class="seg-tabs" style="margin:0">${[['cards', 'grid', 'Katalog'], ['table', 'list', 'Tabel']].map(([k, i, l]) => html`<a href="#" data-mode="${k}" class="${mode === k ? 'on' : ''}">${icon(i, 16)} ${l}</a>`)}</div></div></div>
     <div data-plist></div></div>`;
   const visible = () => list.filter((p) => (!dim || p.dimension === dim) && (showOff || p.is_active) && (!q || `${p.name} ${p.code} ${p.description}`.toLowerCase().includes(q)));
@@ -308,15 +308,16 @@ export async function feedbackAdmin(view) {
   const stars = (v) => html`<span class="stars" aria-label="Rata-rata ${fmtNum(v, 1)} dari 5"><i style="width:${(v / 5) * 100}%"></i></span>`;
   const draw = () => {
     const xs = list.filter((p) => !q || p.program.toLowerCase().includes(q) || p.comments.some((c) => c.toLowerCase().includes(q)))
-      .sort((a, b) => (sort === 'low' ? a.avg - b.avg : sort === 'n' ? b.n - a.n : String(b.last).localeCompare(String(a.last))));
-    $('[data-fb]', view).innerHTML = xs.length ? html`<div class="grid g2">${xs.map((p) => html`<div class="card fb-card ${p.avg < 3.5 ? 'warn' : ''}"><div class="row between nowrap"><h3 class="mb0">${p.program}</h3><div class="right"><b>${fmtNum(p.avg, 1)}</b> ${stars(p.avg)}<div class="xs muted">${fmtNum(p.n, 0)} penilaian${p.low ? ` · ${p.low} rendah (≤ 2)` : ''}</div></div></div>
+      .sort((a, b) => !!a.suppressed - !!b.suppressed || (sort === 'low' ? a.avg - b.avg : sort === 'n' ? b.n - a.n : String(b.last).localeCompare(String(a.last))));
+    $('[data-fb]', view).innerHTML = xs.length ? html`<div class="grid g2">${xs.map((p) => p.suppressed ? html`<div class="card fb-card"><h3 class="mb0">${p.program}</h3><p class="xs muted mb0">🔒 Penilai kurang dari ${p.minN} orang — nilai & komentar disembunyikan agar tidak mengenali individu.</p></div>` : html`<div class="card fb-card ${p.avg < 3.5 ? 'warn' : ''}"><div class="row between nowrap"><h3 class="mb0">${p.program}</h3><div class="right"><b>${fmtNum(p.avg, 1)}</b> ${stars(p.avg)}<div class="xs muted">${fmtNum(p.n, 0)} penilaian${p.low ? ` · ${p.low} rendah (≤ 2)` : ''}</div></div></div>
       ${p.last ? html`<div class="xs muted">Kegiatan terakhir ${fmtDate(p.last)}</div>` : ''}
       ${p.comments.length ? html`<ul class="small mt mb0">${p.comments.map((c) => html`<li>“${c}”</li>`)}</ul>` : html`<p class="xs muted mt mb0">Belum ada komentar tertulis.</p>`}</div>`)}</div>` : empty(list.length ? 'Tidak ada yang cocok dengan pencarian.' : 'Belum ada umpan balik.');
   };
-  const avgAll = list.length ? list.reduce((a, p) => a + p.avg * p.n, 0) / list.reduce((a, p) => a + p.n, 0) : null;
+  const shown = list.filter((p) => !p.suppressed);
+  const avgAll = shown.length ? shown.reduce((a, p) => a + p.avg * p.n, 0) / shown.reduce((a, p) => a + p.n, 0) : null;
   view.innerHTML = html`<div class="stack"><div class="card"><div class="card-head"><div><h2 class="mb0">Umpan balik peserta</h2><p class="small muted mb0">Penilaian 1–5 dan komentar anonim dari peserta kegiatan. Umpan balik BRILiaN Talks dipakai sebagai bahan topik sesi berikutnya.</p></div>
-      ${avgAll != null ? html`<div class="right"><b style="font-size:1.4rem">${fmtNum(avgAll, 2)}</b><div class="xs muted">rata-rata · ${list.length} program</div></div>` : ''}</div>
-    <div class="row gap wrap"><input data-fq type="search" placeholder="Cari program atau komentar…" style="flex:1;min-width:200px">
+      ${avgAll != null ? html`<div class="right"><b style="font-size:1.4rem">${fmtNum(avgAll, 2)}</b><div class="xs muted">rata-rata · ${shown.length} program</div></div>` : ''}</div>
+    <div class="row gap wrap"><input data-fq aria-label="Cari umpan balik" type="search" placeholder="Cari program atau komentar…" style="flex:1;min-width:200px">
       <div class="seg-mini" role="group" aria-label="Urutkan">${[['low', 'Nilai terendah dulu'], ['n', 'Terbanyak dinilai'], ['last', 'Terbaru']].map(([k, l]) => html`<button type="button" data-sort="${k}" class="${sort === k ? 'on' : ''}">${l}</button>`)}</div></div></div>
     <div data-fb></div></div>`;
   draw();
@@ -469,7 +470,7 @@ export async function provider(view) {
 export async function contentAdmin(view) {
   const list = await api.get('/api/admin/contents');
   view.innerHTML = html`<div class="grid g-main"><div class="card"><h2>Konten edukasi (${list.length})</h2><div class="tbl-wrap"><table class="tbl"><tbody>
-    ${list.map((c) => html`<tr><td><b>${c.title}</b><div class="xs muted">${c.type} · ${DIM[c.dimension].label}${c.series ? ' · ' + c.series : ''}${c.career_stage ? ' · ' + c.career_stage : ''}</div></td><td class="xs">${fmtDate(c.published_at)}</td><td><button class="btn sm ghost" data-del="${c.id}">${icon('trash', 16)}</button></td></tr>`)}</tbody></table></div></div>
+    ${list.map((c) => html`<tr><td><b>${c.title}</b><div class="xs muted">${c.type} · ${DIM[c.dimension].label}${c.series ? ' · ' + c.series : ''}${c.career_stage ? ' · ' + c.career_stage : ''}</div></td><td class="xs">${fmtDate(c.published_at)}</td><td><button class="btn sm ghost" data-del="${c.id}" aria-label="Hapus konten ${c.title}">${icon('trash', 16)}</button></td></tr>`)}</tbody></table></div></div>
     <form class="card"><h3>Terbitkan konten</h3><label class="field"><span>Judul</span><input name="title" required></label>
       <div class="grid g2"><label class="field"><span>Format</span><select name="type">${['ARTIKEL', 'VIDEO', 'AUDIO', 'PODCAST'].map((t) => html`<option>${t}</option>`)}</select></label><label class="field"><span>Aspek</span><select name="dimension" required>${dimOpts()}</select></label>
       <label class="field"><span>Durasi (menit)</span><input type="number" name="duration_min" min="1"></label><label class="field"><span>Tahap karier</span><select name="career_stage"><option value="">Semua</option><option value="EARLY">Early</option><option value="MID">Mid</option><option value="PRE">Pre-retirement</option></select></label></div>
@@ -483,10 +484,10 @@ export async function contentAdmin(view) {
 export async function usersAdmin(view, params, query) {
   const [d, units] = await Promise.all([api.get(`/api/admin/users?q=${encodeURIComponent(query.q || '')}`), api.get('/api/admin/units')]);
   view.innerHTML = html`<div class="card"><div class="card-head"><div><h2 class="mb0">Pengguna & hak akses</h2><p class="small muted mb0">Data pegawai disinkronkan dari HRIS. Halaman ini hanya mengatur role aplikasi — tidak menampilkan data wellbeing.</p></div>
-    <form data-search class="row"><input name="q" value="${query.q || ''}" placeholder="Cari PN atau nama" style="width:240px"><button class="btn">${icon('search', 18)}</button></form></div>
+    <form data-search class="row"><input name="q" value="${query.q || ''}" placeholder="Cari PN atau nama" aria-label="Cari PN atau nama" style="width:240px"><button class="btn" aria-label="Cari">${icon('search', 18)}</button></form></div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>PN</th><th>Nama</th><th>Unit / wilayah</th><th>Role</th><th></th></tr></thead><tbody>
     ${d.users.map((u) => html`<tr style="${u.is_active ? '' : 'opacity:.5'}"><td><code>${u.pn}</code></td><td><b>${u.name}</b>${u.account_type === 'FUNGSIONAL' ? html` <span class="badge">Akun fungsional</span>` : ''}<div class="xs muted">${u.position}</div></td><td class="small">${u.unit_name || u.provider_type || '-'}<div class="xs muted">${u.ro_name || ''}</div></td>
-      <td>${u.roles.map((r) => html`<span class="badge ${r === 'PEKERJA' ? 'gray' : ''}" style="margin:1px">${d.roleLabels[r]}</span>`)}${u.leads_unit_id ? html`<div class="xs muted">memimpin ${u.leads_unit_id}</div>` : ''}</td><td><button class="btn sm ghost" data-edit="${u.id}">${icon('edit', 16)}</button></td></tr>`)}</tbody></table></div></div>`;
+      <td>${u.roles.map((r) => html`<span class="badge ${r === 'PEKERJA' ? 'gray' : ''}" style="margin:1px">${d.roleLabels[r]}</span>`)}${u.leads_unit_id ? html`<div class="xs muted">memimpin ${u.leads_unit_id}</div>` : ''}</td><td><button class="btn sm ghost" data-edit="${u.id}" aria-label="Ubah akses ${u.name}">${icon('edit', 16)}</button></td></tr>`)}</tbody></table></div></div>`;
   $('[data-search]', view).addEventListener('submit', (e) => { e.preventDefault(); location.hash = `#/ctr/users?q=${encodeURIComponent(e.target.q.value)}`; });
   on(view, 'click', '[data-edit]', (e, b) => {
     const u = d.users.find((x) => x.id === Number(b.dataset.edit));
@@ -514,9 +515,9 @@ export async function privacyAdmin(view) {
           <label class="field"><span>Durasi (hari)</span><input type="number" name="days" value="30" min="1" max="180"></label><label class="field" style="grid-column:1/-1"><span>Alasan / tujuan</span><input name="reason" required placeholder="mis. perancangan intervensi burnout RO"></label>
           <button class="btn primary">Beri izin</button></form>
         <table class="tbl mt">${grants.grants.map((g) => html`<tr><td class="small"><b>${g.grantee}</b> · ${g.ro_name}<div class="xs muted">${g.reason} · s.d. ${fmtDate(g.expires_at)}</div></td><td>${g.revoked_at ? html`<span class="badge gray">Dicabut</span>` : new Date(g.expires_at) < today() ? html`<span class="badge gray">Kedaluwarsa</span>` : html`<button class="btn sm ghost" data-revoke="${g.id}">Cabut</button>`}</td></tr>`)}</table></div></div>
-    <div class="card"><div class="card-head"><h2 class="mb0">Audit log — siapa membuka data apa</h2><input data-aq placeholder="Filter aksi / PN / nama" style="width:260px"></div>
+    <div class="card"><div class="card-head"><h2 class="mb0">Audit log — siapa membuka data apa</h2><input data-aq aria-label="Filter audit log" placeholder="Filter aksi / PN / nama" style="width:260px"></div>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Subjek</th><th>Detail</th></tr></thead><tbody data-audit>${auditRows(audit)}</tbody></table></div></div></div>`;
-  on(view, 'click', '[data-proc]', async (e, b) => { if (await confirmBox('Hapus permanen data assessment & mood pegawai ini? Tindakan tidak dapat dibatalkan.', { danger: true, ok: 'Hapus data' })) { await api.post(`/api/admin/deletion-requests/${b.dataset.proc}/process`); toast('Data dihapus.', 'success'); rerender(); } });
+  on(view, 'click', '[data-proc]', async (e, b) => { if (await confirmBox('Hapus permanen data assessment, mood, Soul Profile, jurnal self-care, salinan MCU, jawaban survei, dan catatan booking pegawai ini? Tindakan tidak dapat dibatalkan.', { danger: true, ok: 'Hapus data' })) { await api.post(`/api/admin/deletion-requests/${b.dataset.proc}/process`); toast('Data dihapus.', 'success'); rerender(); } });
   on(view, 'click', '[data-revoke]', async (e, b) => { await api.del(`/api/admin/grants/${b.dataset.revoke}`); toast('Izin dicabut.'); rerender(); });
   $('[data-grant]', view).addEventListener('submit', async (e) => { e.preventDefault(); try { await api.post('/api/admin/grants', formData(e.target)); toast('Izin diberikan.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });
   let t; $('[data-aq]', view).addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(async () => { $('[data-audit]', view).innerHTML = auditRows(await api.get(`/api/admin/audit?q=${encodeURIComponent(e.target.value)}`)); }, 300); });
