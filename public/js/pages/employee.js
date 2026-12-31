@@ -3,7 +3,7 @@ import { api, html, raw, safeHref, state, $, $$, on, toast, modal, confirmBox, c
   fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, relTime, initials, empty, today } from '../core.js';
 import { icon, mascot, weather, scene } from '../art.js';
 import { moodModal } from './mood.js';
-import { refreshMe, rerender, setUnread } from '../app.js';
+import { refreshMe, rerender, setUnread, logout } from '../app.js';
 import { renderBlocks, blocksOf } from '../program-blocks.js';
 import { itemHtml, detailHtml, markRead } from '../notif.js';
 
@@ -334,7 +334,9 @@ export async function communities(view, params, query = {}) {
   on(view, 'click', '[data-joinc]', (e, b) => joinCommunityFlow(b.dataset.joinc));
 }
 export async function communityChat(view, params) {
-  const d = await api.get(`/api/communities/${params.id}/messages`);
+  let d;
+  try { d = await api.get(`/api/communities/${params.id}/messages`); }
+  catch (ex) { if (ex.status !== 403) throw ex; toast(ex.message); location.replace(`#/community/${params.id}`); return; } // belum bergabung → halaman profil komunitas
   document.getElementById('page-title').textContent = `${d.community.emoji} ${d.community.name}`;
   let last = d.messages.at(-1)?.id || 0;
   const msgHtml = (m) => html`<div class="msg ${m.mine || m.user_id === state.me.user.id ? 'mine' : ''}"><div class="who">${m.name}${m.unit ? ' · ' + m.unit : ''}</div>${m.body}<time>${relTime(m.created_at)}</time></div>`;
@@ -401,14 +403,18 @@ function eventModal(e, after) {
   const n = today(); const start = new Date(e.start_at); const end = new Date(e.end_at || +start + 72e5);
   const live = n >= new Date(+start - 36e5) && n <= new Date(+end + 864e5);
   const past = n > end;
+  // Kegiatan dengan alur khusus (jam donor, kupon, kode kehadiran) diarahkan ke halamannya.
+  const own = { DONOR: ['#/donor', 'Pilih jam donor', 'Pendaftaran donor dilakukan dengan memilih jam & kuota.'], WELLNESS: ['#/wellness-day', 'Buka Wellness Day', 'Pendaftaran menerbitkan kupon barcode untuk booth.'] }[e.kind] || (e.needs_code ? ['#/talks', 'Buka Talks Center', 'Kehadiran dicatat dengan kode yang ditampilkan host saat sesi.'] : null);
   modal(html`<span class="badge" style="background:${DIM[e.dimension]?.soft};color:${DIM[e.dimension]?.color}">${DIM[e.dimension]?.happy || 'Kegiatan'}</span>
     <h2 class="mt">${e.emoji || ''} ${e.title}</h2><p>${e.description}</p>
     <dl class="kv"><dt>Waktu</dt><dd>${fmtDateTime(e.start_at)}${e.end_at ? ' – ' + fmtTime(e.end_at) : ''}</dd><dt>Lokasi</dt><dd>${e.location} (${e.mode})</dd>
       ${e.ro_name ? html`<dt>Wilayah</dt><dd>${e.ro_name}</dd>` : ''}${e.community_name ? html`<dt>Komunitas</dt><dd>${e.community_name}</dd>` : ''}<dt>Peserta</dt><dd>${e.registered}${e.quota ? ' / ' + e.quota : ''}</dd></dl>
+    ${own ? html`<p class="small muted mt mb0">${own[2]}</p>` : ''}
     <div class="row gap mt" data-actions>
-      ${!past && e.my_status !== 'TERDAFTAR' && e.my_status !== 'HADIR' ? html`<button class="btn primary" data-act="register">Daftar kegiatan</button>` : ''}
+      ${own && !past && e.my_status !== 'HADIR' ? html`<a class="btn primary" href="${own[0]}" data-close>${own[1]}</a>` : ''}
+      ${!past && !['DONOR', 'WELLNESS'].includes(e.kind) && e.my_status !== 'TERDAFTAR' && e.my_status !== 'HADIR' ? html`<button class="btn primary" data-act="register">Daftar kegiatan</button>` : ''}
       ${!past && e.my_status === 'TERDAFTAR' ? html`<button class="btn ghost" data-act="cancel">Batalkan pendaftaran</button>` : ''}
-      ${live && e.my_status !== 'HADIR' ? html`<button class="btn orange" data-act="checkin">Check-in kehadiran</button>` : ''}
+      ${live && !e.needs_code && e.my_status !== 'HADIR' && (e.my_status === 'TERDAFTAR' || !['DONOR', 'WELLNESS'].includes(e.kind)) ? html`<button class="btn orange" data-act="checkin">Check-in kehadiran</button>` : ''}
       ${e.my_status === 'HADIR' ? html`<span class="badge ok">✓ Hadir</span>` : ''}</div>
     ${e.my_status === 'HADIR' && !e.my_rating ? html`<form class="card flat mt" data-fb><h4>Bagaimana kegiatannya? (opsional)</h4><div class="chips">${[1, 2, 3, 4, 5].map((v) => html`<label class="chip"><input type="radio" name="rating" value="${v}" style="width:16px;height:16px"> ${'⭐'.repeat(v)}</label>`)}</div>
       <label class="field mt"><span>Apa topik/kegiatan yang ingin kamu ikuti berikutnya?</span><input name="text" maxlength="500"></label><button class="btn sm primary">Kirim umpan balik</button></form>` : ''}
@@ -418,7 +424,7 @@ function eventModal(e, after) {
         try { await api.post(`/api/events/${e.id}/${b.dataset.act}`); toast({ register: 'Terdaftar! Pengingat H-1 akan dikirim 🔔', cancel: 'Pendaftaran dibatalkan.', checkin: 'Check-in berhasil ✅' }[b.dataset.act], 'success'); close(); after?.(); }
         catch (ex) { toast(ex.message, 'error'); }
       });
-      $('[data-fb]', m)?.addEventListener('submit', async (ev) => { ev.preventDefault(); try { await api.post(`/api/events/${e.id}/feedback`, formData(ev.target)); toast('Terima kasih atas umpan balikmu!', 'success'); close(); after?.(); } catch (ex) { toast(ex.message, 'error'); } });
+      $('[data-fb]', m)?.addEventListener('submit', async (ev) => { ev.preventDefault(); if (!formData(ev.target).rating) return toast('Pilih jumlah bintang terlebih dahulu.', 'error'); try { await api.post(`/api/events/${e.id}/feedback`, formData(ev.target)); toast('Terima kasih atas umpan balikmu!', 'success'); close(); after?.(); } catch (ex) { toast(ex.message, 'error'); } });
     },
   });
 }
@@ -428,13 +434,14 @@ export async function timeline(view) {
   const posts = await api.get('/api/timeline');
   let f = '';
   const draw = () => {
-    $('[data-posts]', view).innerHTML = html`${posts.filter((p) => !f || p.dimension === f).map((p) => html`<article class="card post"><div class="row gap nowrap"><div class="avatar">${p.emoji || initials(p.author)}</div><div><b>${p.author}</b><div class="xs muted">${relTime(p.created_at)}${p.community ? ' · ' + p.community : ''}</div></div></div>
+    const xs = posts.filter((p) => !f || p.dimension === f);
+    $('[data-posts]', view).innerHTML = !xs.length ? empty('Belum ada kabar untuk aspek ini.', '📰') : html`${xs.map((p) => html`<article class="card post"><div class="row gap nowrap"><div class="avatar">${p.emoji || initials(p.author)}</div><div><b>${p.author}</b><div class="xs muted">${relTime(p.created_at)}${p.community ? ' · ' + p.community : ''}</div></div></div>
       <h3 class="mt" style="margin-top:10px">${p.title}</h3><p class="mb0">${p.body}</p>${scene(p.image)}
       <div class="row"><button class="like ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${!!p.liked}">${icon('heart', 18)} <span>${p.likes}</span></button></div></article>`)}`;
   };
   view.innerHTML = html`<div style="max-width:720px" class="stack"><div class="chips scroll">${['', ...DIMS].map((k) => html`<button class="chip" data-f="${k}" aria-pressed="${!k}">${k ? DIM[k].happy : 'Semua'}</button>`)}</div><div class="stack" data-posts></div></div>`;
   on(view, 'click', '[data-f]', (e, b) => { f = b.dataset.f; $$('[data-f]', view).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
-  on(view, 'click', '[data-like]', async (e, b) => { const r = await api.post(`/api/posts/${b.dataset.like}/like`); const p = posts.find((x) => x.id === Number(b.dataset.like)); p.liked = r.liked; p.likes += r.liked ? 1 : -1; draw(); });
+  on(view, 'click', '[data-like]', async (e, b) => { if (b.disabled) return; b.disabled = true; try { const r = await api.post(`/api/posts/${b.dataset.like}/like`); const p = posts.find((x) => x.id === Number(b.dataset.like)); p.liked = r.liked; p.likes += r.liked ? 1 : -1; draw(); const nb = $(`[data-like="${p.id}"]`, view); nb?.focus({ preventScroll: true }); if (r.liked) nb?.classList.add('pop'); } catch (ex) { b.disabled = false; toast(ex.message, 'error'); } });
   draw();
 }
 
@@ -453,7 +460,7 @@ export async function notifications(view) {
 }
 
 // ================= Profil, aksesibilitas, privasi =================
-const ACT = { JOIN_CHALLENGE: 'Gabung challenge', CHECKIN: 'Check-in kegiatan', MCU_REGISTER: 'Daftar Mini MCU', WATCH_TALKS: 'Menonton rekaman BRILiaN Talks', USE_CALCULATOR: 'Menggunakan kalkulator finansial', READ_CONTENT: 'Membaca konten', BOOKING: 'Booking layanan', JOIN_COMMUNITY: 'Gabung komunitas', REGISTER_EVENT: 'Daftar kegiatan', JOIN_PROGRAM: 'Ikut program', MCU_REMINDER_ON: 'Aktifkan pengingat MCU' };
+const ACT = { JOIN_CHALLENGE: 'Gabung challenge', CHECKIN: 'Check-in kegiatan', MCU_REGISTER: 'Daftar Mini MCU', WATCH_TALKS: 'Menonton rekaman BRILiaN Talks', USE_CALCULATOR: 'Menggunakan kalkulator finansial', READ_CONTENT: 'Membaca konten', BOOKING: 'Booking layanan', JOIN_COMMUNITY: 'Gabung komunitas', REGISTER_EVENT: 'Daftar kegiatan', JOIN_PROGRAM: 'Ikut program', MCU_REMINDER_ON: 'Aktifkan pengingat MCU', SCREENING: 'Mengisi Soul Profile', SELFCARE: 'Aktivitas self-care', QUIZ: 'Mengerjakan kuis', CHALLENGE_DONE: 'Menyelesaikan challenge Talks' };
 export async function profile(view, params, query = {}) {
   await refreshMe();
   const me = state.me; const u = me.user;
@@ -477,7 +484,7 @@ export async function profile(view, params, query = {}) {
         <label class="field"><span>Tampilan menu samping (layar lebar)</span><select name="navMode">${[['full', 'Sidebar lengkap (ikon + teks + sub-menu)'], ['mini', 'Sidebar ringkas (ikon saja)']].map(([v, l]) => html`<option value="${v}" ${(prefs.navMode || 'full') === v ? 'selected' : ''}>${l}</option>`)}</select></label>
         <label class="check"><input type="checkbox" name="contrast" ${prefs.contrast ? 'checked' : ''}> Kontras tinggi</label>
         <label class="check"><input type="checkbox" name="reduceMotion" ${prefs.reduceMotion ? 'checked' : ''}> Kurangi animasi</label>
-        <label class="check"><input type="checkbox" name="leaderboard" ${prefs.leaderboard !== false ? 'checked' : ''}> Tampilkan nama saya di papan peringkat challenge</label></form></div>
+        <label class="check"><input type="checkbox" name="leaderboard" ${prefs.leaderboard !== false ? 'checked' : ''}> Tampilkan nama saya di papan peringkat (challenge & Si SoBat)</label></form></div>
       ${u.unit_id ? html`<div class="card" id="sec-privasi"><h3>${icon('shield', 18)} Privasi data (UU PDP)</h3>
         ${me.consent && !me.consent.withdrawn_at ? html`<p class="small"><span class="badge ok">Persetujuan aktif</span> sejak ${fmtDate(me.consent.given_at)} · Tingkat 2: ${me.consent.allow_tier2 ? 'diizinkan' : 'tidak diizinkan'}</p>` : html`<p class="small"><span class="badge low">Persetujuan tidak aktif</span></p>`}
         <div class="list"><a class="btn ghost block" href="#/consent">Baca informed consent</a>
@@ -499,10 +506,10 @@ export async function profile(view, params, query = {}) {
     await api.post('/api/consent/withdraw'); toast('Persetujuan ditarik.'); rerender();
   });
   on(view, 'click', '[data-delete]', async () => {
-    if (!(await confirmBox('Ajukan penghapusan data assessment dan mood check-in? Permintaan akan diproses oleh admin data (CTR) dan tidak dapat dibatalkan setelah diproses.', { danger: true, ok: 'Ajukan penghapusan' }))) return;
+    if (!(await confirmBox('Ajukan penghapusan data assessment, Soul Profile, mood check-in, jurnal self-care, dan jawaban survei? Hasil MCU dikelola terpisah oleh penyelenggara GMCU. Permintaan akan diproses oleh admin data (CTR) dan tidak dapat dibatalkan setelah diproses.', { danger: true, ok: 'Ajukan penghapusan' }))) return;
     try { await api.post('/api/privacy/delete-request', {}); toast('Permintaan penghapusan diajukan.', 'success'); } catch (ex) { toast(ex.message, 'error'); }
   });
-  on(view, 'click', '[data-logout-p]', async () => { await api.post('/api/auth/logout'); state.me = null; location.hash = '#/login'; });
+  on(view, 'click', '[data-logout-p]', logout);
   // Dari menu akun (pojok kanan atas): langsung ke bagian yang dipilih.
   const sec = query.s && document.getElementById(`sec-${query.s}`); if (sec) requestAnimationFrame(() => sec.scrollIntoView({ block: 'start' }));
 }

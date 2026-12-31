@@ -168,7 +168,7 @@ async function instrumen(el, query) {
       ${locked ? html`<div class="alert warn">${icon('lock')}<div>Instrumen <b>FINAL</b> terkunci agar hasil antar-periode tetap sebanding. Gunakan <b>Buat versi baru</b> untuk mengubah butir.</div></div>`
         : cur.responses ? html`<div class="alert">${icon('clipboard')}<div>Sedang dipakai (${fmtNum(cur.responses, 0)} respons). Butir baru langsung ditanyakan pada pengisian berikutnya; untuk perubahan besar gunakan <b>Buat versi baru</b>.</div></div>` : ''}
       <div class="row gap wrap unit-filter mt">
-        <input data-ff="find" type="search" placeholder="Cari kode, indikator, atau pertanyaan…" style="flex:1;min-width:220px">
+        <input data-ff="find" aria-label="Cari butir" type="search" placeholder="Cari kode, indikator, atau pertanyaan…" style="flex:1;min-width:220px">
         <label class="small">Rincian <select data-ff="facet" style="width:auto"><option value="">Semua</option>${ASPECT_ORDER.filter((a) => cur.items.some((x) => x.dimension === a)).map((a) => html`<optgroup label="${DIMX(a).happy}"><option value="${a}">Seluruh ${DIMX(a).happy}</option>${Object.entries(FACETS).filter(([k, v]) => v[0] === a && facetsUsed.includes(k)).map(([k, v]) => html`<option value="${k}">— ${v[1]} (${k})</option>`)}</optgroup>`)}</select></label>
         ${rs ? html`<label class="small">Kualitas <select data-ff="quality" style="width:auto"><option value="">Semua</option><option value="PRIORITAS">Prioritas revisi</option><option value="PANTAU">Dipantau</option></select></label>` : ''}
         <label class="check small"><input type="checkbox" data-ff="inactive" checked> Tampilkan nonaktif</label></div>
@@ -346,8 +346,8 @@ async function surveyResults(id) {
   const colors = ['#C93C3C', '#E0A21A', '#9AA6BD', '#5FAE84', '#1E8E5A'];
   modal(html`<h2>${d.survey.title}</h2><p class="small muted">${d.survey.target_label} · ${d.survey.responses} respons masuk</p>
     ${d.suppressed ? html`<div class="alert warn">${icon('lock')}<div>Hasil belum dapat ditampilkan: responden kurang dari ${d.minN} orang (menjaga anonimitas). Tunggu hingga lebih banyak pegawai mengisi.</div></div>`
-    : d.questions.map((q, i) => html`<div class="sv-res"><div class="small"><b>${i + 1}. ${q.text}</b> <span class="xs muted">· ${TYPE_LABEL[q.type]} · ${q.answered} jawaban</span></div>
-      ${q.type === 'LIKERT5' ? html`<div class="sv-bar">${q.dist.map((p, k) => (p ? html`<span style="width:${p}%;background:${colors[k]}" title="${LIKERT[k]}: ${p}%">${p >= 8 ? `${Math.round(p)}%` : ''}</span>` : ''))}</div><div class="xs muted">Rata-rata ${q.mean} dari 5 · merah = tidak setuju, hijau = setuju</div>`
+    : d.questions.map((q, i) => html`<div class="sv-res"><div class="small"><b>${i + 1}. ${q.text}</b> <span class="xs muted">· ${TYPE_LABEL[q.type]}${q.suppressed ? '' : ` · ${q.answered} jawaban`}</span></div>
+      ${q.suppressed ? html`<p class="xs muted">Dijawab kurang dari ${d.minN} orang — hasil disembunyikan.</p>` : q.type === 'LIKERT5' ? html`<div class="sv-bar">${q.dist.map((p, k) => (p ? html`<span style="width:${p}%;background:${colors[k]}" title="${LIKERT[k]}: ${p}%">${p >= 8 ? `${Math.round(p)}%` : ''}</span>` : ''))}</div><div class="xs muted">Rata-rata ${q.mean} dari 5 · merah = tidak setuju, hijau = setuju</div>`
       : q.type === 'PILIHAN' ? html`${q.counts.map((c) => html`<div class="sv-opt"><span class="small">${c.option}</span><div class="sv-track"><span style="width:${c.pct}%"></span></div><b class="small">${c.pct}%</b></div>`)}`
       : q.textsHidden ? html`<p class="xs muted">Jawaban teks disembunyikan (tidak diizinkan atau jawaban kurang dari ${d.minN}).</p>` : html`<ul class="small">${q.texts.slice(0, 30).map((x) => html`<li>“${x}”</li>`)}</ul>`}</div>`)}
     <p class="xs muted mt mb0">Responden yang menarik persetujuan penggunaan data dikecualikan. Jawaban teks diacak & tanpa identitas.</p>`, { size: 'lg', label: 'Hasil survei' });

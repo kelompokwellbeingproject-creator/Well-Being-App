@@ -105,6 +105,22 @@ function tier1Reminders(now) {
   return c;
 }
 
+/** Rujukan yang sudah disetujui pegawai tetapi belum punya konselor aktif (tidak ada HSC saat itu / akunnya nonaktif) → ditugaskan ulang. */
+function assignReferrals() {
+  let c = 0;
+  for (const r of db.all(`SELECT f.id, f.tier FROM referrals f WHERE f.status IN ('MENUNGGU_KONTAK','DIHUBUNGI','PENDAMPINGAN') AND f.consent_contact=1
+    AND NOT EXISTS (SELECT 1 FROM users u JOIN user_roles x ON x.user_id=u.id AND x.role='PIHAK_KETIGA' WHERE u.id=f.provider_id AND u.is_active=1 AND u.provider_type='HSC')`)) {
+    const p = W.leastBusyProvider('HSC'); if (!p) break;
+    db.run('UPDATE referrals SET provider_id=? WHERE id=?', p, r.id);
+    notify(p, { type: 'REFERRAL', title: r.tier === 2 ? 'Rujukan PRIORITAS (Tingkat 2)' : 'Rujukan baru (Tingkat 1)', body: 'Pegawai bersedia dihubungi. Rincian jawaban tidak dibagikan.', link: '#/provider', key: `ref:${r.id}:${p}` });
+    c++;
+  }
+  return c;
+}
+
+/** Hapus sesi yang sudah kedaluwarsa agar tabel sesi tidak tumbuh tanpa batas. */
+const sessionCleanup = () => Number(db.run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString()).changes || 0);
+
 /** SLA rujukan terlewati -> pengingat ke konselor HSC yang ditugaskan (bukan ke atasan/CTR). */
 function referralSla(now) {
   let c = 0;
@@ -139,7 +155,7 @@ function surveyClose(now) {
   return Number(r.changes || 0);
 }
 
-const JOBS = { surveyClose, eventReminders, dayHReminders, communityRequestReminders, birthdays, periodReminders, nudges, tier1Reminders, referralSla, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
+const JOBS = { surveyClose, eventReminders, dayHReminders, communityRequestReminders, birthdays, periodReminders, nudges, tier1Reminders, assignReferrals, referralSla, sessionCleanup, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
 
 function runAll() {
   const now = params.now();

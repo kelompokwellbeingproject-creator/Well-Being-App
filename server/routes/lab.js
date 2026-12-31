@@ -180,7 +180,7 @@ router.get('/surveys/:id/results', (req, res) => {
 const LAB_ACTIONS = ['INSTRUMENT_UPDATE', 'INSTRUMENT_VERSION', 'ITEMS_IMPORT', 'ITEM_CREATE', 'ITEM_UPDATE', 'SURVEY_CREATE', 'SURVEY_UPDATE', 'SURVEY_DELETE', 'PILOT_UPLOAD', 'PILOT_DELETE', 'PARAMS_UPDATE', 'MAPPING_UPDATE', 'RESEARCH_EXPORT', 'RESEARCH_CODEBOOK'];
 const RS = require('../lib/research');
 router.get('/overview', (req, res) => {
-  const today = iso().slice(0, 10);
+  const today = R.ymdLocal(params.now());
   const periodic = params.str('periodic_instrument'); const mini = params.str('entrance_instrument');
   const instruments = db.all('SELECT * FROM instruments ORDER BY id').map((i) => {
     const items = db.all('SELECT is_active FROM items WHERE instrument_id=?', i.id);

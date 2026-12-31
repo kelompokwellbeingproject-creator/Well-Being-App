@@ -66,7 +66,7 @@ function unitTable(root, period) {
     const hiddenKids = kids.filter((k) => (k.hidden || k.suppressed) && k.population > 0);
     if (hiddenKids.length === 1) {
       const vis = kids.filter((k) => !k.hidden && !k.suppressed).sort((a, b) => a.respondents - b.respondents);
-      if (vis[0]) { Object.assign(vis[0], { suppressed: true, complementary: true }); delete vis[0].dims; delete vis[0].overall; }
+      if (vis[0]) { Object.assign(vis[0], { suppressed: true, complementary: true }); delete vis[0].dims; delete vis[0].overall; delete vis[0].prevOverall; }
     }
   }
   return { minN, period, prevPeriod: prevP, rows };

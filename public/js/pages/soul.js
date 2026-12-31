@@ -1,6 +1,6 @@
 // Happy Soul — Program Inisiatif 2.0: Soul Profile (skrining), Soul Library & Financial Learning (learning center + kuis),
 // Soul Journey (self-care harian & challenge), Teman Cerita BRILiaN. Semua data pribadi hanya untuk pemiliknya.
-import { api, html, safeHref, state, $, $$, on, toast, modal, confirmBox, DIM, fmtDate, fmtDateTime, relTime, empty, MOODS } from '../core.js';
+import { api, html, safeHref, state, $, $$, on, toast, modal, confirmBox, DIM, fmtDate, fmtDateTime, relTime, today, empty, MOODS } from '../core.js';
 import { icon, mascot } from '../art.js';
 import { rerender } from '../app.js';
 
@@ -24,7 +24,7 @@ export async function soulProfile(view) {
       <section class="card"><h3>Mulai skrining (${total} pernyataan · ±6 menit)</h3>
         <ol class="flow-row sm"><li><b>1</b>Isi skrining</li><li><b>2</b>Laporan pribadi</li><li><b>3</b>Self-care & dukungan</li><li><b>4</b>Skrining ulang berkala</li></ol>
         <div class="alert">${icon('shield', 18)}<div class="small">${d.disclaimer}</div></div>
-        ${last && d.next_due && new Date(d.next_due) > new Date() ? html`<p class="small muted">Skrining berikutnya disarankan mulai ${fmtDate(d.next_due, { dateStyle: 'long' })} (setiap ${d.interval_days} hari). Kamu tetap boleh mengisi lebih awal bila merasa perlu.</p>` : ''}
+        ${last && d.next_due && new Date(d.next_due) > today() ? html`<p class="small muted">Skrining berikutnya disarankan mulai ${fmtDate(d.next_due, { dateStyle: 'long' })} (setiap ${d.interval_days} hari). Kamu tetap boleh mengisi lebih awal bila merasa perlu.</p>` : ''}
         <button class="btn primary" data-start>${last ? 'Isi skrining ulang' : 'Mulai Soul Profile'}</button></section>
       <section class="card"><h3>Riwayat skrining</h3>${d.history.length ? html`<div class="list">${d.history.map((h) => html`<a class="rec" href="#/soul-profile/${h.id}"><div class="rec-ico" style="background:${S.soft};color:${S.color}">${icon('heart', 18)}</div>
           <div class="grow"><b class="small">${h.level_label}</b><div class="xs muted">${fmtDateTime(h.created_at)}</div></div><span class="badge ${TONE[h.level]} xs">Laporan</span></a>`)}</div>` : empty('Belum ada riwayat. Hasilmu akan tersimpan di sini — hanya untukmu.', '🌱')}
@@ -92,11 +92,20 @@ export async function soulJourney(view, params, query = {}) {
     const a = d.activities.find((x) => x.key === key); if (!a) return;
     modal(html`<div class="center"><div style="font-size:2.4rem" aria-hidden="true">${a.icon}</div><h2 class="mb0">${a.name}</h2><p class="small muted">${a.desc}</p></div>
       ${a.steps ? html`<ol class="guide-steps">${a.steps.map((s) => html`<li>${s}</li>`)}</ol>` : ''}
-      ${a.key === 'BREATH' ? html`<div class="breath" aria-hidden="true"><span></span></div>` : ''}
+      ${a.key === 'BREATH' ? html`<div class="breath"><span aria-hidden="true"></span><b data-breath aria-hidden="true">Bersiap…</b></div>` : ''}
       ${a.note ? html`<label class="field"><span>${a.prompt}</span><textarea data-note rows="4" maxlength="1000" placeholder="Tulis bebas — hanya kamu yang bisa membaca"></textarea></label>` : ''}
       <label class="field"><span>Bagaimana perasaanmu sesudahnya? (opsional)</span><select data-mood><option value="">—</option>${[5, 4, 3, 2, 1].map((v) => html`<option value="${v}">${v} · ${['', 'Berat', 'Kurang baik', 'Biasa', 'Lebih baik', 'Jauh lebih tenang'][v]}</option>`)}</select></label>
       <div class="row gap mt"><button class="btn primary grow" data-done>Selesai</button><button class="btn ghost" data-x>Nanti</button></div>`, { label: a.name, onMount: (m, close) => {
       on(m, 'click', '[data-x]', () => close());
+      // Panduan napas 4-7-8: teks hitungan berjalan seirama lingkaran (satu siklus 19 detik, lihat @keyframes breath).
+      const cue = $('[data-breath]', m);
+      if (cue) {
+        const t0 = Date.now();
+        const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); const k = s % 19, cycle = Math.floor(s / 19) + 1;
+          const [w, left] = k < 4 ? ['Tarik napas', 4 - k] : k < 11 ? ['Tahan', 11 - k] : ['Hembuskan', 19 - k];
+          cue.textContent = cycle > 4 ? '4 siklus selesai 🌿' : `${w} · ${left}`; if (cycle > 4) { m.querySelector('.breath').classList.add('done'); return false; } return true; };
+        tick(); const iv = setInterval(() => { if (!cue.isConnected || !tick()) clearInterval(iv); }, 250);
+      }
       on(m, 'click', '[data-done]', async (e, b) => { b.disabled = true; try { await api.post('/api/soul/selfcare', { activity: a.key, note: $('[data-note]', m)?.value || '', mood_after: $('[data-mood]', m).value }); close(); toast('Tercatat. Terima kasih sudah merawat dirimu 🌿', 'success'); rerender(); } catch (ex) { b.disabled = false; toast(ex.message, 'error'); } });
     } });
   };

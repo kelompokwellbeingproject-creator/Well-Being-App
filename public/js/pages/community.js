@@ -1,6 +1,6 @@
 // BRILiaN Community (Program Inisiatif 2.0): explore logo, timeline komunitas yang diikuti, profil komunitas,
 // pendaftaran → persetujuan Humas (via WhatsApp), kegiatan & check-in, postingan anggota, kelola Humas/pengurus.
-import { api, html, safeHref, state, $, $$, on, toast, modal, confirmBox, DIM, fmtDate, fmtTime, relTime, empty } from '../core.js';
+import { api, html, safeHref, state, $, $$, on, toast, modal, confirmBox, DIM, fmtDate, fmtTime, relTime, today, empty } from '../core.js';
 import { icon } from '../art.js';
 import { rerender } from '../app.js';
 import { sobatSnippet } from './social.js';
@@ -21,7 +21,7 @@ function eventCard(e, opts = {}) {
     <div class="row gap nowrap"><div class="ev-date"><small>${new Date(e.start_at).toLocaleDateString('id-ID', { month: 'short' })}</small><b>${new Date(e.start_at).getDate()}</b></div>
       <div class="grow" style="min-width:0"><b>${e.title}</b><div class="xs muted">${fmtDate(e.start_at, { weekday: 'long' })} · ${fmtTime(e.start_at)} · ${e.location}</div><div class="xs muted">${e.registered} ikut${e.quota ? ` / ${e.quota}` : ''}</div></div></div>
     <div class="row gap wrap mt-xs">${e.my_status === 'HADIR' ? html`<span class="badge ok xs">Hadir ✓</span>` : e.my_status === 'TERDAFTAR' ? html`<span class="badge xs">Ikut · masuk kalender</span><button class="btn sm ghost" data-evcancel="${e.id}">Batal</button>`
-      : new Date(e.start_at) > new Date() ? html`<button class="btn sm primary" data-evjoin="${e.id}">Ikut</button>` : ''}</div></article>`;
+      : new Date(e.start_at) > today() ? html`<button class="btn sm primary" data-evjoin="${e.id}">Ikut</button>` : ''}</div></article>`;
 }
 function postCard(p, opts = {}) {
   return html`<article class="feed-item post ${p.official ? 'official' : ''}"><div class="feed-head">${opts.showComm ? html`<a href="#/community/${p.community_id}" class="feed-comm">${p.emoji} ${p.community}</a>` : ''}${p.official ? html`<span class="badge xs">📣 Info pengurus</span>` : ''}<span class="xs muted">${relTime(p.created_at)}</span></div>
@@ -30,7 +30,7 @@ function postCard(p, opts = {}) {
 }
 function bindFeed(root) {
   on(root, 'click', '[data-evjoin]', async (e, b) => { b.disabled = true; try { await api.post(`/api/events/${b.dataset.evjoin}/register`); toast('Kamu ikut! Kegiatan masuk kalender & pengingat H-1 aktif.', 'success'); rerender(); } catch (ex) { b.disabled = false; toast(ex.message, 'error'); } });
-  on(root, 'click', '[data-evcancel]', async (e, b) => { await api.post(`/api/events/${b.dataset.evcancel}/cancel`); rerender(); });
+  on(root, 'click', '[data-evcancel]', async (e, b) => { b.disabled = true; try { await api.post(`/api/events/${b.dataset.evcancel}/cancel`); toast('Keikutsertaan dibatalkan.'); rerender(); } catch (ex) { b.disabled = false; toast(ex.message, 'error'); } });
   on(root, 'click', '[data-report]', (e, b) => modal(html`<h2>Laporkan postingan</h2><form data-f><label class="field"><span>Alasan</span><select name="reason">${['Tidak sesuai aturan main', 'Promosi/jualan', 'Ujaran tidak pantas', 'Membagikan data pribadi/nasabah', 'Lainnya'].map((r) => html`<option>${r}</option>`)}</select></label><button class="btn primary block">Kirim laporan ke Humas</button></form>`,
     { label: 'Laporkan', onMount: (m, close) => $('[data-f]', m).addEventListener('submit', async (ev) => { ev.preventDefault(); try { await api.post(`/api/community-posts/${b.dataset.report}/report`, { reason: ev.target.reason.value }); close(); toast('Terima kasih, laporan dikirim ke Humas.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } }) }));
   on(root, 'click', '[data-hide]', async (e, b) => { if (await confirmBox('Sembunyikan postingan ini? Poin dari postingan ini dibatalkan.', { danger: true })) { try { await api.post(`/api/community-posts/${b.dataset.hide}/hide`); toast('Postingan disembunyikan.'); rerender(); } catch (ex) { toast(ex.message, 'error'); } } });

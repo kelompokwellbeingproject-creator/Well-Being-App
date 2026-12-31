@@ -691,3 +691,163 @@ test('[INISIATIF] Akun fungsional tanpa fitur pribadi; admin Si SoBat/Talks terb
   assert.equal((await ctr.post('/api/admin/initiatives/sobat/adjust', { pn: '12345678', points: 10, reason: 'x' })).status, 400);
   assert.equal((await ctr.put('/api/admin/communities/1/structure', { structure: [{ role: 'HUMAS', pn: '80000001' }] })).status, 400, 'akun fungsional tidak boleh jadi pengurus');
 });
+
+// ================= Pemeliharaan 31 Desember 2026 =================
+const dbx = () => require('../server/db');
+const uid = (pn) => dbx().get('SELECT id FROM users WHERE pn=?', pn).id;
+const inH = (h) => new Date(Date.now() + h * 36e5).toISOString();
+function mkEvent(f) {
+  const e = { title: 'Uji', start_at: inH(24), end_at: inH(26), kind: null, program_id: null, checkin_code: null, quota: null, ...f };
+  return Number(dbx().run('INSERT INTO events(title,start_at,end_at,kind,program_id,checkin_code,quota,created_at) VALUES(?,?,?,?,?,?,?,?)', e.title, e.start_at, e.end_at, e.kind, e.program_id, e.checkin_code, e.quota, inH(0)).lastInsertRowid);
+}
+test('[TINGGI] Kode kehadiran Talks tidak bocor & tidak dapat dilewati check-in umum', async () => {
+  const e = await login('12345678');
+  const pid = dbx().get("SELECT id FROM programs WHERE code='TALKS'").id;
+  const id = mkEvent({ title: 'Talks Uji', start_at: inH(0.5), end_at: inH(2), kind: 'TALKS', program_id: pid, checkin_code: 'TALK4321' });
+  for (const u of ['/api/home', '/api/events', '/api/programs/TALKS', '/api/talks']) { const r = await e.get(u); assert.equal(r.status, 200, u); assert.ok(!JSON.stringify(r.body).includes('checkin_code') && !JSON.stringify(r.body).includes('TALK4321'), u); }
+  const ro = await login('81000006'); assert.ok(!JSON.stringify((await ro.get('/api/admin/events')).body).includes('checkin_code'));
+  assert.equal((await e.post(`/api/events/${id}/checkin`)).status, 400, 'check-in umum ditolak');
+  assert.equal((await e.post(`/api/talks/${id}/checkin`, { code: 'talk4321' })).status, 200);
+  assert.equal((await e.post(`/api/events/${id}/cancel`)).status, 409, 'kehadiran tidak dapat dibatalkan');
+  assert.equal((await e.post(`/api/events/${id}/register`)).status, 409, 'daftar ulang tidak menghapus status hadir');
+});
+test('[TINGGI] Agenda Talks dari kalender admin otomatis punya kode & muncul walau tanpa jam selesai', async () => {
+  const c = await login('80000001'); const e = await login('12345678');
+  const pid = dbx().get("SELECT id FROM programs WHERE code='TALKS'").id;
+  const r = await c.post('/api/admin/events', { title: 'Talks tanpa akhir', start_at: inH(3), program_id: pid });
+  assert.equal(r.status, 200); assert.match(dbx().get('SELECT checkin_code c FROM events WHERE id=?', r.body.id).c, /^TALK\d{4}$/);
+  assert.ok((await e.get('/api/talks')).body.upcoming.some((x) => x.id === r.body.id));
+});
+test('[TINGGI] Donor & Wellness Day: kuota jam/kupon/jadwal buka tidak dapat dilewati lewat pendaftaran umum', async () => {
+  const e = await login('12345678');
+  for (const kind of ['DONOR', 'WELLNESS']) {
+    assert.equal((await e.post(`/api/events/${mkEvent({ kind })}/register`)).status, 400, kind);
+    assert.equal((await e.post(`/api/events/${mkEvent({ kind, start_at: inH(0.2) })}/checkin`)).status, 400, `${kind} tanpa daftar`);
+  }
+});
+test('[SEDANG] Daftar ulang kegiatan tidak menggandakan partisipasi; jadwal berubah → peserta diberi tahu', async () => {
+  const e = await login('12345678'); const c = await login('80000001'); const id = mkEvent({ quota: 1 }); const u = uid('12345678');
+  for (const p of ['register', 'register', 'cancel', 'register']) assert.equal((await e.post(`/api/events/${id}/${p}`)).status, 200, p);
+  assert.equal(dbx().get('SELECT count(*) n FROM participations WHERE user_id=? AND ref=?', u, `event:${id}`).n, 1);
+  assert.equal((await c.put(`/api/admin/events/${id}`, { title: 'Uji', start_at: inH(48), location: 'Aula', quota: -3 })).status, 400, 'kuota negatif ditolak, bukan jadi tanpa batas');
+  assert.equal((await c.put(`/api/admin/events/${id}`, { title: 'Uji', start_at: inH(48), location: 'Aula' })).status, 200);
+  assert.ok(dbx().get('SELECT 1 FROM notifications WHERE user_id=? AND dedupe_key LIKE ?', u, `evchg:${id}:%`));
+});
+test('[SEDANG] Umpan balik: tanpa bintang ditolak (bukan jadi 1 bintang) & disembunyikan bila penilai < n minimal', async () => {
+  const e = await login('12345678'); const c = await login('80000001'); const id = mkEvent({ title: 'Kegiatan Kecil Uji', start_at: inH(-1), end_at: inH(1) });
+  assert.equal((await e.post(`/api/events/${id}/checkin`)).status, 200);
+  assert.equal((await e.post(`/api/events/${id}/feedback`, { text: 'rahasia-saya' })).status, 400);
+  assert.equal((await e.post(`/api/events/${id}/feedback`, { rating: 2, text: 'rahasia-saya' })).status, 200);
+  const fb = (await c.get('/api/admin/feedback')).body; const row = fb.find((x) => x.program === 'Kegiatan Kecil Uji');
+  assert.ok(row.suppressed && row.avg === null && !JSON.stringify(fb).includes('rahasia-saya'));
+  assert.equal((await c.get('/api/admin/events')).body.find((x) => x.id === id).rating, null);
+});
+test('[TINGGI] Partisipasi unit: aktivitas dengan peserta < n minimal (mis. 1 orang konseling) disembunyikan', () => {
+  const A = require('../server/lib/analytics'); const db = dbx();
+  const ids = db.all("SELECT id FROM users WHERE unit_id IS NOT NULL LIMIT 7").map((x) => x.id); const pid = db.get("SELECT id FROM programs WHERE code='HSC'").id;
+  db.run("INSERT INTO participations(user_id,program_id,activity,created_at) VALUES(?,?,'UJI_LANGKA',?)", ids[0], pid, new Date().toISOString());
+  for (const i of ids) db.run("INSERT INTO participations(user_id,activity,created_at) VALUES(?,'UJI_UMUM',?)", i, new Date().toISOString());
+  const p = A.participation(ids);
+  assert.equal(p.byActivity.UJI_UMUM, 7); assert.ok(!('UJI_LANGKA' in p.byActivity));
+  const few = A.participation(ids.slice(0, 3)); assert.ok(few.suppressed && few.participants === null);
+});
+test('[SEDANG] Survei: pertanyaan opsional yang dijawab < n minimal disupresi', () => {
+  const A = require('../server/lib/analytics'); const db = dbx();
+  const qs = [{ id: 'a', type: 'LIKERT5', text: 'A' }, { id: 'b', type: 'PILIHAN', text: 'B', options: ['x', 'y'] }];
+  const sid = Number(db.run("INSERT INTO surveys(title,questions,status,created_at,updated_at) VALUES('Uji',?,'TERBIT','x','x')", JSON.stringify(qs)).lastInsertRowid);
+  db.all("SELECT u.id FROM users u WHERE unit_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM consents c WHERE c.user_id=u.id AND c.withdrawn_at IS NOT NULL) LIMIT 6")
+    .forEach((u, i) => db.run('INSERT INTO survey_responses VALUES(?,?,?,?)', sid, u.id, JSON.stringify(i ? { a: 4 } : { a: 4, b: 'x' }), 'x'));
+  const r = A.surveyResults({ id: sid, questions: qs, allow_text: 1 });
+  assert.equal(r.questions[0].mean, 4); assert.ok(r.questions[1].suppressed && !r.questions[1].counts);
+  db.run('DELETE FROM surveys WHERE id=?', sid);
+});
+test('[TINGGI] Audit rujukan: id, IP & jam pelaku tidak dapat dipakai menebak pegawai (BR-10)', async () => {
+  const c = await login('80000001'); const u = uid('12345678');
+  dbx().run("INSERT INTO audit_logs(actor_id,actor_pn,action,target_user_id,detail,ip,created_at) VALUES(?,?,'REFERRAL_CONSENT_YES',?,?,?,?)", u, '12345678', u, '{"referral":9}', '10.9.8.7', new Date().toISOString());
+  const rows = (await c.get('/api/admin/audit?q=REFERRAL_CONSENT')).body; assert.ok(rows.length);
+  for (const r of rows) { assert.ok(!('actor_id' in r) && !('target_user_id' in r)); assert.ok(r.ip === null && r.id === null && r.created_at.length === 10); }
+  const all = (await c.get('/api/admin/audit')).body; const day = all.filter((r) => all[0].created_at.slice(0, 10) === r.created_at.slice(0, 10));
+  assert.ok(day.findIndex((r) => r.time_masked) === -1 || day.slice(day.findIndex((r) => r.time_masked)).every((r) => r.time_masked), 'entri tersamar di akhir hari');
+});
+test('[TINGGI] UU PDP: salinan data lengkap & penghapusan mencakup Soul Profile, self-care, survei', async () => {
+  const e = await login('23456789'); const c = await login('80000001'); const u = uid('23456789'); const db = dbx(); const now = new Date().toISOString();
+  const prof = (await e.get('/api/soul/profile')).body;
+  await e.post('/api/soul/screening', { answers: Object.fromEntries(prof.sections.flatMap((s) => s.items.map((i) => [i.code, 1]))) });
+  await e.post('/api/soul/selfcare', { activity: 'GRATITUDE', note: 'catatan pribadi uji' });
+  db.run("INSERT INTO mcu_results(user_id,exam_date,items) VALUES(?,'2026-01-01',?)", u, JSON.stringify([{ name: 'X', status: 'BERAT' }, { name: 'Y', status: 'NORMAL' }]));
+  const x = (await e.get('/api/privacy/export')).body;
+  assert.ok(x.soul_profile.length && x.self_care.some((l) => l.catatan === 'catatan pribadi uji'));
+  assert.ok(!JSON.stringify(x.mcu).includes('BERAT') && x.mcu.some((m) => m.catatan), 'temuan berat tidak dibuka, tetapi diberitahukan ada bagian yang disampaikan dokter');
+  await e.post('/api/privacy/delete-request');
+  const d = (await c.get('/api/admin/deletion-requests')).body.find((r) => r.pn === '23456789' && r.status === 'DIAJUKAN');
+  assert.equal((await c.post(`/api/admin/deletion-requests/${d.id}/process`)).status, 200);
+  for (const t of ['assessments', 'moods', 'soul_screenings', 'selfcare_logs', 'selfcare_challenges', 'survey_responses']) assert.equal(db.get(`SELECT count(*) n FROM ${t} WHERE user_id=?`, u).n, 0, t);
+  assert.ok(now);
+});
+test('[SEDANG] Siaran wilayah hanya tampil di timeline wilayahnya', async () => {
+  const ro = await login('81000006'); const inRo = await login('90000004'); const other = await login('12345678');
+  assert.equal((await ro.post('/api/admin/broadcast', { title: 'Khusus JKT1 uji', body: 'Isi' })).status, 200);
+  assert.ok((await inRo.get('/api/timeline')).body.some((p) => p.title === 'Khusus JKT1 uji'));
+  assert.ok(!(await other.get('/api/timeline')).body.some((p) => p.title === 'Khusus JKT1 uji'));
+  assert.equal((await (await login('80000001')).post('/api/admin/broadcast', { title: 'a', body: 'b', ro_id: 'TIDAK-ADA' })).status, 400);
+});
+test('[TINGGI] Booking final tidak dapat dibatalkan ulang (slot tidak terbuka saat dipakai pegawai lain)', async () => {
+  const p = await login('90000005'); const db = dbx(); const pid = uid('90000005'); const at = inH(240);
+  const slot = Number(db.run("INSERT INTO provider_slots(provider_id,start_at,mode) VALUES(?,?,'ONLINE')", pid, at).lastInsertRowid);
+  const a = (await (await login('12345678')).post('/api/bookings', { type: 'HSC', slotId: slot })).body.id;
+  assert.equal((await p.put(`/api/provider/bookings/${a}`, { status: 'DIBATALKAN' })).status, 200);
+  assert.equal((await (await login('90000003')).post('/api/bookings', { type: 'HSC', slotId: slot })).status, 200);
+  assert.equal((await p.put(`/api/provider/bookings/${a}`, { status: 'DIBATALKAN' })).status, 409);
+  assert.equal(db.get('SELECT is_booked b FROM provider_slots WHERE id=?', slot).b, 1);
+  assert.equal((await p.post('/api/provider/slots', { date: '2027-02-31', times: ['09:00'] })).status, 400);
+  assert.equal((await p.post('/api/provider/slots', { date: '2027-03-01', times: ['09:00', '09:00'] })).body.created, 1);
+  assert.equal((await p.post('/api/provider/slots', { date: '2027-03-01', times: ['09:00'] })).body.created, 0, 'slot ganda tidak dibuat');
+});
+test('[TINGGI] Rujukan yang disetujui tetapi tanpa konselor aktif ditugaskan ulang', () => {
+  const db = dbx(); const J = require('../server/lib/jobs');
+  const id = Number(db.run("INSERT INTO referrals(user_id,tier,status,consent_contact,provider_id,due_at,created_at) VALUES(?,1,'MENUNGGU_KONTAK',1,NULL,?,?)", uid('12345678'), inH(24), inH(0)).lastInsertRowid);
+  const no = Number(db.run("INSERT INTO referrals(user_id,tier,status,consent_contact,created_at) VALUES(?,2,'TANPA_PEMBERITAHUAN',0,?)", uid('12345678'), inH(0)).lastInsertRowid);
+  assert.ok(J.JOBS.assignReferrals(new Date()) >= 1);
+  assert.ok(db.get('SELECT provider_id p FROM referrals WHERE id=?', id).p); assert.equal(db.get('SELECT provider_id p FROM referrals WHERE id=?', no).p, null, 'tanpa persetujuan → tidak pernah ditugaskan');
+});
+test('[SEDANG] Dua draf assessment tidak dapat sama-sama dikirim untuk melewati jeda', async () => {
+  const e = await login('90000009'); const db = dbx(); const u = uid('90000009'); db.run('DELETE FROM assessments WHERE user_id=?', u);
+  if (!db.get('SELECT 1 FROM consents WHERE user_id=? AND withdrawn_at IS NULL', u)) await e.post('/api/consent', { agree: { purpose: true, access: true, followup: true, performance: true, rights: true } });
+  const s = (await e.post('/api/assessment/start')).body; const full = db.get("SELECT id FROM instruments WHERE code='WBA-34'").id;
+  const d2 = Number(db.run("INSERT INTO assessments(user_id,instrument_id,status,started_at,updated_at) VALUES(?,?,'DRAFT',?,?)", u, full, new Date().toISOString(), new Date().toISOString()).lastInsertRowid);
+  for (const [id, items] of [[s.id, s.items], [d2, db.all('SELECT id FROM items WHERE instrument_id=? AND is_active=1', full)]]) await e.put(`/api/assessment/${id}/answers`, { answers: Object.fromEntries(items.map((i) => [i.id, 3])) });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await e.post(`/api/assessment/${s.id}/submit`)).status, 200);
+  assert.equal((await e.post(`/api/assessment/${d2}/submit`)).status, 409);
+});
+test('[SEDANG] Si SoBat: koreksi admin tidak memakan jatah harian; kehadiran yang salah ditandai dapat dipulihkan', () => {
+  const I = require('../server/lib/initiatives'); const db = dbx(); const u = uid('90000006'); db.run('DELETE FROM sobat_points WHERE user_id=?', u);
+  db.run("INSERT INTO sobat_points(user_id,source,activity,ref,raw,points,day,year,created_at) VALUES(?,'ADMIN','ADJUST','t',500,500,?,?,'x')", u, I.wibDay(), I.yearOf());
+  const g = () => I.award(u, { source: 'COMMUNITY', activity: 'COMM_ATTEND', ref: 'event:uji', raw: 20 }).awarded;
+  assert.equal(g(), 20); assert.equal(g(), 0); I.voidPoints(u, 'COMM_ATTEND', 'event:uji'); assert.equal(g(), 20);
+});
+test('[SEDANG] Preferensi sembunyikan nama terbaca di halaman Si SoBat', async () => {
+  const e = await login('12345678'); await e.put('/api/profile/prefs', { leaderboard: false });
+  assert.equal((await e.get('/api/sobat')).body.show_name, false); await e.put('/api/profile/prefs', { leaderboard: true });
+});
+test('[SEDANG] Instrumen assessment awal yang sedang dipakai tidak dapat dinonaktifkan', async () => {
+  const c = await login('80000001'); const i = dbx().get("SELECT id FROM instruments WHERE code='WB-MINI'").id;
+  for (const is_active of [false, 0]) assert.equal((await c.put(`/api/admin/instruments/${i}`, { is_active })).status, 409);
+});
+test('[RENDAH] JSON rusak → 400, isi terlalu besar → 413, cookie cacat tidak menyebabkan 500', async () => {
+  const H = { 'Content-Type': 'application/json', 'X-Requested-With': 'wellbeing-hub' }; const post = (body) => fetch(`${base}/api/auth/login`, { method: 'POST', headers: H, body });
+  assert.equal((await post('{rusak')).status, 400); assert.equal((await post(JSON.stringify({ x: 'a'.repeat(300000) }))).status, 413);
+  assert.equal((await fetch(`${base}/healthz`, { headers: { cookie: 'lain=%E0%A4%A' } })).status, 200);
+});
+test('[RENDAH] Tanggal mustahil ditolak; URL panjang tidak dipotong; label mingguan mood valid', () => {
+  assert.ok(!V.isYmd('2026-02-31') && V.isYmd('2028-02-29') && !V.isYmd('2026-02-29'));
+  const u = `https://wa.me/62812?text=${'%20a'.repeat(120)}`; assert.equal(V.safeLink(u), u); assert.equal(V.safeLink(`https://x.id/${'a'.repeat(2100)}`), null);
+  process.env.WB_NOW = '2026-11-07T10:00:00'; const A = require('../server/lib/analytics'); const w = A.moodWeekly([], 8); delete process.env.WB_NOW;
+  assert.ok(w.every((x) => Number(x.week.split('/')[0]) <= 31), JSON.stringify(w.map((x) => x.week)));
+});
+test('[SEDANG] Keluar menutup aliran notifikasi sesi tersebut', async () => {
+  const r = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'wellbeing-hub' }, body: JSON.stringify({ pn: '12345678', password: 'Wellbeing@2026' }) });
+  const cookie = r.headers.get('set-cookie').split(';')[0]; const rd = (await fetch(`${base}/api/stream`, { headers: { cookie } })).body.getReader(); await rd.read();
+  await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { cookie, 'X-Requested-With': 'wellbeing-hub' } });
+  let done = false; for (let i = 0; i < 5 && !done; i++) done = (await rd.read()).done; assert.ok(done);
+});

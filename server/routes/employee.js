@@ -24,6 +24,11 @@ const logPart = (userId, programCode, activity, ref = null) => {
   db.run('INSERT INTO participations(user_id,program_id,activity,ref,created_at) VALUES(?,?,?,?,?)', userId, p?.id ?? null, activity, ref, iso());
 };
 
+/** Catat partisipasi satu kali per rujukan (daftar/batal/daftar ulang tidak menggandakan angka partisipasi). */
+const logOnce = (userId, programCode, activity, ref) => { if (!db.get('SELECT 1 FROM participations WHERE user_id=? AND activity=? AND ref=?', userId, activity, ref)) logPart(userId, programCode, activity, ref); };
+/** Bentuk kegiatan untuk pegawai: kode kehadiran & data internal TIDAK pernah dikirim (kode hanya ditampilkan host). */
+const publicEvent = ({ checkin_code, meta, created_by, target, ...e }) => ({ ...e, needs_code: !!checkin_code });
+
 // Akun FUNGSIONAL (Admin CTR/RO) bukan pegawai: tidak boleh membuat/membaca data wellbeing pribadi.
 const FUNCTIONAL_OK = [['GET', /^\/me$/], ['PUT', /^\/profile\/prefs$/], ['GET', /^\/programs(\/[^/]+)?$/], ['GET', /^\/events$/], ['GET', /^\/contents(\/\d+)?$/],
   ['GET', /^\/timeline$/], ['GET', /^\/communities$/], ['GET', /^\/consent\/text$/], ['GET', /^\/notifications$/], ['POST', /^\/notifications\//], ['GET', /^\/stream$/]];
@@ -116,6 +121,7 @@ router.post('/privacy/delete-request', (req, res) => {
 });
 
 router.get('/privacy/export', (req, res) => {
+  const parse = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
   const u = req.user;
   const data = {
     profil: { pn: u.pn, nama: u.name, unit: u.unit_name, jabatan: u.position },
@@ -124,7 +130,14 @@ router.get('/privacy/export', (req, res) => {
       jawaban: db.all('SELECT i.code, i.text, an.value FROM answers an JOIN items i ON i.id=an.item_id WHERE an.assessment_id=?', a.id) })),
     mood: db.all('SELECT date, mood, note_enc FROM moods WHERE user_id=? ORDER BY date', u.id).map((m) => ({ date: m.date, mood: m.mood, catatan: decrypt(m.note_enc) })),
     partisipasi: db.all('SELECT activity, ref, created_at FROM participations WHERE user_id=?', u.id),
-    booking: db.all('SELECT type, start_at, status, topic FROM bookings WHERE user_id=?', u.id),
+    booking: db.all('SELECT type, start_at, status, topic, notes_enc FROM bookings WHERE user_id=?', u.id).map(({ notes_enc, ...b }) => ({ ...b, catatan: decrypt(notes_enc) })),
+    soul_profile: db.all('SELECT created_at, level, scores, answers_enc FROM soul_screenings WHERE user_id=? ORDER BY created_at', u.id).map((s) => ({ tanggal: s.created_at, tingkat: s.level, skor: parse(s.scores), jawaban: parse(decrypt(s.answers_enc)) })),
+    self_care: db.all('SELECT date, activity, minutes, mood_after, note_enc FROM selfcare_logs WHERE user_id=? ORDER BY created_at', u.id).map(({ note_enc, ...l }) => ({ ...l, catatan: decrypt(note_enc) })),
+    survei: db.all('SELECT s.title, r.answers, r.submitted_at FROM survey_responses r JOIN surveys s ON s.id=r.survey_id WHERE r.user_id=?', u.id).map((r) => ({ survei: r.title, dikirim: r.submitted_at, jawaban: parse(r.answers) })),
+    // Temuan yang harus disampaikan langsung oleh dokter tidak dibuka di sini (sama dengan halaman GMCU).
+    mcu: db.all('SELECT exam_date, provider, items FROM mcu_results WHERE user_id=? ORDER BY exam_date', u.id).map((r) => { const all = parse(r.items) || []; const shown = all.filter((x) => ['NORMAL', 'RINGAN'].includes(x?.status)); return { tanggal: r.exam_date, penyedia: r.provider, hasil: shown, catatan: shown.length < all.length ? 'Sebagian hasil disampaikan langsung oleh dokter. Hubungi BRIMEDIKA untuk salinan lengkap.' : null }; }),
+    aktivitas_challenge: db.all('SELECT date, activity, minutes, km, kcal FROM challenge_logs WHERE user_id=? ORDER BY date', u.id),
+    poin_sobat: db.all('SELECT day, label, points, voided FROM sobat_points WHERE user_id=? ORDER BY created_at', u.id),
   };
   audit(req, 'DATA_EXPORT_SELF', u.id);
   res.setHeader('Content-Disposition', `attachment; filename="data-wellbeing-${u.pn}.json"`);
@@ -378,9 +391,10 @@ router.get('/home', (req, res) => {
   const latest = W.latestResult(u.id);
   const recs = W.recommendationsFor(u, latest);
   const n = now();
+  const umap = AUD.unitMap();
   const events = db.all(`SELECT e.*, (SELECT status FROM event_regs WHERE event_id=e.id AND user_id=?) my_status FROM events e
     WHERE e.start_at >= ? AND (e.ro_id IS NULL OR e.ro_id=?) AND (e.community_id IS NULL OR e.community_id IN (SELECT community_id FROM community_members WHERE user_id=?))
-    ORDER BY e.start_at LIMIT 5`, u.id, n.toISOString(), u.ro_id || '', u.id);
+    ORDER BY e.start_at LIMIT 100`, u.id, n.toISOString(), u.ro_id || '', u.id).filter((e) => R.audienceMatch(e, umap.get(u.unit_id), (id) => umap.get(id))).slice(0, 5).map(publicEvent);
   const order = latest ? Object.entries(latest.dims).sort((a, b) => a[1].score - b[1].score).map(([d]) => d) : R.DIMENSIONS;
   const stage = W.careerStageOf(u);
   const contents = db.all('SELECT id,title,type,dimension,summary,duration_min,series,career_stage FROM contents WHERE career_stage IS NULL OR career_stage=? ORDER BY published_at DESC', stage)
@@ -410,7 +424,7 @@ router.get('/programs/:code', (req, res) => {
   const me = map.get(req.user.unit_id);
   const events = db.all(`SELECT e.*, (SELECT status FROM event_regs WHERE event_id=e.id AND user_id=?) my_status, (SELECT count(*) FROM event_regs WHERE event_id=e.id AND status!='BATAL') registered
     FROM events e WHERE program_id=? AND start_at>=? AND (ro_id IS NULL OR ro_id=?) ORDER BY start_at LIMIT 30`, req.user.id, p.id, iso(), req.user.ro_id || '')
-    .filter((e) => req.user.account_type === 'FUNGSIONAL' || R.audienceMatch(e, me, (id) => map.get(id))).slice(0, 10);
+    .filter((e) => req.user.account_type === 'FUNGSIONAL' || R.audienceMatch(e, me, (id) => map.get(id))).slice(0, 10).map(publicEvent);
   const config = PC.parseConfig(p.config);
   // Data untuk blok "konten" & "komunitas" (Program Builder)
   const kontenBlk = config?.blocks.find((b) => b.type === 'konten');
@@ -486,7 +500,7 @@ router.get('/events', (req, res) => {
   // Target audiens: pegawai hanya melihat kegiatan yang ditujukan ke unit kerjanya (akun fungsional melihat semua dalam cakupannya).
   const map = AUD.unitMap(); const me = map.get(u.unit_id);
   rows = rows.filter((e) => (u.account_type === 'FUNGSIONAL' ? true : R.audienceMatch(e, me, (id) => map.get(id))))
-    .map((e) => ({ ...e, target_label: AUD.targetLabel(e, map), target: undefined }));
+    .map((e) => ({ ...publicEvent(e), target_label: AUD.targetLabel(e, map) }));
   if (req.query.program) rows = rows.filter((e) => e.program_code === req.query.program);
   if (req.query.mine === '1') rows = rows.filter((e) => e.my_status || e.my_comm);
   res.json(rows);
@@ -497,35 +511,47 @@ function eventFor(req, res) {
   if (!e || !R.audienceMatch(e, map.get(req.user.unit_id), (id) => map.get(id))) { bad(res, 'Kegiatan tidak ditemukan.', 404); return null; }
   return e;
 }
+const myReg = (eventId, userId) => db.get('SELECT status FROM event_regs WHERE event_id=? AND user_id=?', eventId, userId);
 router.post('/events/:id/register', (req, res) => {
   const e = eventFor(req, res); if (!e) return;
+  // Donor darah & Wellness Day punya alur sendiri (pilih jam/kuota, kupon, jadwal buka pendaftaran) — tidak boleh dilewati dari sini.
+  if (e.kind === 'DONOR') return bad(res, 'Pilih jam donor di halaman Donor Darah untuk mendaftar.');
+  if (e.kind === 'WELLNESS') return bad(res, 'Daftar lewat halaman Wellness Day agar kupon barcode-mu terbit.');
+  const mine = myReg(e.id, req.user.id);
+  if (mine?.status === 'TERDAFTAR') return res.json({ ok: true });
+  if (mine?.status === 'HADIR') return bad(res, 'Kehadiranmu sudah tercatat.', 409);
   if (new Date(e.start_at) < now()) return bad(res, 'Kegiatan sudah berlangsung.');
   const count = db.get("SELECT count(*) c FROM event_regs WHERE event_id=? AND status!='BATAL'", e.id).c;
   if (e.quota && count >= e.quota) return bad(res, 'Maaf, kuota kegiatan sudah penuh.');
   db.run(`INSERT INTO event_regs(event_id,user_id,status,registered_at) VALUES(?,?,?,?) ON CONFLICT(event_id,user_id) DO UPDATE SET status='TERDAFTAR'`, e.id, req.user.id, 'TERDAFTAR', iso());
-  if (e.program_code === 'MCU') logPart(req.user.id, 'MCU', 'MCU_REGISTER', `event:${e.id}`);
-  else logPart(req.user.id, e.program_code, 'REGISTER_EVENT', `event:${e.id}`);
+  if (e.program_code === 'MCU') logOnce(req.user.id, 'MCU', 'MCU_REGISTER', `event:${e.id}`);
+  else logOnce(req.user.id, e.program_code, 'REGISTER_EVENT', `event:${e.id}`);
   res.json({ ok: true });
 });
 router.post('/events/:id/cancel', (req, res) => {
   const e = eventFor(req, res); if (!e) return;
-  db.run("UPDATE event_regs SET status='BATAL' WHERE event_id=? AND user_id=?", e.id, req.user.id);
+  if (myReg(e.id, req.user.id)?.status === 'HADIR') return bad(res, 'Kehadiran yang sudah tercatat tidak dapat dibatalkan.', 409);
+  db.run("UPDATE event_regs SET status='BATAL', coupon=NULL WHERE event_id=? AND user_id=? AND status='TERDAFTAR'", e.id, req.user.id);
   res.json({ ok: true });
 });
 router.post('/events/:id/checkin', (req, res) => {
   const e = eventFor(req, res); if (!e) return;
+  if (e.checkin_code) return bad(res, 'Kegiatan ini memakai kode kehadiran. Masukkan kode dari host di BRILiaN Talks Center.');
+  const mine = myReg(e.id, req.user.id);
+  if (mine?.status === 'HADIR') return res.json({ ok: true });
+  if (['DONOR', 'WELLNESS'].includes(e.kind) && mine?.status !== 'TERDAFTAR') return bad(res, 'Daftar kegiatan ini terlebih dahulu sebelum check-in.');
   const n = now(); const start = new Date(e.start_at), end = new Date(e.end_at || +start + 2 * 36e5);
   if (n < new Date(+start - 60 * 60e3) || n > new Date(+end + 24 * 36e5)) return bad(res, 'Check-in hanya dapat dilakukan saat kegiatan berlangsung.');
   db.run(`INSERT INTO event_regs(event_id,user_id,status,registered_at,checkin_at) VALUES(?,?,?,?,?) ON CONFLICT(event_id,user_id) DO UPDATE SET status='HADIR', checkin_at=excluded.checkin_at`, e.id, req.user.id, 'HADIR', iso(), iso());
-  logPart(req.user.id, e.program_code, 'CHECKIN', `event:${e.id}`);
+  logOnce(req.user.id, e.program_code, 'CHECKIN', `event:${e.id}`);
   res.json({ ok: true });
 });
 router.post('/events/:id/feedback', (req, res) => { // BR-14 (opsional)
   const e = eventFor(req, res); if (!e) return;
   const reg = db.get('SELECT * FROM event_regs WHERE event_id=? AND user_id=?', e.id, req.user.id);
   if (!reg || reg.status !== 'HADIR') return bad(res, 'Umpan balik dapat diberikan setelah check-in kegiatan.');
-  const rating = Math.min(5, Math.max(1, Number(req.body?.rating) || 0));
-  db.run('UPDATE event_regs SET feedback_rating=?, feedback_text=? WHERE event_id=? AND user_id=?', rating || null, String(req.body?.text || '').slice(0, 500) || null, e.id, req.user.id);
+  const rating = V.intIn(req.body?.rating, 1, 5); if (!rating) return bad(res, 'Pilih penilaian 1–5 bintang terlebih dahulu.');
+  db.run('UPDATE event_regs SET feedback_rating=?, feedback_text=? WHERE event_id=? AND user_id=?', rating, String(req.body?.text || '').slice(0, 500) || null, e.id, req.user.id);
   res.json({ ok: true });
 });
 
@@ -589,6 +615,7 @@ router.get('/contents', (req, res) => {
 router.get('/contents/:id', (req, res) => {
   const c = db.get('SELECT * FROM contents WHERE id=?', req.params.id);
   if (!c) return bad(res, 'Konten tidak ditemukan.', 404);
+  if (req.user.account_type === 'FUNGSIONAL') return res.json(c); // pratinjau admin tidak dihitung sebagai partisipasi
   const first = db.run('INSERT OR IGNORE INTO content_views VALUES(?,?,?)', c.id, req.user.id, iso()).changes;
   if (first) logPart(req.user.id, c.program_code, c.series ? 'WATCH_TALKS' : 'READ_CONTENT', `content:${c.id}`);
   res.json(c);
@@ -687,7 +714,8 @@ router.post('/communities/:id/messages', (req, res) => {
 // ---------------- Timeline ----------------
 router.get('/timeline', (req, res) => {
   res.json(db.all(`SELECT p.*, c.name community, c.emoji, (SELECT count(*) FROM post_likes WHERE post_id=p.id) likes,
-    (SELECT 1 FROM post_likes WHERE post_id=p.id AND user_id=?) liked FROM posts p LEFT JOIN communities c ON c.id=p.community_id ORDER BY p.created_at DESC LIMIT 50`, req.user.id));
+    (SELECT 1 FROM post_likes WHERE post_id=p.id AND user_id=?) liked FROM posts p LEFT JOIN communities c ON c.id=p.community_id
+    WHERE p.ro_id IS NULL OR p.ro_id=? OR ?=1 ORDER BY p.created_at DESC LIMIT 50`, req.user.id, req.user.ro_id || '', req.user.roles.includes('SUPER_ADMIN') ? 1 : 0)); // siaran wilayah hanya untuk wilayahnya
 });
 router.post('/posts/:id/like', (req, res) => {
   if (!db.get('SELECT 1 FROM posts WHERE id=?', req.params.id)) return bad(res, 'Kabar tidak ditemukan.', 404);

@@ -82,6 +82,8 @@ function submitAssessment(user, assessment) {
   const res = R.scoreAnswers(items, answers, cutoffs());
   if (res.missing.length) { const e = new Error(`Masih ada ${res.missing.length} pertanyaan yang belum dijawab.`); e.status = 400; e.missing = res.missing; throw e; }
   const elig = eligibility(user);
+  // Dua draf (mini & lengkap) yang dibuka bersamaan tidak boleh sama-sama dikirim untuk melewati jeda pengisian (BR-18).
+  if (!elig.allowed && submitted(user.id)[0]?.submitted_at > assessment.started_at) { const e = new Error(elig.message); e.status = 409; throw e; }
   const now = params.now();
   const period = R.periodOf(now, months());
   const tier = R.riskTier(res);

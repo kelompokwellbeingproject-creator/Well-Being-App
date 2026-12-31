@@ -17,7 +17,15 @@ export const BRAND = {
 // Wordmark: "BRI" biru tua + "VANA" biru cerah (versi negatif di latar gelap).
 export const wordmark = (negative = false, cls = '') => raw(`<span class="wordmark ${negative ? 'neg' : ''} ${cls}" aria-label="BRIVANA"><b>BRI</b><i>VANA</i></span>`);
 
-async function request(method, url, body) {
+// Klik ganda / kirim ganda: permintaan ubah-data yang identik dan masih berjalan memakai hasil yang sama, tidak dikirim dua kali.
+const inflight = new Map();
+function request(method, url, body) {
+  if (method === 'GET') return send(method, url, body);
+  const k = `${method} ${url} ${JSON.stringify(body ?? null)}`;
+  if (!inflight.has(k)) inflight.set(k, send(method, url, body).finally(() => inflight.delete(k)));
+  return inflight.get(k);
+}
+async function send(method, url, body) {
   // Versi HTML statis: permintaan dilayani oleh "server" yang berjalan di browser (lihat demo/).
   if (window.WB_DEMO) {
     const r = await window.WB_DEMO.request(method, url, body);
@@ -25,11 +33,12 @@ async function request(method, url, body) {
     if (r.status >= 400) { const e = new Error(r.data?.error || `Kesalahan ${r.status}`); e.status = r.status; e.data = r.data; throw e; }
     return r.data;
   }
-  const res = await fetch(url, {
+  let res;
+  try { res = await fetch(url, {
     method, credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'wellbeing-hub' },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }); } catch { throw new Error('Tidak dapat terhubung ke server. Periksa koneksi internetmu, lalu coba lagi.'); }
   let data = null;
   try { data = await res.json(); } catch { /* kosong */ }
   if (res.status === 401 && !url.includes('/auth/')) { state.me = null; location.hash = '#/login'; throw new Error(data?.error || 'Sesi berakhir'); }
@@ -101,26 +110,46 @@ export function toast(msg, type = 'info') {
   setTimeout(() => t.classList.add('out'), 3600); setTimeout(() => t.remove(), 4000);
 }
 
-export function modal(content, { onMount, size = '', dismissible = true, label = 'Dialog' } = {}) {
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+export function modal(content, { onMount, onClose, size = '', dismissible = true, label = 'Dialog' } = {}) {
+  const opener = document.activeElement;
   const wrap = document.createElement('div');
   wrap.className = 'modal-wrap';
-  wrap.innerHTML = `<div class="modal ${size}" role="dialog" aria-modal="true" aria-label="${esc(label)}">${dismissible ? '<button class="modal-x" data-close aria-label="Tutup">×</button>' : ''}${rend(content)}</div>`;
+  wrap.innerHTML = `<div class="modal ${size}" role="dialog" aria-modal="true" tabindex="-1" aria-label="${esc(label)}">${dismissible ? '<button class="modal-x" data-close aria-label="Tutup">×</button>' : ''}${rend(content)}</div>`;
   document.body.append(wrap);
   document.body.classList.add('no-scroll');
-  const close = () => { wrap.classList.add('out'); document.body.classList.remove('no-scroll'); setTimeout(() => wrap.remove(), 180); };
-  if (dismissible) {
-    wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
-    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  }
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    document.removeEventListener('keydown', onKey, true);
+    wrap.classList.add('out'); setTimeout(() => wrap.remove(), 180);
+    if (!document.querySelector('.modal-wrap:not(.out)')) document.body.classList.remove('no-scroll'); // dialog lain masih terbuka → latar tetap terkunci
+    if (opener?.isConnected) opener.focus?.({ preventScroll: true }); // fokus kembali ke tombol pembuka
+    onClose?.();
+  };
+  // Keyboard: Esc menutup dialog teratas, Tab berputar di dalam dialog.
+  const onKey = (e) => {
+    if (!wrap.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
+    if ([...document.querySelectorAll('.modal-wrap:not(.out)')].at(-1) !== wrap) return;
+    if (e.key === 'Escape' && dismissible) { e.stopPropagation(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...m.querySelectorAll(FOCUSABLE)].filter((x) => x.getClientRects().length); if (!f.length) return;
+    const inside = m.contains(document.activeElement);
+    if (e.shiftKey && (!inside || document.activeElement === f[0])) { e.preventDefault(); f.at(-1).focus(); }
+    else if (!e.shiftKey && (!inside || document.activeElement === f.at(-1))) { e.preventDefault(); f[0].focus(); }
+  };
   const m = wrap.querySelector('.modal');
+  document.addEventListener('keydown', onKey, true);
+  if (dismissible) wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
   onMount?.(m, close);
-  setTimeout(() => (m.querySelector('[autofocus], button:not(.modal-x), input, select, textarea') || m).focus?.(), 50);
+  setTimeout(() => !closed && !m.contains(document.activeElement) && (m.querySelector('[autofocus], button:not(.modal-x), input, select, textarea') || m).focus?.(), 50);
   return { el: m, close };
 }
 export function confirmBox(message, { ok = 'Ya, lanjutkan', cancel = 'Batal', danger = false } = {}) {
   return new Promise((resolve) => {
     modal(html`<p class="lead">${message}</p><div class="row end gap"><button class="btn ghost" data-no>${cancel}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-yes>${ok}</button></div>`, {
-      label: 'Konfirmasi', onMount: (m, close) => { m.querySelector('[data-yes]').onclick = () => { close(); resolve(true); }; m.querySelector('[data-no]').onclick = () => { close(); resolve(false); }; },
+      label: 'Konfirmasi', onClose: () => resolve(false), // tombol ×, Esc, atau klik latar = batal
+      onMount: (m, close) => { m.querySelector('[data-yes]').onclick = () => { resolve(true); close(); }; m.querySelector('[data-no]').onclick = close; },
     });
   });
 }

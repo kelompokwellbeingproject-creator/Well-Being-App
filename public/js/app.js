@@ -177,17 +177,18 @@ function shell() {
   const acctBtn = $('[data-acct]', app), acctMenu = $('#acct-menu', app);
   const setAcct = (open) => { acctMenu.hidden = !open; acctBtn.setAttribute('aria-expanded', open); if (open) acctMenu.querySelector('[role=menuitem]')?.focus(); };
   acctBtn.addEventListener('click', (e) => { e.stopPropagation(); setAcct(acctMenu.hidden); });
-  document.addEventListener('click', (e) => { if (!acctMenu.hidden && !e.target.closest('.acct')) setAcct(false); });
+  shellAbort?.abort(); shellAbort = new AbortController(); // shell dibuat ulang tiap login: listener dokumen lama dilepas
+  document.addEventListener('click', (e) => { if (!acctMenu.hidden && !e.target.closest('.acct')) setAcct(false); }, { signal: shellAbort.signal });
   acctMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setAcct(false); acctBtn.focus(); } });
   on(acctMenu, 'click', '[role=menuitem]', () => setAcct(false));
   // Panel notifikasi mengambang dari lonceng; menu akun "Notifikasi" membuka panel yang sama.
-  const npanel = mountNotifPanel($('.npop-wrap', app), { setUnread, markSeen: markBellSeen });
+  const npanel = mountNotifPanel($('.npop-wrap', app), { setUnread, markSeen: markBellSeen, signal: shellAbort.signal });
   on(app, 'click', '[data-open-notif]', (e) => { e.stopPropagation(); setAcct(false); npanel.open(); });
   // Penemuan fitur: lembar "Semua fitur" + tur panduan (juga dapat diputar ulang).
   const tour = () => startTour(state.me);
   on(app, 'click', '[data-allfeat]', () => openFeatureSheet(state.me, navGroups(), tour));
   on(app, 'click', '[data-tour]', () => { setAcct(false); setTimeout(tour, 150); });
-  on(app, 'click', '[data-logout]', async () => { await api.post('/api/auth/logout'); state.me = null; es?.close(); location.hash = '#/login'; });
+  on(app, 'click', '[data-logout]', logout);
   setUnread(state.me.unread);
 }
 
@@ -224,6 +225,12 @@ export function setUnread(n) {
 window.addEventListener('hashchange', () => { if (location.hash.startsWith('#/notifications')) markBellSeen(); });
 
 let es;
+let shellAbort;
+/** Keluar: sesi server dihapus dan aliran notifikasi ditutup agar notifikasi akun ini tidak muncul lagi di perangkat bersama. */
+export async function logout() {
+  try { await api.post('/api/auth/logout'); } catch (e) { toast(e.message, 'error'); return; }
+  es?.close(); es = null; state.me = null; location.hash = '#/login';
+}
 function connectStream() {
   es?.close();
   if (window.WB_DEMO) {
@@ -245,13 +252,14 @@ export async function refreshMe() {
   return state.me;
 }
 
+const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 function match(hash) {
   const [path, qs] = hash.replace(/^#/, '').split('?');
   for (const r of ROUTES) {
     const keys = [];
     const re = new RegExp('^' + r.path.replace(/:(\w+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '$');
     const m = (path || '/home').match(re);
-    if (m) return { route: r, params: Object.fromEntries(keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])), query: Object.fromEntries(new URLSearchParams(qs || '')) };
+    if (m) return { route: r, params: Object.fromEntries(keys.map((k, i) => [k, dec(m[i + 1])])), query: Object.fromEntries(new URLSearchParams(qs || '')) };
   }
   return null;
 }
@@ -259,7 +267,7 @@ function match(hash) {
 let shellReady = false;
 // Ganti #root dengan elemen baru agar listener halaman sebelumnya (login/welcoming) tidak tertinggal.
 function freshRoot() { const old = $('#root'); const n = old.cloneNode(false); old.replaceWith(n); return n; }
-async function router() {
+async function router({ keep = false } = {}) {
   const hash = location.hash || '#/home';
   const m = match(hash);
   document.querySelectorAll('.modal-wrap').forEach((x) => x.remove()); document.body.classList.remove('no-scroll');
@@ -286,9 +294,12 @@ async function router() {
   document.title = `${m.route.title || 'Beranda'} · BRIVANA`;
   const back = $('[data-back]'); back.hidden = !m.route.back; if (m.route.back) back.href = m.route.back;
   // Elemen #view diganti baru setiap navigasi agar event listener halaman sebelumnya tidak menumpuk.
-  const old = $('#view'); const view = old.cloneNode(false); old.replaceWith(view);
+  const old = $('#view'); const view = old.cloneNode(false); const y = window.scrollY, h = old.offsetHeight;
+  view.style.minHeight = keep ? `${h}px` : ''; old.replaceWith(view);
+  // Muat ulang di tempat (setelah menyimpan/membatalkan): tinggi & posisi gulir dipertahankan supaya halaman tidak melompat ke atas.
+  view.classList.toggle('enter', !keep);
   view.innerHTML = '<div class="loading"><span class="spinner"></span> Memuat…</div>';
-  window.scrollTo(0, 0);
+  if (!keep) window.scrollTo(0, 0);
   try {
     const fn = await m.route.page();
     await fn(view, m.params, m.query);
@@ -296,6 +307,9 @@ async function router() {
     console.error(e);
     view.innerHTML = html`<div class="card"><div class="alert danger">${icon('x')}<div><b>Halaman tidak dapat dimuat.</b><br>${e.message}</div></div></div>`;
   }
+  view.style.minHeight = '';
+  if (keep && view.isConnected) window.scrollTo(0, y);
+  if (!view.isConnected) return; // pengguna sudah pindah halaman
   if (!tourDone(me) && ['/home', '/admin/home', '/provider', '/unit'].includes(p)) setTimeout(() => { if (!document.querySelector('.modal-wrap, .tour') && location.hash.split('?')[0] === hash.split('?')[0]) startTour(me); }, 700);
   else if (p === '/home' && me?.user?.unit_id) import('./pages/initiative.js').then((x) => x.dayHPopup(me)).then((shown) => { if (!shown) maybeMood(p); }).catch(() => maybeMood(p));
   else maybeMood(p);
@@ -332,6 +346,6 @@ function maybeMood(path) {
   setTimeout(() => moodModal(), 600);
 }
 
-export const rerender = () => router();
-window.addEventListener('hashchange', router);
+export const rerender = () => router({ keep: true });
+window.addEventListener('hashchange', () => router());
 router();

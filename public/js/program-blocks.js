@@ -84,7 +84,7 @@ function blockCard(b, p, ctx) {
     const evs = ctx.events || [];
     if (!evs.length) return ctx.preview ? html`<div class="card"><h3>${b.title || 'Jadwal kegiatan'}</h3><p class="small muted mb0">Agenda kalender yang dihubungkan ke program ini akan tampil di sini secara otomatis.</p></div>` : '';
     return html`<div class="card"><h3>${b.title || 'Jadwal kegiatan'}</h3><div class="list">${evs.map((e) => html`<div class="ev-item"><div class="ev-date"><small>${new Date(e.start_at).toLocaleDateString('id-ID', { month: 'short' })}</small><b>${new Date(e.start_at).getDate()}</b></div><div style="flex:1;min-width:0"><b>${e.title}</b><div class="small muted">${fmtDateTime(e.start_at)} · ${e.location}</div><div class="xs muted">${e.registered}${e.quota ? '/' + e.quota : ''} pendaftar</div></div>
-      ${e.my_status === 'TERDAFTAR' ? html`<span class="badge ok">Terdaftar</span>` : html`<button class="btn sm primary" data-reg="${e.id}">Daftar</button>`}</div>`)}</div></div>`;
+      ${e.my_status === 'TERDAFTAR' ? html`<span class="badge ok">Terdaftar</span>` : e.my_status === 'HADIR' ? html`<span class="badge ok">Hadir ✓</span>` : ['DONOR', 'WELLNESS'].includes(e.kind) ? html`<a class="btn sm primary" href="${e.kind === 'DONOR' ? '#/donor' : '#/wellness-day'}">Daftar</a>` : html`<button class="btn sm primary" data-reg="${e.id}">Daftar</button>`}</div>`)}</div></div>`;
   }
   if (b.type === 'konten') {
     const cs = ctx.contents || [];

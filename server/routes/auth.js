@@ -7,6 +7,8 @@ const params = require('../lib/params');
 const { verifyPassword, newToken, sha256 } = require('../lib/security');
 const { COOKIE, audit, loadUser } = require('../lib/auth');
 
+const { closeStreams } = require('../lib/notify');
+
 const router = express.Router();
 const attempts = new Map(); // pn -> { count, until }
 const MAX_ATTEMPTS = 5, LOCK_MIN = 15;
@@ -59,7 +61,7 @@ router.post('/login', (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
-  if (req.sessionHash) db.run('DELETE FROM sessions WHERE token_hash=?', req.sessionHash);
+  if (req.sessionHash) { db.run('DELETE FROM sessions WHERE token_hash=?', req.sessionHash); closeStreams(req.sessionHash); }
   res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
   res.json({ ok: true });
 });

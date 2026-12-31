@@ -5,7 +5,7 @@ import { api, html, safeHref, on, $, fmtDateTime, relTime, empty } from './core.
 import { icon } from './art.js';
 import { state } from './core.js';
 
-export const NTYPE = { EVENT: ['📅', 'Kegiatan'], BIRTHDAY: ['🎂', 'Ulang tahun'], NUDGE: ['🌱', 'Pengingat'], SUPPORT_REMINDER: ['💙', 'Dukungan'], ASSESSMENT: ['📝', 'Assessment'], UNIT_ALERT: ['⚠️', 'Perlu intervensi'], REFERRAL: ['🩺', 'Rujukan'], BOOKING: ['🗓️', 'Booking'], INFO: ['📣', 'Informasi'], PROGRAM: ['✨', 'Program'], COMMUNITY: ['🤝', 'Komunitas'] };
+export const NTYPE = { EVENT: ['📅', 'Kegiatan'], BIRTHDAY: ['🎂', 'Ulang tahun'], NUDGE: ['🌱', 'Pengingat'], SUPPORT_REMINDER: ['💙', 'Dukungan'], ASSESSMENT: ['📝', 'Assessment'], UNIT_ALERT: ['⚠️', 'Perlu intervensi'], REFERRAL: ['🩺', 'Rujukan'], BOOKING: ['🗓️', 'Booking'], INFO: ['📣', 'Informasi'], PROGRAM: ['✨', 'Program'], KOMUNITAS: ['🤝', 'Komunitas'], SOBAT: ['🏅', 'Si SoBat'] };
 const typeOf = (n) => NTYPE[n.type] || ['🔔', 'Notifikasi'];
 const ico = (n) => html`<span class="n-ico ${n.type === 'UNIT_ALERT' ? 'warn' : ''}" aria-hidden="true">${typeOf(n)[0]}</span>`;
 /** Tautan yang layak ditawarkan sebagai "Buka halaman terkait" (bukan halaman notifikasi itu sendiri). */
@@ -54,7 +54,7 @@ export function mountNotifPanel(wrap, hooks) {
   btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); pop.hidden ? open() : close(); });
   // Klik di luar menutup panel. Elemen yang baru saja diganti isinya (mis. item yang diklik) sudah lepas dari
   // dokumen, jadi bukan klik di luar.
-  document.addEventListener('click', (e) => { if (pop.hidden || !e.target.isConnected || e.target.closest('.npop-wrap') || e.target.closest('[data-open-notif]')) return; close(); });
+  document.addEventListener('click', (e) => { if (pop.hidden || !e.target.isConnected || e.target.closest('.npop-wrap') || e.target.closest('[data-open-notif]')) return; close(); }, { signal: hooks.signal });
   pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (view === 'detail') paintList(); else { close(); btn.focus(); } } });
   on(pop, 'click', '[data-nx]', () => { close(); btn.focus(); });
   on(pop, 'click', '[data-nclose]', () => close());
@@ -62,6 +62,6 @@ export function mountNotifPanel(wrap, hooks) {
   on(pop, 'click', '[data-nid]', (e, b) => { const n = list.find((x) => x.id === Number(b.dataset.nid)); if (!n) return; markRead(n, hooks.setUnread); paintDetail(n); });
   on(pop, 'click', '[data-nall]', async () => { await api.post('/api/notifications/read-all'); list.forEach((n) => { n.read_at = n.read_at || new Date().toISOString(); }); hooks.setUnread(0); paintList(); });
   // Notifikasi baru masuk saat panel terbuka → daftar diperbarui.
-  window.addEventListener('wb-notif', () => { if (!pop.hidden && view === 'list') load(); });
+  window.addEventListener('wb-notif', () => { if (!pop.hidden && view === 'list') load(); }, { signal: hooks.signal });
   return { open, close };
 }

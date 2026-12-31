@@ -62,7 +62,7 @@ export async function pilotDash(view, params, query, opts = {}) {
   const facetKeys = Object.values(ASPECT_FACETS).flat().filter((k) => FN[k] && d.overall.facets[k]);
   const metricOpts = [['index', 'Indeks profil'], ...DIMS.map((k) => [`P:${k}`, DIM[k].happy]), ...facetKeys.map((k) => [`F:${k}`, `${facetName(k)} (${k})`])];
   // Pilihan metrik dikelompokkan per aspek: aspek lalu rinciannya.
-  const metricSelect = (name, val, withIndex = true) => html`<select data-f="${name}" style="width:auto">${withIndex ? html`<option value="index" ${val === 'index' ? 'selected' : ''}>Indeks profil</option>` : ''}
+  const metricSelect = (name, val, withIndex = true) => html`<select data-f="${name}" aria-label="Pilih metrik" style="width:auto">${withIndex ? html`<option value="index" ${val === 'index' ? 'selected' : ''}>Indeks profil</option>` : ''}
     ${[...DIMS, 'CONTEXT'].map((k) => html`<optgroup label="${aspectOf(k).happy}">${k !== 'CONTEXT' && d.overall.pillars[k] ? html`<option value="P:${k}" ${val === 'P:' + k ? 'selected' : ''}>${DIM[k].happy}</option>` : ''}${ASPECT_FACETS[k].filter((x) => facetKeys.includes(x)).map((x) => html`<option value="F:${x}" ${val === 'F:' + x ? 'selected' : ''}>— ${facetName(x)} (${x})</option>`)}</optgroup>`)}</select>`;
   const metricLabel = (m) => metricOpts.find((x) => x[0] === m)?.[1] || m;
   const valOf = (p, m) => (m === 'index' ? p.index : m.startsWith('P:') ? p.pillars?.[m.slice(2)]?.score : p.facets?.[m.slice(2)]?.score) ?? null;
@@ -111,7 +111,7 @@ export async function pilotDash(view, params, query, opts = {}) {
           <label class="small">Kategori <select data-f="cat" style="width:auto">${[['ALL', 'Semua'], ['BAIK', 'Baik'], ['PENGUATAN', 'Perlu Penguatan'], ['DUKUNGAN', 'Perlu Dukungan']].map(([v, l]) => html`<option value="${v}" ${f.cat === v ? 'selected' : ''}>${l}</option>`)}</select></label>
           <label class="small">Urutkan <select data-f="sort" style="width:auto">${[['asc', 'Terendah'], ['desc', 'Tertinggi'], ['n', 'Responden'], ['name', 'Nama']].map(([v, l]) => html`<option value="${v}" ${f.sort === v ? 'selected' : ''}>${l}</option>`)}</select></label>
           <label class="small">Tampilkan <select data-f="limit" style="width:auto">${[10, 15, 25, 50].map((n) => html`<option ${f.limit === n ? 'selected' : ''}>${n}</option>`)}</select></label>
-          <input data-f="find" placeholder="Cari unit…" value="${f.find}" style="width:170px"></div>
+          <input data-f="find" aria-label="Cari unit" placeholder="Cari unit…" value="${f.find}" style="width:170px"></div>
         <div data-unitchart></div>
       </section>
 

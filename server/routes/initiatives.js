@@ -98,6 +98,7 @@ router.post('/donor/:id/register', (req, res) => {
   if (!e || !audienceOk(e, req.user)) return bad(res, 'Kegiatan donor tidak ditemukan.', 404);
   const slot = db.get('SELECT * FROM event_slots WHERE id=? AND event_id=?', Number(req.body?.slot_id), e.id);
   if (!slot) return bad(res, 'Pilih jam donor yang tersedia.');
+  if (db.get("SELECT 1 FROM event_regs WHERE event_id=? AND user_id=? AND status='HADIR'", e.id, req.user.id)) return bad(res, 'Kehadiran donormu sudah tercatat. Terima kasih!', 409);
   if (new Date(slot.start_at) < now()) return bad(res, 'Jam tersebut sudah lewat. Pilih jam lain.');
   try {
     db.tx(() => {
@@ -387,7 +388,7 @@ router.get('/soul/journey', (req, res) => {
   const recs = last ? I.soulRecommendations(json(last.scores, {})).activities : (lowMood ? ['BREATH', 'RELAX', 'REFLECT'] : ['GRATITUDE', 'MINDFUL', 'BREATH']);
   res.json({ last: last ? { id: last.id, level: last.level, level_label: I.LEVEL_TEXT[last.level]?.title, created_at: last.created_at } : null, moods, low_mood: lowMood,
     activities: INI.SELFCARE.map((a) => ({ ...a, recommended: recs.includes(a.key) })), challenges: INI.SELFCARE_CHALLENGES.map((ch) => challengeProgress(uid, ch)),
-    logs, streak, total: days.size, today_done: days.has(ymdLocal(now())), reminder: json(req.user.prefs, {})?.selfcare_reminder !== false });
+    logs, streak, total: days.size, today_done: days.has(ymdLocal(now())), reminder: req.user.prefs?.selfcare_reminder !== false });
 });
 router.post('/soul/selfcare', (req, res) => {
   const a = INI.SELFCARE.find((x) => x.key === req.body?.activity); if (!a) return bad(res, 'Aktivitas tidak dikenal.');
@@ -515,7 +516,7 @@ router.get('/talks', (req, res) => {
   const base = `SELECT e.*, (SELECT status FROM event_regs WHERE event_id=e.id AND user_id=?) my_status, (SELECT count(*) FROM event_regs WHERE event_id=e.id AND status!='BATAL') registered,
     (SELECT 1 FROM talks_challenge_done d WHERE d.event_id=e.id AND d.user_id=?) ch_done FROM events e JOIN programs p ON p.id=e.program_id WHERE p.code IN ('TALKS','TALKS-FIN')`;
   const shape = ({ target, checkin_code, meta, ...e }) => ({ ...e, challenge: challengeOf({ ...e, meta }), challenge_until: iso(+new Date(e.start_at) + P('talks_challenge_days') * 864e5), checkin_open: now() >= new Date(+new Date(e.start_at) - 36e5) && now() <= new Date(+new Date(e.end_at || e.start_at) + 24 * 36e5) });
-  const upcoming = db.all(`${base} AND e.end_at>=? ORDER BY e.start_at LIMIT 12`, uid, uid, iso()).filter((e) => audienceOk(e, req.user, map)).map(shape);
+  const upcoming = db.all(`${base} AND coalesce(e.end_at, e.start_at)>=? ORDER BY e.start_at LIMIT 12`, uid, uid, iso()).filter((e) => audienceOk(e, req.user, map)).map(shape);
   const past = db.all(`${base} AND e.start_at<? AND e.start_at>=? ORDER BY e.start_at DESC LIMIT 6`, uid, uid, iso(), iso(+now() - P('talks_challenge_days') * 864e5)).filter((e) => audienceOk(e, req.user, map)).map(shape);
   const ondemand = db.all(`SELECT c.id, c.title, c.summary, c.duration_min, c.type, c.published_at, (SELECT pct FROM content_progress p WHERE p.content_id=c.id AND p.user_id=?) pct, (SELECT pos_sec FROM content_progress p WHERE p.content_id=c.id AND p.user_id=?) pos_sec,
     (SELECT 1 FROM sobat_points s WHERE s.user_id=? AND s.activity='TALKS_WATCH' AND s.ref='content:'||c.id) earned FROM contents c WHERE c.series='BRILiaN Talks' ORDER BY c.published_at DESC`, uid, uid, uid)
@@ -563,7 +564,7 @@ router.get('/sobat', (req, res) => {
   for (const r of asc) { const b0 = I.badgeOf(cum).key; cum += r.points; const b1 = I.badgeOf(cum); if (b1.key !== b0) badges.push({ key: b1.key, label: b1.label, at: r.created_at }); }
   const winners = db.all('SELECT w.year, w.scope, w.rank, w.total, w.announced_at, CASE WHEN w.user_id=? THEN 1 ELSE 0 END me FROM sobat_winners w WHERE w.year>=? ORDER BY w.year DESC, w.scope, w.rank', req.user.id, s.year - 1)
     .filter((w) => w.scope === 'NASIONAL' || w.scope === `RO:${req.user.ro_id}`);
-  const prefs = json(req.user.prefs, {});
+  const prefs = req.user.prefs || {}; // sudah berupa objek (di-parse saat sesi dimuat)
   res.json({ ...s, scope, board: I.leaderboard(req.user, scope, s.year), by_source: bySource, history: rows.slice(0, 30), badges, how: I.HOW_TO_EARN(), winners,
     thresholds: { bronze: P('sobat_badge_bronze'), silver: P('sobat_badge_silver'), gold: P('sobat_badge_gold') }, show_name: prefs.leaderboard !== false });
 });

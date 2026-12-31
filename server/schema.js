@@ -149,7 +149,8 @@ CREATE TABLE IF NOT EXISTS content_views(
 
 CREATE TABLE IF NOT EXISTS posts(
   id INTEGER PRIMARY KEY, author TEXT NOT NULL, community_id INTEGER REFERENCES communities(id),
-  dimension TEXT, title TEXT NOT NULL, body TEXT NOT NULL, image TEXT, created_at TEXT NOT NULL);
+  dimension TEXT, title TEXT NOT NULL, body TEXT NOT NULL, image TEXT, created_at TEXT NOT NULL,
+  ro_id TEXT); -- ro_id: siaran wilayah (kosong = nasional)
 CREATE TABLE IF NOT EXISTS post_likes(
   post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY(post_id, user_id));

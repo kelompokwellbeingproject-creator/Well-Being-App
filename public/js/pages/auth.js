@@ -37,7 +37,7 @@ export async function login(root) {
         <p class="muted small mb0">Pakai Personal Number (PN) & password SSO BRI. Admin CTR/RO: ID akun fungsional.</p>
         <label class="field"><span>Personal Number / ID akun fungsional (8 digit)</span><input name="pn" inputmode="numeric" autocomplete="username" maxlength="8" pattern="\\d{8}" required placeholder="contoh: 12345678" autofocus></label>
         <label class="field"><span>Password SSO</span><input name="password" type="password" autocomplete="current-password" required></label>
-        <div class="alert danger" data-err hidden></div>
+        <div class="alert danger" role="alert" data-err hidden></div>
         <button class="btn primary block" type="submit">Masuk</button>
         ${demos.length ? html`<details class="auth-demo"><summary class="small bold" style="cursor:pointer">Akun demo prototipe (password: Wellbeing@2026)</summary>
           <div class="demo-list">${demos.map((d) => html`<button type="button" data-pn="${d.pn}"><b>${d.pn}</b> — ${d.label}</button>`)}</div></details>` : ''}
@@ -65,13 +65,15 @@ export async function login(root) {
     const err = $('[data-err]', form); err.hidden = true;
     const f = formData(form);
     if (!/^\d{8}$/.test(f.pn)) { err.textContent = 'Personal Number harus 8 digit angka.'; err.hidden = false; return; }
+    const btn = $('button[type=submit]', form); if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = 'Memeriksa…';
     try {
       await api.post('/api/auth/login', f);
       const me = await refreshMe();
       stop = true;
       await welcomeSplash(me);
       location.hash = '#/home';
-    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Masuk'; }
   });
 }
 

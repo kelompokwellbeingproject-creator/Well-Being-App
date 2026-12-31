@@ -34,14 +34,23 @@ function send(userId, event, data) {
 bus.on('notification', ({ userId, n }) => send(userId, 'notification', n));
 bus.on('chat', ({ userIds, msg }) => userIds.forEach((id) => send(id, 'chat', msg)));
 
+function sessionAlive(hash) {
+  const s = db.get('SELECT last_seen, expires_at FROM sessions WHERE token_hash=?', hash);
+  return !!s && new Date(s.expires_at) > Date.now() && Date.now() - new Date(s.last_seen) <= params.num('session_idle_minutes') * 60e3;
+}
+/** Tutup seluruh aliran milik satu sesi (dipanggil saat keluar). */
+function closeStreams(hash) { for (const set of streams.values()) for (const res of [...set]) if (res.sessionHash === hash) res.end(); }
+
 function attachStream(req, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   res.write('retry: 5000\n\n');
   const id = req.user.id;
   if (!streams.has(id)) streams.set(id, new Set());
   streams.get(id).add(res);
-  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
-  req.on('close', () => { clearInterval(ping); streams.get(id)?.delete(res); });
+  res.sessionHash = req.sessionHash;
+  // Aliran ikut berakhir bersama sesinya (keluar, idle, atau akun dinonaktifkan).
+  const ping = setInterval(() => (sessionAlive(req.sessionHash) ? res.write(': ping\n\n') : res.end()), 25000);
+  req.on('close', () => { clearInterval(ping); const set = streams.get(id); set?.delete(res); if (set && !set.size) streams.delete(id); });
 }
 
-module.exports = { bus, notify, canRemind, remindersThisMonth, attachStream };
+module.exports = { bus, notify, canRemind, remindersThisMonth, attachStream, closeStreams };

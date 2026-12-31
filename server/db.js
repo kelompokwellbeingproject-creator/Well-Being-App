@@ -83,6 +83,11 @@ function migrate() {
   const addCols = (table, list) => { const have = all(`PRAGMA table_info(${table})`).map((c) => c.name); for (const [c, def] of list) if (!have.includes(c)) exec(`ALTER TABLE ${table} ADD COLUMN ${c} ${def}`); };
   addCols('programs', [['life_stage', 'TEXT']]);
   addCols('communities', [['requires_approval', 'INTEGER NOT NULL DEFAULT 0'], ['structure', 'TEXT'], ['wall', 'TEXT']]);
+  if (!all('PRAGMA table_info(posts)').some((c) => c.name === 'ro_id')) {
+    exec('ALTER TABLE posts ADD COLUMN ro_id TEXT');
+    // Siaran wilayah yang sudah terbit: cakupannya diambil dari catatan audit BROADCAST.
+    for (const a of all("SELECT detail FROM audit_logs WHERE action='BROADCAST'")) { try { const d = JSON.parse(a.detail || '{}'); if (d?.ro && d.post) run('UPDATE posts SET ro_id=? WHERE id=?', d.ro, d.post); } catch { /* catatan lama tidak terbaca */ } }
+  }
   addCols('events', [['kind', 'TEXT'], ['meta', 'TEXT'], ['checkin_code', 'TEXT']]);
   addCols('event_regs', [['slot_id', 'INTEGER'], ['coupon', 'TEXT']]);
   addCols('contents', [['topic', 'TEXT'], ['module_code', 'TEXT'], ['points', 'TEXT']]);

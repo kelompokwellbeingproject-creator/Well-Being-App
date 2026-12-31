@@ -26,7 +26,7 @@ function badgeOf(total) {
   return { key: 'NONE', label: 'Belum ada badge', next: 'Bronze', need: b - total };
 }
 const yearTotal = (userId, year = yearOf()) => db.get('SELECT coalesce(sum(points),0) t FROM sobat_points WHERE user_id=? AND year=? AND voided=0', userId, year).t;
-const dayTotal = (userId, day = wibDay()) => db.get('SELECT coalesce(sum(points),0) t FROM sobat_points WHERE user_id=? AND day=? AND voided=0', userId, day).t;
+const dayTotal = (userId, day = wibDay()) => db.get("SELECT coalesce(sum(points),0) t FROM sobat_points WHERE user_id=? AND day=? AND voided=0 AND source!='ADMIN'", userId, day).t; // koreksi admin tidak memakai jatah target harian
 
 /**
  * Catat poin satu aktivitas nyata. Satu aktivitas hanya menghasilkan poin sekali (UNIQUE user+activity+ref),
@@ -35,7 +35,9 @@ const dayTotal = (userId, day = wibDay()) => db.get('SELECT coalesce(sum(points)
  */
 function award(userId, { source, pillar = 'SOCIAL', activity, ref, raw, label }) {
   raw = Math.max(0, Math.round(Number(raw) || 0));
-  if (db.get('SELECT 1 FROM sobat_points WHERE user_id=? AND activity=? AND ref=?', userId, activity, String(ref))) return { awarded: 0, raw, duplicate: true };
+  const prior = db.get('SELECT id, voided FROM sobat_points WHERE user_id=? AND activity=? AND ref=?', userId, activity, String(ref));
+  if (prior && !prior.voided) return { awarded: 0, raw, duplicate: true };
+  if (prior) db.run('DELETE FROM sobat_points WHERE id=?', prior.id); // pernah dibatalkan (mis. Humas salah menandai) lalu dicatat ulang
   const day = wibDay(); const year = yearOf();
   const before = yearTotal(userId, year);
   const target = params.num('sobat_daily_target');

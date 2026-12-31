@@ -250,6 +250,6 @@ function suppress(rows, minN, { complementary = true } = {}) {
 
 module.exports = {
   DIMENSIONS, DIM_LABEL, CATEGORIES, CAT_LABEL, STAGE_LABEL, MONTH_NAME,
-  FACETS, FACET_CODES, ANSWER_TYPES, pointsOf, to100, itemValue, categoryOf, scoreAnswers, parseMonths, periodOf, AUDIENCE_TYPES, audienceGroupOf, parseTarget, audienceMatch, twOf, twInfo, prevTw, isTwCode, isWindowOpen, periodLabel, periodSortKey, nextWindow,
+  ymdLocal, FACETS, FACET_CODES, ANSWER_TYPES, pointsOf, to100, itemValue, categoryOf, scoreAnswers, parseMonths, periodOf, AUDIENCE_TYPES, audienceGroupOf, parseTarget, audienceMatch, twOf, twInfo, prevTw, isTwCode, isWindowOpen, periodLabel, periodSortKey, nextWindow,
   careerStage, compareScores, addWorkdays, riskTier, recommend, suppress,
 };

@@ -13,8 +13,10 @@
 :root[data-text="lg"] { font-size: 18px; }
 :root[data-text="xl"] { font-size: 20px; }
 :root[data-contrast="high"] { --text: #000; --muted: #222; --border: #556; --bri-700: #003F99; --bg: #fff; --ok: #00613F; --mid: #6B3E00; --low: #9A0020; }
-:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) { * { animation-duration: .001s !important; transition-duration: .001s !important; } }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation: none !important; transition: none !important; }
+/* iteration-count 1: tanpa ini animasi tak-berujung berputar 1000×/detik (berkedip) justru pada pengguna yang sensitif gerak. */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+  .spinner { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; } }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -79,7 +81,8 @@ img, svg { max-width: 100%; }
 .card.pad-sm { padding: 14px; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .card-head h2, .card-head h3 { margin: 0; }
-.grid { display: grid; gap: 16px; }
+.grid { display: grid; gap: 16px; } .grid > * { min-width: 0; } /* tabel lebar bergulir di dalam kartu, tidak melebarkan halaman */
+.row > .grow, .lb-row > .grow, .log-item > .grow { flex: 1; min-width: 0; }
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .g-auto { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .g-main { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
@@ -1118,8 +1121,11 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .note { background: #FFFBEA; border-radius: 8px; padding: 6px 10px; font-size: .82rem; margin-top: 4px; white-space: pre-wrap; }
 .guide-steps { padding-left: 20px; } .guide-steps li { margin-bottom: 6px; }
 .breath { display: grid; place-items: center; height: 170px; }
-.breath span { width: 70px; height: 70px; border-radius: 50%; background: radial-gradient(circle, #F7B5CB, var(--soul)); animation: breath 8s ease-in-out infinite; }
-@keyframes breath { 0%, 100% { transform: scale(1); opacity: .7; } 50% { transform: scale(2); opacity: 1; } }
+.breath span { width: 70px; height: 70px; border-radius: 50%; background: radial-gradient(circle, #F7B5CB, var(--soul)); animation: breath 19s ease-in-out 4; }
+.breath { position: relative; } .breath b { position: absolute; font-size: .9rem; color: #7A1F42; background: rgba(255, 255, 255, .85); padding: 4px 12px; border-radius: 99px; font-variant-numeric: tabular-nums; }
+.breath.done span { animation: none; }
+/* 4-7-8: tarik 4 dtk (21%), tahan s.d. 11 dtk (58%), hembuskan s.d. 19 dtk */
+@keyframes breath { 0%, 100% { transform: scale(1); opacity: .7; } 21%, 58% { transform: scale(2.1); opacity: 1; } }
 .psy { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
 .psy .avatar { width: 44px; height: 44px; border-radius: 50%; background: #FDE5EE; color: var(--soul); font-weight: 800; display: grid; place-items: center; flex: none; }
 .lc-item { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; border: 1px solid var(--border); background: #fff; color: var(--text); }
@@ -1161,7 +1167,7 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .lb { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .lb-row { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: #fff; }
 .lb-row.me { border-color: var(--social); background: #E9F8F2; font-weight: 700; }
-.lb-rank { width: 36px; text-align: center; font-weight: 800; flex: none; }
+.lb-rank { min-width: 36px; text-align: center; font-weight: 800; flex: none; }
 .lb-gap { text-align: center; color: var(--muted); line-height: 1; }
 
 /* BRILiaN Community */
@@ -1213,7 +1219,7 @@ details.faq { border-bottom: 1px solid var(--border); padding: 8px 0; } details.
 .sobat-snip .grow > small { color: var(--muted); font-size: .76rem; }
 .sobat-snip .pbar { display: block; margin: 6px 0 2px; }
 @media (max-width: 720px) { .grid.stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .stat-row .stat { padding: 10px; } .stat-row .stat b { font-size: 1.05rem; } .stat-row .stat small { font-size: .7rem; } }
-.lb-row .grow { min-width: 0; }
+.lb-row .grow > b, .lb-row .grow > small { display: block; }
 /* Menu aspek tunggal (tanpa dropdown) */
 .nav-aspect .acc-ico { width: 26px; height: 26px; display: grid; place-items: center; background: #fff; border-radius: 8px; flex: none; }
 .seg-mini a { padding: 5px 12px; border-radius: 8px; font-size: .8rem; font-weight: 600; color: var(--muted); text-decoration: none; }
@@ -1325,3 +1331,10 @@ table.hm tr.hm-avg td { border-top: 2px solid #14254A; font-weight: 800; backgro
 .hc-trend { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hc-trend .ar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: .78rem; }
 .hc-trend.up .ar { background: #E3F6EC; } .hc-trend.down .ar { background: #FDECEF; } .hc-trend.flat .ar { background: #EEF2F8; color: #55648A; }
+
+/* ---------- Transisi halaman & umpan balik sentuh (halus, mati bila "kurangi animasi") ---------- */
+#view.enter > :not(.loading) { animation: view-in .24s ease-out; }
+@keyframes view-in { from { opacity: 0; transform: translateY(8px); } }
+.chip:active, .icon-btn:active { transform: scale(.97); }
+.like.pop .ico { animation: like-pop .35s ease-out; }
+@keyframes like-pop { 40% { transform: scale(1.4); } }

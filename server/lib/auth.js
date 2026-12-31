@@ -9,8 +9,9 @@ const ROLE_LABEL = {
   PIHAK_KETIGA: 'Pihak Ketiga', SUPER_ADMIN: 'Super Admin (CTR Group)',
 };
 
+const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } }; // cookie pihak lain yang cacat tidak boleh menggagalkan permintaan
 function parseCookies(h = '') {
-  return Object.fromEntries(h.split(';').map((p) => p.trim().split('=')).filter((x) => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+  return Object.fromEntries(h.split(';').map((p) => p.trim().split('=')).filter((x) => x[0]).map(([k, ...v]) => [k, dec(v.join('='))]));
 }
 
 function loadUser(id) {
@@ -54,7 +55,7 @@ function audit(req, action, targetUserId = null, detail = null) {
 }
 
 function activeGrant(userId, scope) {
-  return db.get('SELECT * FROM access_grants WHERE grantee_id=? AND scope=? AND revoked_at IS NULL AND expires_at > ?', userId, scope, new Date().toISOString());
+  return db.get('SELECT * FROM access_grants WHERE grantee_id=? AND scope=? AND revoked_at IS NULL AND expires_at > ?', userId, scope, params.now().toISOString());
 }
 
 module.exports = { COOKIE, ROLE_LABEL, authenticate, requireAuth, requireRole, has, audit, loadUser, activeGrant, parseCookies };

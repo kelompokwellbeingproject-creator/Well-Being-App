@@ -146,7 +146,7 @@ router.get('/case', (req, res) => {
 // ================= Laporan per Triwulan (TW) =================
 // RO/RAO: laporan kondisi wilayahnya per TW. CTR: laporan TW setiap RO/RAO + konsolidasi nasional.
 // Seluruh angka berasal dari analytics.js/monitoring.js (agregat + supresi); tidak ada data individu.
-const ymd = (d) => new Date(d).toISOString().slice(0, 10);
+const ymd = (d) => R.ymdLocal(new Date(d)); // tanggal WIB, bukan UTC (selisih sehari sebelum pukul 07.00)
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const tgl = (s) => { const [y, m, d] = s.split('-').map(Number); return `${d} ${BLN[m - 1]} ${y}`; };
 const periodsAvail = () => db.all("SELECT DISTINCT period_code p FROM assessments WHERE status='SUBMITTED'").map((r) => r.p).sort((a, b) => R.periodSortKey(a) - R.periodSortKey(b));

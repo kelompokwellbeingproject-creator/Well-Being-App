@@ -130,7 +130,8 @@ function moodWeekly(userIds, weeks = 8) {
     const end = new Date(+now - w * 7 * 864e5), start = new Date(+end - 7 * 864e5);
     const inWeek = rows.filter((r) => { const d = new Date(r.date + 'T12:00:00'); return d > start && d <= end; });
     const users = new Set(inWeek.map((r) => r.user_id)).size;
-    const label = `${start.getDate() + 1}/${start.getMonth() + 1}`;
+    const first = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1); // lewat Date agar akhir bulan tidak menjadi "32/12"
+    const label = `${first.getDate()}/${first.getMonth() + 1}`;
     if (users < minN) { out.push({ week: label, suppressed: true }); continue; }
     const dist = {}; inWeek.forEach((r) => (dist[r.mood] = (dist[r.mood] || 0) + 1));
     out.push({ week: label, users, pct: Object.fromEntries(Object.entries(dist).map(([k, v]) => [k, Math.round((v / inWeek.length) * 1000) / 10])) });
@@ -138,13 +139,20 @@ function moodWeekly(userIds, weeks = 8) {
   return out;
 }
 
+/** Hitung kejadian per nilai `key`; nilai dengan peserta unik < minN dibuang (mis. "1 orang booking konseling" di unit kecil). */
+function tally(rows, key, minN) {
+  const m = new Map();
+  for (const r of rows) { if (!r[key]) continue; if (!m.has(r[key])) m.set(r[key], { c: 0, u: new Set() }); const g = m.get(r[key]); g.c++; g.u.add(r.user_id); }
+  return Object.fromEntries([...m].filter(([, g]) => g.u.size >= minN).map(([k, g]) => [k, g.c]));
+}
 function participation(userIds, days = 90) {
   const set = new Set(userIds);
   const since = new Date(+params.now() - days * 864e5).toISOString();
   const rows = db.all(`SELECT p.user_id, p.activity, pr.name program, pr.dimension FROM participations p LEFT JOIN programs pr ON pr.id=p.program_id WHERE p.created_at>=?`, since).filter((r) => set.has(r.user_id));
-  const byAct = {}, byProg = {}, byDim = {};
-  rows.forEach((r) => { byAct[r.activity] = (byAct[r.activity] || 0) + 1; if (r.program) byProg[r.program] = (byProg[r.program] || 0) + 1; if (r.dimension) byDim[r.dimension] = (byDim[r.dimension] || 0) + 1; });
+  const minN = params.num('anonymity_min_n');
   const participants = new Set(rows.map((r) => r.user_id)).size;
+  if (participants < minN) return { suppressed: true, participants: null, rate: null, byActivity: {}, byDimension: {}, topPrograms: [] };
+  const byAct = tally(rows, 'activity', minN), byProg = tally(rows, 'program', minN), byDim = tally(rows, 'dimension', minN);
   return { participants, rate: userIds.length ? Math.round((participants / userIds.length) * 1000) / 10 : 0, byActivity: byAct, byDimension: byDim,
     topPrograms: Object.entries(byProg).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, count]) => ({ name, count })) };
 }
@@ -191,8 +199,7 @@ function activity(scope, from, to) {
   const rows = db.all(`SELECT p.user_id, p.activity, pr.name program, pr.dimension FROM participations p LEFT JOIN programs pr ON pr.id=p.program_id
     WHERE p.created_at >= ? AND p.created_at < ?`, from, `${to}T23:59:59.999Z`).filter((r) => set.has(r.user_id));
   const participants = new Set(rows.map((r) => r.user_id)).size;
-  const byDim = {}; const byProg = {};
-  rows.forEach((r) => { if (r.dimension) byDim[r.dimension] = (byDim[r.dimension] || 0) + 1; if (r.program) byProg[r.program] = (byProg[r.program] || 0) + 1; });
+  const byDim = tally(rows, 'dimension', minN); const byProg = tally(rows, 'program', minN);
   const participation = participants < minN ? { suppressed: true, participants: null, activities: rows.length } : { participants, activities: rows.length, rate: Math.round((participants / pop.length) * 1000) / 10,
     byDimension: byDim, topPrograms: Object.entries(byProg).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count })) };
   return { suppressed: false, minN, population: pop.length, mood, participation };
@@ -221,6 +228,8 @@ function surveyResults(survey) {
   if (n < minN) return { n: null, minN, suppressed: true, questions: [] };
   const questions = survey.questions.map((q) => {
     const vals = rows.map((a) => a[q.id]).filter((v) => v !== undefined && v !== null && v !== '');
+    // Pertanyaan opsional bisa dijawab lebih sedikit orang daripada total responden → disupresi per pertanyaan.
+    if (q.type !== 'TEKS' && vals.length < minN) return { ...q, answered: null, suppressed: true };
     if (q.type === 'LIKERT5') {
       const nums = vals.map(Number).filter((v) => v >= 1 && v <= 5);
       const dist = [1, 2, 3, 4, 5].map((k) => (nums.length ? Math.round((nums.filter((v) => v === k).length / nums.length) * 1000) / 10 : 0));
