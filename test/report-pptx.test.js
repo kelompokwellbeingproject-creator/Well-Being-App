@@ -7,6 +7,10 @@ process.env.WB_DATA_DIR = dir; process.env.WB_DB_FILE = path.join(dir, 't.db');
 const test = require('node:test'); const assert = require('node:assert');
 const { seed } = require('../server/seed'); const { createApp } = require('../server/index');
 
+const R = require('../server/lib/rules'); const { demoCycle } = require('../server/seed');
+// TW dihitung dari tanggal hari ini agar uji tidak kedaluwarsa saat triwulan/tahun berganti.
+const CY = demoCycle(new Date(), [3, 6, 9, 12]);
+const TW = R.twInfo(R.twOf(new Date())), TW_BEFORE = R.twInfo(R.prevTw(R.twOf(new Date(`${CY.start}T12:00:00`))));
 const TEMPLATE = fs.readFileSync(path.join(__dirname, '../public/assets/laporan-template.pptx'));
 const DIM = { PHYSIC: { label: 'Physic', happy: 'Happy Physic', color: '#307FE2' }, SOUL: { label: 'Soul', happy: 'Happy Soul', color: '#E8578A' }, SOCIAL: { label: 'Social', happy: 'Happy Social', color: '#22A447' }, FINANCIAL: { label: 'Financial', happy: 'Happy Financial', color: '#E59A12' } };
 const ctx = { DIM, DIMS: Object.keys(DIM), fmtNum: (v, d = 1) => (v == null ? '-' : Number(v).toFixed(d)), fmtDate: (d) => String(d).slice(0, 10), printedBy: 'Penguji', printedUnit: 'Unit Uji', now: new Date('2026-12-02T03:00:00Z'), autoText: 'Ringkasan nasional uji.' };
@@ -44,10 +48,10 @@ test('Laporan RO: memakai layout template resmi, XML valid, teks berbahaya di-es
   const { buildReportPptx } = await import('../public/js/report-pptx.js');
   const { readZip } = await import('../public/js/pptx.js');
   const get = await as('80000001');
-  const d = await get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q4');
+  const d = await get(`/api/monitoring/report?ro=RO-JKT1&tw=${TW.code}`);
   d.case.ro_analysis = 'Uji <script>alert(1)</script> & "kutip" \u0001';
   const out = await buildReportPptx(TEMPLATE, 'RO', d, ctx);
-  assert.match(out.filename, /^Laporan-Wellbeing-TW-IV-2026-RO-Jakarta-1-.*\.pptx$/);
+  assert.ok(out.filename.startsWith(`Laporan-Wellbeing-${TW.label.replaceAll(' ', '-')}-RO-Jakarta-1-`) && out.filename.endsWith('.pptx'), out.filename);
   const z = await readZip(out.bytes);
   const txt = (n) => new TextDecoder().decode(z.get(n));
   const slides = [...z.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
@@ -68,14 +72,14 @@ test('Laporan RO: memakai layout template resmi, XML valid, teks berbahaya di-es
   assert.ok(!all.includes('Rina'), 'tidak memuat nama pegawai');
 });
 
-test('Laporan TW tanpa siklus monitoring (TW III 2026) tetap tersusun', async () => {
+test('Laporan TW tanpa siklus monitoring (TW sebelum siklus) tetap tersusun', async () => {
   const { buildReportPptx } = await import('../public/js/report-pptx.js');
   const get = await as('81000006');
-  const d = await get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q3');
-  assert.equal(d.cycle, null); assert.equal(d.case, null); assert.equal(d.periodLabel, 'September 2026'); // assessment triwulanan: TW III memakai jendela September
+  const d = await get(`/api/monitoring/report?ro=RO-JKT1&tw=${TW_BEFORE.code}`);
+  assert.equal(d.cycle, null); assert.equal(d.case, null); assert.equal(d.periodLabel, R.periodLabel(CY.period)); // assessment triwulanan: memakai jendela pada akhir TW tersebut
   const out = await buildReportPptx(TEMPLATE, 'RO', d, ctx);
   assert.ok(out.slides >= 10);
-  const n = await (await as('80000001'))('/api/monitoring/report?ro=NASIONAL&tw=2026-Q3');
+  const n = await (await as('80000001'))(`/api/monitoring/report?ro=NASIONAL&tw=${TW_BEFORE.code}`);
   assert.equal(n.cycle, null);
   assert.ok((await buildReportPptx(TEMPLATE, 'NASIONAL', n, ctx)).slides >= 8);
 });
@@ -84,7 +88,7 @@ test('Laporan Nasional: tabel 36 RO/RAO terbagi beberapa slide', async () => {
   const { buildReportPptx } = await import('../public/js/report-pptx.js');
   const { readZip } = await import('../public/js/pptx.js');
   const get = await as('80000001');
-  const b = await get('/api/monitoring/report?ro=NASIONAL&tw=2026-Q4');
+  const b = await get(`/api/monitoring/report?ro=NASIONAL&tw=${TW.code}`);
   const out = await buildReportPptx(TEMPLATE, 'NASIONAL', b, ctx);
   const z = await readZip(out.bytes);
   const all = [...z.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).map((n) => new TextDecoder().decode(z.get(n))).join('');

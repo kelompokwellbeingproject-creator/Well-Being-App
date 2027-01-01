@@ -22,7 +22,7 @@ export async function saveMood(mood, note = '') {
 export function supportNudge() {
   modal(html`<div class="center">${weather('HUJAN', 88)}<h2>Terima kasih sudah jujur dengan perasaanmu 💙</h2>
     <p class="muted">Hari yang berat bisa dialami siapa saja. Jika kamu ingin bercerita, Teman Cerita HSC siap mendengarkan secara rahasia. Pilihan ini sepenuhnya milikmu — tidak ada yang diberi tahu.</p>
-    <div class="row gap" style="justify-content:center"><a class="btn primary" href="#/booking/HSC" data-close>Booking Teman Cerita</a><a class="btn ghost" href="#/content?dim=SOUL" data-close>Coba latihan napas</a></div></div>`, { label: 'Dukungan' });
+    <div class="row gap" style="justify-content:center"><a class="btn primary" href="#/booking/HSC" data-close>Booking Teman Cerita</a><a class="btn ghost" href="#/soul-journey?do=BREATH" data-close>Coba latihan napas</a></div></div>`, { label: 'Dukungan' });
 }
 
 export function moodModal() {
@@ -36,14 +36,15 @@ export function moodModal() {
     label: 'Mood check-in',
     onMount: (m, close) => {
       bindPicker(m, (k) => { pick = k; m.querySelector('[data-save]').disabled = false; });
-      m.querySelector('[data-save]').onclick = async () => {
+      m.querySelector('[data-save]').onclick = async (ev) => {
+        const b = ev.currentTarget; b.disabled = true; // cegah kirim ganda
         try {
           const r = await saveMood(pick, m.querySelector('textarea').value);
           close();
           toast(`Mood hari ini: ${MOODS[pick].label} — tercatat ✨`, 'success');
           if (r.offerSupport) setTimeout(supportNudge, 400);
           window.dispatchEvent(new Event('wb-mood'));
-        } catch (e) { toast(e.message, 'error'); }
+        } catch (e) { b.disabled = false; toast(e.message, 'error'); }
       };
     },
   });

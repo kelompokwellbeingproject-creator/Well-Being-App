@@ -304,12 +304,13 @@ async function router({ keep = false } = {}) {
     const fn = await m.route.page();
     await fn(view, m.params, m.query);
   } catch (e) {
+    if (!view.isConnected) return; // pengguna sudah pindah halaman
     console.error(e);
     view.innerHTML = html`<div class="card"><div class="alert danger">${icon('x')}<div><b>Halaman tidak dapat dimuat.</b><br>${e.message}</div></div></div>`;
   }
   view.style.minHeight = '';
   if (keep && view.isConnected) window.scrollTo(0, y);
-  if (!view.isConnected) return; // pengguna sudah pindah halaman
+  if (!view.isConnected) { const t = $('#page-title'); const now = match(location.hash || '#/home'); if (t && now?.route.title && !now.route.path.includes(':')) t.textContent = (isMobile() && now.route.short) || now.route.title; return; } // halaman lambat yang sudah ditinggalkan: jangan ubah judul/pop-up halaman baru
   if (!tourDone(me) && ['/home', '/admin/home', '/provider', '/unit'].includes(p)) setTimeout(() => { if (!document.querySelector('.modal-wrap, .tour') && location.hash.split('?')[0] === hash.split('?')[0]) startTour(me); }, 700);
   else if (p === '/home' && me?.user?.unit_id) import('./pages/initiative.js').then((x) => x.dayHPopup(me)).then((shown) => { if (!shown) maybeMood(p); }).catch(() => maybeMood(p));
   else maybeMood(p);
@@ -345,6 +346,9 @@ function maybeMood(path) {
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* storage tidak tersedia */ }
   setTimeout(() => moodModal(), 600);
 }
+
+// Jaring pengaman: aksi yang gagal tanpa penanganan khusus tetap memberi tahu pengguna (bukan diam saja).
+window.addEventListener('unhandledrejection', (e) => { if (e.reason && typeof e.reason.status === 'number') { e.preventDefault(); if (e.reason.status !== 401) toast(e.reason.message, 'error'); } });
 
 export const rerender = () => router({ keep: true });
 window.addEventListener('hashchange', () => router());

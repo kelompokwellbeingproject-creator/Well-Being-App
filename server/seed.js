@@ -75,6 +75,37 @@ function reset() {
   db.open(); db.migrate(); params.seedDefaults();
 }
 
+/**
+ * Periode assessment contoh: 4 jendela terakhir yang SUDAH lewat (relatif terhadap hari ini, lintas tahun), ditambah jendela yang sedang dibuka.
+ * Jangan menempelkan ke tahun berjalan: pada Januari–Februari seluruh jendela tahun itu masih di masa depan dan dashboard menjadi kosong.
+ */
+function demoPeriods(now, months) {
+  const DRIFT = [{ PHYSIC: -0.15 }, { PHYSIC: -0.1, SOUL: 0.05 }, { PHYSIC: 0, SOUL: 0.1 }, { PHYSIC: 0.1, SOCIAL: 0.05, SOUL: 0.05 }];
+  const RATE = [0.72, 0.78, 0.82, 0.85];
+  const cur = new Date(now.getFullYear(), now.getMonth(), 1);
+  const per = (d, x) => ({ code: R.periodOf(d, months), date: R.ymdLocal(d).slice(0, 8), ...x });
+  const past = [];
+  for (let d = new Date(cur); past.length < 4;) { d = new Date(d.getFullYear(), d.getMonth() - 1, 1); if (R.isWindowOpen(d, months)) past.unshift(d); }
+  const out = past.map((d, i) => per(d, { inst: i ? 'WBA-34' : 'WB-MINI', rate: RATE[i], drift: DRIFT[i] }));
+  // Jendela berjalan: sebagian pegawai sudah mengisi (tanggal 1 s.d. kemarin).
+  if (R.isWindowOpen(now, months) && now.getDate() > 2) out.push(per(cur, { inst: 'WBA-34', rate: 0.64, drift: { PHYSIC: 0.15, SOCIAL: 0.05, SOUL: 0 }, maxDay: now.getDate() - 1 }));
+  return out;
+}
+
+/** Siklus monitoring contoh yang sedang berjalan: Oktober–Maret (Semester II) atau April–September (Semester I). */
+function demoCycle(now, months) {
+  const m = now.getMonth() + 1; const second = m >= 10 || m <= 3;
+  const y = m <= 3 ? now.getFullYear() - 1 : now.getFullYear();
+  const start = new Date(y, second ? 9 : 3, 1);
+  /** Tanggal relatif terhadap awal siklus: bulan ke-n, tanggal d (0 = akhir bulan tersebut). */
+  const on = (n, d = 0) => R.ymdLocal(d ? new Date(start.getFullYear(), start.getMonth() + n, d) : new Date(start.getFullYear(), start.getMonth() + n + 1, 0));
+  const step = (n, activity) => ({ tw: R.twInfo(R.twOf(new Date(`${on(n)}T12:00:00`))).label, date: on(n), activity });
+  const period = R.periodOf(new Date(+start - 864e5), months);
+  return { period, title: `Siklus Monitoring Wellbeing Semester ${second ? 'II' : 'I'} ${y}`, start: on(0, 1), end: on(5), on, plan: [
+    step(0, `Pengumpulan data assessment ${R.periodLabel(period)} & konsolidasi awal`), step(1, 'Analisis, validasi, dan penetapan RO perhatian khusus'),
+    step(3, 'Pelaksanaan action plan regional & UKO'), step(5, 'Monitoring progres, evaluasi efektivitas, rencana next cycle')] };
+}
+
 function seed() {
   reset();
   const now = new Date();
@@ -250,16 +281,8 @@ function seed() {
     db.run('INSERT INTO pilot_datasets(title,period_label,n,data,created_at) VALUES(?,?,?,?,?)', PILOT.title, PILOT.periodLabel, PILOT.n, JSON.stringify(PILOT), iso(new Date(now - 2 * 864e5)));
 
     // ---------- Assessment historis (DUMMY) — triwulanan, dikalibrasi ke sebaran jawaban piloting ----------
-    // Mini assessment saat peluncuran (Des 2025), lalu assessment lengkap 34 butir setiap akhir triwulan.
-    const curMonth = now.getMonth() + 1; const curYear = now.getFullYear();
-    const periods = [
-      { code: `${curYear - 1}-DES`, inst: 'WB-MINI', date: `${curYear - 1}-12-`, rate: 0.72, drift: { PHYSIC: -0.15 } },
-      { code: `${curYear}-MAR`, inst: 'WBA-34', date: `${curYear}-03-`, rate: 0.78, drift: { PHYSIC: -0.1, SOUL: 0.05 } },
-      { code: `${curYear}-JUN`, inst: 'WBA-34', date: `${curYear}-06-`, rate: 0.82, drift: { PHYSIC: 0, SOUL: 0.1 } },
-      { code: `${curYear}-SEP`, inst: 'WBA-34', date: `${curYear}-09-`, rate: 0.85, drift: { PHYSIC: 0.1, SOCIAL: 0.05, SOUL: 0.05 } },
-    ];
-    // Jendela triwulan berjalan sedang dibuka: sebagian pegawai sudah mengisi (tanggal 1 s.d. kemarin).
-    if (months.includes(curMonth) && now.getDate() > 2) periods.push({ code: R.periodOf(now, months), inst: 'WBA-34', date: `${curYear}-${String(curMonth).padStart(2, '0')}-`, rate: 0.64, drift: { PHYSIC: 0.15, SOCIAL: 0.05, SOUL: 0 }, maxDay: now.getDate() - 1 });
+    // Mini assessment saat peluncuran, lalu assessment lengkap 34 butir pada jendela-jendela terakhir sebelum hari ini.
+    const periods = demoPeriods(now, months);
     const hsc = [demo.hsc.id, demo.hsc2.id];
     // Sebaran jawaban & loading per butir dari piloting (skor sudah searah: makin tinggi makin baik).
     const PI = Object.fromEntries(PILOT.items.map((x) => [x.code, x]));
@@ -479,16 +502,12 @@ function seed() {
     });
 
     // ---------- Siklus monitoring wellbeing (contoh alur CTR → RO → UKO) ----------
+    const CY = demoCycle(now, months);
     const cyc = Number(db.run('INSERT INTO monitoring_cycles(period_code,title,start_date,end_date,tw_plan,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)',
-      `${curYear}-SEP`, 'Siklus Monitoring Wellbeing Semester II 2026', '2026-10-01', '2027-03-31', JSON.stringify([
-        { tw: 'TW IV 2026', date: '2026-10-31', activity: 'Pengumpulan data assessment TW III (September) & konsolidasi awal' },
-        { tw: 'TW IV 2026', date: '2026-11-30', activity: 'Analisis, validasi, dan penetapan RO perhatian khusus' },
-        { tw: 'TW I 2027', date: '2027-01-31', activity: 'Pelaksanaan action plan regional & UKO' },
-        { tw: 'TW I 2027', date: '2027-03-31', activity: 'Monitoring progres, evaluasi efektivitas, rencana next cycle' },
-      ]), 'AKTIF', demo.ctr.id, iso(new Date('2026-10-01'))).lastInsertRowid);
+      CY.period, CY.title, CY.start, CY.end, JSON.stringify(CY.plan), 'AKTIF', demo.ctr.id, iso(new Date(`${CY.start}T07:00:00`))).lastInsertRowid);
     const CASES = {
-      'RO-JKT1': { stage: 4, val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Kondisi umum cukup baik. Isu utama: aspek Soul pada salah satu BRI Unit di bawah KC Jakarta Kelapa Gading (beban target akhir tahun) dan partisipasi Kantor Kas masih rendah.', review: 'Analisis sesuai data konsolidasi. Fokuskan intervensi Soul di BRI Unit terkait.', directive: 'Jalankan sesi Teman Cerita on-site dan review beban kerja bersama pimpinan UKO.', target: 'Penurunan % Perlu Dukungan aspek Soul minimal 10 poin pada assessment TW I 2027; partisipasi ≥ 80%.', standard: 'Laporan progres bulanan dari UKO; seluruh kegiatan bersifat sukarela & rahasia.' },
-      'RO-MDN': { stage: 4, priority: 1, reason: 'Proporsi Perlu Dukungan aspek Soul tertinggi nasional (indikasi burnout).', val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Indikasi burnout tinggi di hampir seluruh UKO, terutama setelah migrasi sistem dan target triwulan IV.', review: 'Valid. RO Medan ditetapkan dalam perhatian khusus.', directive: 'Prioritaskan intervensi Soul: konseling on-site, coffee morning RHCBP, dan kesepakatan batas jam pesan kerja.', target: '% Perlu Dukungan Soul turun ≥ 15 poin pada TW I 2027.', standard: 'Laporan dua mingguan ke CTR selama masa perhatian khusus.' },
+      'RO-JKT1': { stage: 4, val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Kondisi umum cukup baik. Isu utama: aspek Soul pada salah satu BRI Unit di bawah KC Jakarta Kelapa Gading (beban target kerja) dan partisipasi Kantor Kas masih rendah.', review: 'Analisis sesuai data konsolidasi. Fokuskan intervensi Soul di BRI Unit terkait.', directive: 'Jalankan sesi Teman Cerita on-site dan review beban kerja bersama pimpinan UKO.', target: 'Penurunan % Perlu Dukungan aspek Soul minimal 10 poin pada assessment TW I 2027; partisipasi ≥ 80%.', standard: 'Laporan progres bulanan dari UKO; seluruh kegiatan bersifat sukarela & rahasia.' },
+      'RO-MDN': { stage: 4, priority: 1, reason: 'Proporsi Perlu Dukungan aspek Soul tertinggi nasional (indikasi burnout).', val: 'VALID', conf: 'DIKONFIRMASI', analysis: 'Indikasi burnout tinggi di hampir seluruh UKO, terutama setelah migrasi sistem dan target triwulanan.', review: 'Valid. RO Medan ditetapkan dalam perhatian khusus.', directive: 'Prioritaskan intervensi Soul: konseling on-site, coffee morning RHCBP, dan kesepakatan batas jam pesan kerja.', target: '% Perlu Dukungan Soul turun ≥ 15 poin pada TW I 2027.', standard: 'Laporan dua mingguan ke CTR selama masa perhatian khusus.' },
       'RO-SBY': { stage: 3, priority: 1, reason: 'Aspek Financial terendah nasional.', conf: 'DIKONFIRMASI', analysis: 'Banyak pegawai early career dengan cicilan > 30% penghasilan; aspek Financial menjadi isu utama di KC dan KCP.' },
       'RO-MKS': { stage: 3, analysis: 'Aspek Physic perlu penguatan; akses Mini MCU terbatas untuk BRI Unit di luar kota.' },
       'RO-BDG': { stage: 2, analysis: '' }, 'RO-YOG': { stage: 2 },
@@ -502,13 +521,13 @@ function seed() {
     }
     const addPlan = (ro, unit, dim, title, prog, metric, due, status, progress, report, benefit) => db.run('INSERT INTO action_plans(case_id,unit_id,dimension,title,program_code,target_metric,due_date,status,progress,report,benefit,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
       caseId[ro], unit, dim, title, prog, metric, due, status, progress, report, benefit, demo.ro.id, iso(now));
-    addPlan('RO-JKT1', 'RO-JKT1-KC1-U1', 'SOUL', 'Sesi Teman Cerita HSC on-site', 'HSC', '2 sesi/bulan; ≥ 60% pegawai hadir', '2027-01-31', 'BERJALAN', 50, 'Sesi pertama terlaksana 20 Nov, 7 pegawai hadir sukarela.', 'Pegawai merasa lebih lega; antrean booking konseling meningkat.');
-    addPlan('RO-JKT1', 'RO-JKT1-KC1', 'SOUL', 'Review beban kerja & target bersama pimpinan UKO', null, 'Rapat review per UKO selesai', '2026-12-20', 'BERJALAN', 30, null, null);
-    addPlan('RO-JKT1', 'RO-JKT1-KC1-KK1', 'PARTISIPASI', 'Sosialisasi assessment di briefing pagi', null, 'Partisipasi ≥ 80%', '2027-04-30', 'RENCANA', 0, null, null);
-    addPlan('RO-JKT1', 'RO-JKT1', 'PHYSIC', 'Mini MCU keliling ke KCP & BRI Unit', 'MCU', '4 UKO terlayani', '2027-02-28', 'SELESAI', 100, 'Mini MCU di 4 UKO, 96 pegawai diperiksa.', '12 pegawai dirujuk konsultasi BRIMEDIKA.');
-    addPlan('RO-MDN', 'RO-MDN', 'SOUL', 'Coffee morning RHCBP keliling unit', 'RHCBP', 'Seluruh UKO dikunjungi', '2027-01-15', 'BERJALAN', 40, 'Kunjungan ke 3 dari 8 UKO.', null);
-    addPlan('RO-MDN', 'RO-MDN-KC1', 'SOUL', 'Batas jam pesan kerja (tanpa chat kerja setelah 19.00)', null, 'Kesepakatan tertulis seluruh tim', '2026-12-15', 'SELESAI', 100, 'Kesepakatan ditandatangani pimpinan KC dan seluruh supervisor.', 'Keluhan pesan kerja larut malam berkurang.');
-    addPlan('RO-DPS', 'RO-DPS-KC1-KK1', 'PARTISIPASI', 'Duta wellbeing di setiap UKO', null, '1 duta per UKO', '2026-12-31', 'SELESAI', 100, 'Duta wellbeing ditunjuk di seluruh UKO.', 'Partisipasi komunitas naik.');
+    addPlan('RO-JKT1', 'RO-JKT1-KC1-U1', 'SOUL', 'Sesi Teman Cerita HSC on-site', 'HSC', '2 sesi/bulan; ≥ 60% pegawai hadir', CY.on(3), 'BERJALAN', 50, 'Sesi pertama terlaksana, 7 pegawai hadir sukarela.', 'Pegawai merasa lebih lega; antrean booking konseling meningkat.');
+    addPlan('RO-JKT1', 'RO-JKT1-KC1', 'SOUL', 'Review beban kerja & target bersama pimpinan UKO', null, 'Rapat review per UKO selesai', CY.on(2, 20), 'BERJALAN', 30, null, null);
+    addPlan('RO-JKT1', 'RO-JKT1-KC1-KK1', 'PARTISIPASI', 'Sosialisasi assessment di briefing pagi', null, 'Partisipasi ≥ 80%', CY.on(6), 'RENCANA', 0, null, null);
+    addPlan('RO-JKT1', 'RO-JKT1', 'PHYSIC', 'Mini MCU keliling ke KCP & BRI Unit', 'MCU', '4 UKO terlayani', CY.on(4), 'SELESAI', 100, 'Mini MCU di 4 UKO, 96 pegawai diperiksa.', '12 pegawai dirujuk konsultasi BRIMEDIKA.');
+    addPlan('RO-MDN', 'RO-MDN', 'SOUL', 'Coffee morning RHCBP keliling unit', 'RHCBP', 'Seluruh UKO dikunjungi', CY.on(3, 15), 'BERJALAN', 40, 'Kunjungan ke 3 dari 8 UKO.', null);
+    addPlan('RO-MDN', 'RO-MDN-KC1', 'SOUL', 'Batas jam pesan kerja (tanpa chat kerja setelah 19.00)', null, 'Kesepakatan tertulis seluruh tim', CY.on(2, 15), 'SELESAI', 100, 'Kesepakatan ditandatangani pimpinan KC dan seluruh supervisor.', 'Keluhan pesan kerja larut malam berkurang.');
+    addPlan('RO-DPS', 'RO-DPS-KC1-KK1', 'PARTISIPASI', 'Duta wellbeing di setiap UKO', null, '1 duta per UKO', CY.on(2), 'SELESAI', 100, 'Duta wellbeing ditunjuk di seluruh UKO.', 'Partisipasi komunitas naik.');
     const note = (ro, author, role, kind, unit, body) => db.run('INSERT INTO case_notes(case_id,author_id,role,kind,unit_id,body,created_at) VALUES(?,?,?,?,?,?,?)', caseId[ro], author, role, kind, unit, body, iso(new Date(now - 3 * 864e5)));
     note('RO-JKT1', demo.kc.id, 'UKO', 'KLARIFIKASI', 'RO-JKT1-KC1', 'Penurunan aspek Soul di BRI Unit bertepatan dengan target penyaluran KUR akhir tahun dan dua pegawai cuti panjang.');
     note('RO-JKT1', demo.ctr.id, 'CTR', 'ARAHAN', null, 'Mohon laporan progres sesi Teman Cerita disampaikan setiap akhir bulan.');
@@ -637,7 +656,7 @@ function seedInitiatives({ db, now, users, demo, progId, commId, ROS, at, ymd, i
     return Number(db.run('INSERT INTO events(title,description,dimension,program_id,ro_id,start_at,end_at,location,mode,quota,created_by,created_at,kind,meta) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       title, 'Hari kesehatan untuk seluruh insan BRILiaN. Daftar online, lalu tunjukkan kupon barcode di setiap booth.', 'PHYSIC', progId.WELLNESS, ro, iso(at(ds, '08:00')), iso(at(ds, '15:00')), loc, 'OFFLINE', quota, demo.ctr.id, iso(now), 'WELLNESS', JSON.stringify({ booths: BOOTHS })).lastInsertRowid);
   };
-  const wd1 = wd(2, 'Wellness Day Kantor Pusat 2026', 'Gedung BRI I & II, Jakarta', null, 600);
+  const wd1 = wd(2, `Wellness Day Kantor Pusat ${year}`, 'Gedung BRI I & II, Jakarta', null, 600);
   wd(24, 'Wellness Day RO Jakarta 1', 'Aula RO Jakarta 1', 'RO-JKT1', 300);
   for (let k = 0; k < 140; k++) db.run('INSERT OR IGNORE INTO event_regs(event_id,user_id,status,registered_at,coupon) VALUES(?,?,?,?,?)', wd1, pk(pop).id, 'TERDAFTAR', iso(day(-1)), `WD-S${String(k).padStart(7, '0')}`);
   db.run('DELETE FROM event_regs WHERE event_id=? AND user_id=?', wd1, demo.emp.id); // Rina belum daftar → demo alur pendaftaran
@@ -693,4 +712,4 @@ if (typeof module !== 'undefined' && typeof require !== 'undefined' && require.m
   const r = seed();
   console.log(`Seed selesai: ${r.users} pengguna, ${r.assessments} assessment. Password demo: ${DEMO_PASSWORD}`);
 }
-module.exports = { seed, DEMO_PASSWORD };
+module.exports = { seed, demoPeriods, demoCycle, DEMO_PASSWORD };

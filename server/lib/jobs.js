@@ -80,7 +80,7 @@ function nudges(now) {
   for (const r of rows) {
     if (db.get('SELECT 1 FROM notifications WHERE dedupe_key=?', `nudge:${r.aid}`)) continue;
     const user = db.get('SELECT * FROM users WHERE id=? AND is_active=1', r.user_id);
-    if (!user) continue;
+    if (!user || !W.consentActive(user.id)) continue; // persetujuan ditarik: hasilnya tidak dipakai untuk pengingat
     const recs = W.recommendationsFor(user).items;
     if (!recs.length) continue;
     const since = W.participatedSet(user.id, r.submitted_at);
@@ -119,7 +119,7 @@ function assignReferrals() {
 }
 
 /** Hapus sesi yang sudah kedaluwarsa agar tabel sesi tidak tumbuh tanpa batas. */
-const sessionCleanup = () => Number(db.run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString()).changes || 0);
+const sessionCleanup = () => Number(db.run('DELETE FROM sessions WHERE expires_at < ? OR last_seen < ?', new Date().toISOString(), new Date(Date.now() - params.num('session_idle_minutes') * 60e3).toISOString()).changes || 0);
 
 /** SLA rujukan terlewati -> pengingat ke konselor HSC yang ditugaskan (bukan ke atasan/CTR). */
 function referralSla(now) {
@@ -155,7 +155,11 @@ function surveyClose(now) {
   return Number(r.changes || 0);
 }
 
-const JOBS = { surveyClose, eventReminders, dayHReminders, communityRequestReminders, birthdays, periodReminders, nudges, tier1Reminders, assignReferrals, referralSla, sessionCleanup, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
+/** UU PDP: catatan sesi yang masih terjadwal saat penghapusan diproses ikut dihapus setelah sesinya final. */
+const deletionFollowUp = () => Number(db.run(`UPDATE bookings SET topic=NULL, notes_enc=NULL WHERE status!='DIJADWALKAN' AND (topic IS NOT NULL OR notes_enc IS NOT NULL)
+  AND EXISTS (SELECT 1 FROM deletion_requests d WHERE d.user_id=bookings.user_id AND d.status='DIPROSES' AND d.processed_at>=bookings.created_at)`).changes || 0);
+
+const JOBS = { deletionFollowUp, surveyClose, eventReminders, dayHReminders, communityRequestReminders, birthdays, periodReminders, nudges, tier1Reminders, assignReferrals, referralSla, sessionCleanup, unitAlerts, draftCleanup: () => W.cleanupDrafts() };
 
 function runAll() {
   const now = params.now();

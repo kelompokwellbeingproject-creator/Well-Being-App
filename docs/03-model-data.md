@@ -57,7 +57,7 @@ erDiagram
 | challenge_logs | user_id*, program_id*, date*, minutes*, km, kcal | Gamifikasi |
 | communities / community_members / messages | `links` (JSON: `group` {type,url} + `socials` [{type,url}]), `schedule`, `pic`, `rules`, `is_active` | Saluran komunitas, tautan grup WhatsApp/Telegram/Discord & akun media sosial |
 | contents / content_views | title*, type*, dimension*, career_stage, series, program_code | |
-| posts / post_likes | | Timeline |
+| posts / post_likes | ro_id (siaran khusus wilayah; kosong = nasional) | Timeline |
 | notifications | user_id*, type*, title*, body, link, dedupe_key unik, read_at | Idempoten |
 | settings | key*, value*, label*, unit, grp, rule | [parameter] |
 | access_grants | grantee_id*, scope*, reason*, granted_by, expires_at*, revoked_at | BR-11 |

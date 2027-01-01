@@ -346,7 +346,7 @@ router.put('/case/:id', (req, res) => {
   }
   if ('stage' in b) {
     const to = Number(b.stage);
-    const ok = role === 'CTR' ? to >= 1 && to <= 6 : (STAGE_MOVE.RO[c.stage] || []).includes(to);
+    const ok = role === 'CTR' ? Number.isInteger(to) && to >= 1 && to <= 6 : (STAGE_MOVE.RO[c.stage] || []).includes(to);
     if (!ok) return bad(res, role === 'RO' ? 'Tahap ini dilanjutkan oleh CTR sesuai matriks kewenangan.' : 'Tahap tidak valid.', 403);
     if (role === 'RO' && to === 3 && !(sets.ro_analysis ?? c.ro_analysis)) return bad(res, 'Isi analisis awal & isu regional sebelum mengirim ke CTR untuk validasi.');
     if (role === 'CTR' && to === 4 && (sets.ctr_validation ?? c.ctr_validation) !== 'VALID') return bad(res, 'Validasi hasil analisis terlebih dahulu sebelum masuk tahap tindak lanjut.');

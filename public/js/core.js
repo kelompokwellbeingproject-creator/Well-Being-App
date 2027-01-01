@@ -38,10 +38,10 @@ async function send(method, url, body) {
     method, credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'wellbeing-hub' },
     body: body ? JSON.stringify(body) : undefined,
-  }); } catch { throw new Error('Tidak dapat terhubung ke server. Periksa koneksi internetmu, lalu coba lagi.'); }
+  }); } catch { const e = new Error('Koneksi terputus. Periksa jaringanmu lalu coba lagi.'); e.status = 0; throw e; }
   let data = null;
   try { data = await res.json(); } catch { /* kosong */ }
-  if (res.status === 401 && !url.includes('/auth/')) { state.me = null; location.hash = '#/login'; throw new Error(data?.error || 'Sesi berakhir'); }
+  if (res.status === 401 && !url.includes('/auth/')) { state.me = null; location.hash = '#/login'; const e = new Error(data?.error || 'Sesi berakhir'); e.status = 401; throw e; }
   if (!res.ok) { const e = new Error(data?.error || `Kesalahan ${res.status}`); e.status = res.status; e.data = data; throw e; }
   return data;
 }
@@ -110,6 +110,7 @@ export function toast(msg, type = 'info') {
   setTimeout(() => t.classList.add('out'), 3600); setTimeout(() => t.remove(), 4000);
 }
 
+export const reducedMotion = () => document.documentElement.dataset.motion === 'reduce' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 export function modal(content, { onMount, onClose, size = '', dismissible = true, label = 'Dialog' } = {}) {
   const opener = document.activeElement;
@@ -168,7 +169,7 @@ const charts = new WeakMap();
 export function chart(canvas, config) {
   if (!canvas || !window.Chart) return null;
   charts.get(canvas)?.destroy();
-  const reduce = document.documentElement.dataset.motion === 'reduce';
+  const reduce = reducedMotion();
   window.Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   window.Chart.defaults.color = '#4A5878';
   // Layar sempit: label sumbu tidak dimiringkan & huruf sedikit lebih kecil agar grafik tetap terbaca.

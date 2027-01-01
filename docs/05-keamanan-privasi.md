@@ -12,7 +12,7 @@ Hasil assessment wellbeing tergolong **data kesehatan = data pribadi spesifik** 
 | Sesi | Cookie HttpOnly + SameSite=Strict (+Secure di HTTPS), idle timeout 30 menit, absolut 8 jam, kunci akun 5× gagal |
 | CSRF/XSS | Header wajib untuk mutasi; Content-Security-Policy ketat tanpa inline script; seluruh output di-escape |
 | Audit log | Login, consent, submit, akses daftar klien, update rujukan, lihat/ekspor agregat, ekspor riset, ubah role/parameter/instrumen, izin akses, penghapusan data |
-| Hak subjek data | Unduh salinan data (JSON), ajukan penghapusan → diproses CTR (assessment, jawaban, skor, mood dihapus; catatan rujukan dikosongkan) |
+| Hak subjek data | Unduh salinan data (JSON), ajukan penghapusan → diproses CTR (assessment, jawaban, skor, mood, Soul Profile, self-care, salinan MCU, jawaban survei dihapus; catatan rujukan & booking dikosongkan) |
 | Pseudonimisasi riset | ID responden HMAC-SHA256 (kunci terpisah), band usia/masa kerja, wilayah dikasarkan KP/RO |
 
 ### Tautan komunitas (grup & media sosial)

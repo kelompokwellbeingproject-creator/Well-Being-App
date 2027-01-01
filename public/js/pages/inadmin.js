@@ -1,6 +1,6 @@
 // Admin Program Inisiatif (tab di Program & Kegiatan): BRILiaN Talks (agenda, kode check-in, agregat), Si SoBat (nilai poin, koreksi, pemenang),
 // dan struktur pengurus / Humas BRILiaN Community (admin divisi = Super Admin CTR). Hanya agregat & data poin — tanpa data wellbeing individu.
-import { api, html, $, on, toast, modal, confirmBox, fmtDate, fmtTime, fmtDateTime, empty } from '../core.js';
+import { api, html, $, on, toast, modal, confirmBox, fmtDate, fmtTime, fmtDateTime, empty, today } from '../core.js';
 import { icon } from '../art.js';
 import { rerender } from '../app.js';
 
@@ -45,6 +45,8 @@ async function talksTab(box) {
 
 async function sobatTab(box) {
   const d = await api.get('/api/admin/initiatives/sobat');
+  // Poin direset 1 Januari: pada awal tahun yang hendak diumumkan adalah pemenang tahun yang baru berakhir.
+  const winYear = today().getMonth() < 3 ? d.year - 1 : d.year;
   const tot = Object.values(d.distribution).reduce((a, b) => a + b, 0) || 1;
   box.innerHTML = String(html`<div class="stack">
     <div class="grid g3 stat-row"><div class="card stat"><small>Peserta ${d.year}</small><b>${d.participants}</b></div>${d.by_source.map((s) => html`<div class="card stat"><small>${SRC[s.source] || s.source}</small><b>${s.points}</b><span class="xs muted">poin · ${s.people} orang</span></div>`)}</div>
@@ -58,7 +60,7 @@ async function sobatTab(box) {
         <label class="field"><span>Alasan</span><input name="reason" required minlength="5" maxlength="200"></label><button class="btn primary">Simpan koreksi</button></form>
         ${d.adjustments.length ? html`<table class="tbl mt"><tbody>${d.adjustments.map((a) => html`<tr><td class="small">${a.name}<div class="xs muted">${a.pn}</div></td><td class="small"><b>${a.points > 0 ? '+' : ''}${a.points}</b></td><td class="xs">${a.label}<div class="muted">${fmtDateTime(a.created_at)}</div></td></tr>`)}</tbody></table>` : ''}</section>
       <section class="card"><h3>Umumkan pemenang</h3><p class="small muted">Pemenang tahunan tingkat nasional & setiap Regional Office berdasarkan total poin. Pegawai pemenang mendapat notifikasi.</p>
-        <form data-win class="row gap wrap"><label class="field"><span>Tahun</span><input name="year" type="number" value="${d.year}" min="2024" max="2100"></label><label class="field"><span>Jumlah pemenang per cakupan</span><input name="n" type="number" value="3" min="1" max="10"></label><button class="btn orange" style="align-self:flex-end">${icon('trophy', 16)} Tetapkan & umumkan</button></form>
+        <form data-win class="row gap wrap"><label class="field"><span>Tahun</span><input name="year" type="number" value="${winYear}" min="2024" max="${d.year}"></label><label class="field"><span>Jumlah pemenang per cakupan</span><input name="n" type="number" value="3" min="1" max="10"></label><button class="btn orange" style="align-self:flex-end">${icon('trophy', 16)} Tetapkan & umumkan</button></form>
         ${d.winners.length ? html`<table class="tbl mt"><thead><tr><th>Tahun</th><th>Cakupan</th><th>#</th><th>Nama</th><th>Poin</th></tr></thead><tbody>${d.winners.map((w) => html`<tr><td class="small">${w.year}</td><td class="small">${w.scope === 'NASIONAL' ? 'Nasional' : w.ro || 'RO'}</td><td class="small">${w.rank}</td><td class="small">${w.name}</td><td class="small">${w.total}</td></tr>`)}</tbody></table>` : ''}</section></div>` : ''}</div>`);
   const adj = $('[data-adj]', box);
   if (adj) adj.addEventListener('submit', async (e) => { e.preventDefault(); try { await api.post('/api/admin/initiatives/sobat/adjust', { pn: adj.pn.value, points: Number(adj.points.value), reason: adj.reason.value }); toast('Koreksi poin disimpan & pegawai diberi tahu.', 'success'); rerender(); } catch (ex) { toast(ex.message, 'error'); } });

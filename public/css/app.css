@@ -15,7 +15,7 @@
 :root[data-contrast="high"] { --text: #000; --muted: #222; --border: #556; --bri-700: #003F99; --bg: #fff; --ok: #00613F; --mid: #6B3E00; --low: #9A0020; }
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation: none !important; transition: none !important; }
 /* iteration-count 1: tanpa ini animasi tak-berujung berputar 1000×/detik (berkedip) justru pada pengguna yang sensitif gerak. */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; scroll-behavior: auto !important; }
   .spinner { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; } }
 
 * { box-sizing: border-box; }
@@ -254,6 +254,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .like { border: 0; background: none; font: inherit; color: var(--muted); font-weight: 700; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
 .like.on { color: var(--soul); }
 .like.on svg { fill: var(--soul); }
+.like.pop svg { animation: like-pop .35s ease-out; }
+@keyframes like-pop { 40% { transform: scale(1.35); } }
 
 /* ---------- Login & onboarding ---------- */
 /* Login: satu layar biru penuh, konten bertumpuk di tengah */
@@ -1336,5 +1338,8 @@ table.hm tr.hm-avg td { border-top: 2px solid #14254A; font-weight: 800; backgro
 #view.enter > :not(.loading) { animation: view-in .24s ease-out; }
 @keyframes view-in { from { opacity: 0; transform: translateY(8px); } }
 .chip:active, .icon-btn:active { transform: scale(.97); }
-.like.pop .ico { animation: like-pop .35s ease-out; }
-@keyframes like-pop { 40% { transform: scale(1.4); } }
+/* Pilihan dengan teks panjang tidak boleh melebarkan halaman di ponsel. */
+select { max-width: 100%; }
+.row > label:has(> select), .unit-filter > label { max-width: 100%; }
+.grid > * { min-width: 0; }
+.modal:focus { outline: none; }

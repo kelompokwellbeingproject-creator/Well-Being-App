@@ -111,8 +111,10 @@ export async function soulJourney(view, params, query = {}) {
   };
   on(view, 'click', '[data-act]', (e, b) => open(b.dataset.act));
   on(view, 'click', '[data-chal]', async (e, b) => { await api.post(`/api/soul/challenges/${b.dataset.chal}/start`); toast('Challenge dimulai! Lakukan aktivitasnya setiap hari.', 'success'); rerender(); });
-  if (query.do) setTimeout(() => open(query.do), 300);
+  // Buka sekali saja: parameter dibuang agar dialog tidak muncul lagi setelah aktivitas selesai & halaman dimuat ulang.
+  if (query.do) { history.replaceState(null, '', '#/soul-journey'); setTimeout(() => { if (view.isConnected) open(query.do); }, 300); }
 }
+
 
 // ---------------- Teman Cerita BRILiaN ----------------
 export async function temanCerita(view) {

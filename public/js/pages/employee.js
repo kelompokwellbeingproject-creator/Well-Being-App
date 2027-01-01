@@ -268,7 +268,7 @@ function contentExtras(view, c, meta) {
     const tick = () => {
       pos = Math.min(dur, pos + speed);
       const pct = Math.round((pos / dur) * 100);
-      if (pos >= dur) { clearInterval(timer); timer = null; done = true; save(100).then(paintMeta); }
+      if (pos >= dur) { clearInterval(timer); timer = null; done = true; save(100).then(() => { meta.progress = { pct: 100 }; paintMeta(); }); }
       else if (Date.now() - lastSave > 5000) { lastSave = Date.now(); save(pct); }
       if (!box.isConnected) { clearInterval(timer); timer = null; return; }
       paint();

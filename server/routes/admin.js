@@ -41,9 +41,9 @@ router.get('/events', ADMIN, (req, res) => {
   const rows = db.all(`SELECT e.*, pr.name program_name, pr.code program_code, c.name community_name, c.emoji, un.name ro_name, cu.name created_by_name, cu.account_type created_by_type,
     (SELECT count(*) FROM event_regs r WHERE r.event_id=e.id AND r.status!='BATAL') registered,
     (SELECT count(*) FROM event_regs r WHERE r.event_id=e.id AND r.status='HADIR') attended,
-    (SELECT CASE WHEN count(feedback_rating) >= ${Number(minN())} THEN round(avg(feedback_rating),2) END FROM event_regs r WHERE r.event_id=e.id) rating
+    (SELECT CASE WHEN count(feedback_rating)>=? THEN round(avg(feedback_rating),2) END FROM event_regs r WHERE r.event_id=e.id) rating
     FROM events e LEFT JOIN programs pr ON pr.id=e.program_id LEFT JOIN communities c ON c.id=e.community_id LEFT JOIN units un ON un.id=e.ro_id LEFT JOIN users cu ON cu.id=e.created_by
-    WHERE e.start_at >= ? ${to ? 'AND e.start_at < ?' : ''} ${ro ? 'AND (e.ro_id=? OR e.ro_id IS NULL)' : ''} ORDER BY e.start_at LIMIT 600`, ...[V.toIsoOrNull(req.query.from) || new Date(+params.now() - 45 * 864e5).toISOString(), ...(to ? [to] : []), ...(ro ? [ro] : [])]);
+    WHERE e.start_at >= ? ${to ? 'AND e.start_at < ?' : ''} ${ro ? 'AND (e.ro_id=? OR e.ro_id IS NULL)' : ''} ORDER BY e.start_at LIMIT 600`, ...[params.num('anonymity_min_n'), V.toIsoOrNull(req.query.from) || new Date(+params.now() - 45 * 864e5).toISOString(), ...(to ? [to] : []), ...(ro ? [ro] : [])]);
   const regionUnits = ro ? [...map.values()].filter((u) => u.ro_id === ro) : null;
   const out = rows.filter((e) => !ro || e.ro_id === ro || regionUnits.some((u) => R.audienceMatch(e, u, (id) => map.get(id))))
     .map(({ checkin_code, ...e }) => ({ ...e, target: R.parseTarget(e.target), target_label: AUD.targetLabel(e, map), editable: isSuper(req) || e.ro_id === ro, scope: e.ro_id ? 'WILAYAH' : 'NASIONAL',
@@ -124,13 +124,7 @@ router.delete('/events/:id', ADMIN, (req, res) => {
 // BR-14: umpan balik (anonim) per program — bahan topik BRILiaN Talks berikutnya (REFLECT)
 router.get('/feedback', ADMIN, (req, res) => {
   const ro = scopeRo(req);
-  const rows = db.all(`SELECT pr.code, pr.name, e.title, e.start_at, r.feedback_rating, r.feedback_text FROM event_regs r JOIN events e ON e.id=r.event_id LEFT JOIN programs pr ON pr.id=e.program_id
-    WHERE r.feedback_rating IS NOT NULL ${ro ? 'AND e.ro_id=?' : ''} ORDER BY e.start_at DESC LIMIT 500`, ...(ro ? [ro] : []));
-  const byProg = {};
-  for (const r of rows) { const k = r.name || r.title; byProg[k] ||= { program: k, dimension: null, n: 0, sum: 0, low: 0, last: r.start_at, comments: [] }; byProg[k].n++; byProg[k].sum += r.feedback_rating; if (r.feedback_rating <= 2) byProg[k].low++; if (r.feedback_text) byProg[k].comments.push(r.feedback_text); }
-  // Umpan balik dijanjikan anonim: nilai & komentar baru tampil bila penilai ≥ batas anonimitas.
-  res.json(Object.values(byProg).map((p) => (p.n < minN() ? { program: p.program, n: null, suppressed: true, avg: null, low: null, last: p.last, comments: [], minN: minN() }
-    : { program: p.program, n: p.n, avg: Math.round((p.sum / p.n) * 100) / 100, low: p.low, last: p.last, comments: [...new Set(p.comments)].slice(0, 12) })));
+  res.json(A.feedbackSummary({ roId: ro }));
 });
 
 // ---------------- Program & konten ----------------
@@ -260,10 +254,10 @@ router.get('/ops/summary', ADMIN, (req, res) => {
   const ro = scopeRo(req); const now = params.now();
   const upcoming = db.get(`SELECT count(*) n FROM events WHERE start_at >= ? AND start_at < ? ${ro ? 'AND ro_id=?' : ''}`, now.toISOString(), new Date(+now + 30 * 864e5).toISOString(), ...(ro ? [ro] : [])).n;
   const programs = db.get(`SELECT count(*) n FROM programs WHERE is_active=1 ${ro ? 'AND (ro_id=? OR ro_id IS NULL)' : ''}`, ...(ro ? [ro] : [])).n;
-  const fb = db.get(`SELECT count(*) n, round(avg(r.feedback_rating),2) avg, sum(CASE WHEN r.feedback_rating<=2 THEN 1 ELSE 0 END) low FROM event_regs r JOIN events e ON e.id=r.event_id
-    WHERE r.feedback_rating IS NOT NULL AND e.start_at >= ? ${ro ? 'AND e.ro_id=?' : ''}`, new Date(+now - 90 * 864e5).toISOString(), ...(ro ? [ro] : []));
+  const fb = A.feedbackSummary({ roId: ro, since: new Date(+now - 90 * 864e5).toISOString() }).filter((p) => !p.suppressed); // hanya kelompok yang memang boleh tampil
   const communities = db.get('SELECT count(*) n FROM communities WHERE is_active=1').n;
-  res.json({ upcoming, programs, communities, feedback: fb.n >= minN() ? { n: fb.n, avg: fb.avg, low: fb.low || 0 } : { n: 0, avg: null, low: 0 } });
+  const n = fb.reduce((a, p) => a + p.n, 0);
+  res.json({ upcoming, programs, communities, feedback: { n, avg: n ? Math.round((fb.reduce((a, p) => a + p.avg * p.n, 0) / n) * 100) / 100 : null, low: fb.reduce((a, p) => a + p.low, 0) } });
 });
 
 // ---------------- Komunitas BRILiaN (tautan grup & sosmed) ----------------
@@ -393,8 +387,11 @@ router.post('/initiatives/sobat/adjust', SUPER, (req, res) => {
 router.post('/initiatives/sobat/winners', SUPER, (req, res) => {
   const year = V.intIn(req.body?.year ?? I.yearOf(), 2024, 2100); const n = V.intIn(req.body?.n ?? 3, 1, 10);
   if (!year || !n) return res.status(400).json({ error: 'Tahun/jumlah pemenang tidak valid.' });
+  if (year > I.yearOf()) return res.status(400).json({ error: 'Tahun tersebut belum berjalan.' });
   const rank = (where, args) => db.all(`SELECT u.id, sum(p.points) total FROM sobat_points p JOIN users u ON u.id=p.user_id WHERE p.year=? AND p.voided=0 AND u.account_type='PERSONAL' ${where} GROUP BY u.id HAVING total>0 ORDER BY total DESC, min(p.created_at) LIMIT ?`, year, ...args, n);
   const scopes = [['NASIONAL', rank('', [])], ...db.all("SELECT id FROM units WHERE type='RO'").map((r) => [`RO:${r.id}`, rank('AND u.ro_id=?', [r.id])])];
+  // Tanpa peserta (mis. awal Januari): jangan menghapus pengumuman yang ada lalu melaporkan seolah berhasil.
+  if (!scopes.some(([, rows]) => rows.length)) return res.status(400).json({ error: `Belum ada poin Si SoBat pada tahun ${year}.` });
   db.tx(() => {
     db.run('DELETE FROM sobat_winners WHERE year=?', year);
     for (const [scope, rows] of scopes) rows.forEach((r, i) => db.run('INSERT INTO sobat_winners VALUES(?,?,?,?,?,?)', year, scope, i + 1, r.id, r.total, iso()));
@@ -604,6 +601,7 @@ router.post('/deletion-requests/:id/process', SUPER, (req, res) => {
     db.run('DELETE FROM assessments WHERE user_id=?', d.user_id); // answers & scores ikut terhapus (CASCADE)
     for (const t of ['moods', 'soul_screenings', 'selfcare_logs', 'selfcare_challenges', 'survey_responses']) db.run(`DELETE FROM ${t} WHERE user_id=?`, d.user_id);
     db.run("UPDATE bookings SET topic=NULL, notes_enc=NULL WHERE user_id=? AND status!='DIJADWALKAN'", d.user_id); // sesi mendatang masih memerlukan catatannya
+    db.run('UPDATE talks_challenge_done SET reflection=NULL WHERE user_id=?', d.user_id);
     db.run('UPDATE referrals SET notes_enc=NULL WHERE user_id=?', d.user_id);
     db.run("UPDATE deletion_requests SET status='DIPROSES', processed_at=?, processed_by=? WHERE id=?", iso(), req.user.id, d.id);
   });
@@ -636,7 +634,7 @@ router.get('/research/export.csv', SUPER, (req, res) => {
   for (const r of d.rows) lines.push([pseudoId(r.user_id), r.period_code, d.ins.version, r.gender, A.band(A.AGE_BANDS, A.yearsSince(r.birth_date, now)), A.band(A.TENURE_BANDS, A.yearsSince(r.join_date, now)), r.ro_id === 'KP' ? 'KP' : 'RO', ...d.items.map((i) => r.answers[i.id] ?? '')].join(','));
   audit(req, 'RESEARCH_EXPORT', null, { instrument: d.ins.code, period: req.query.period || 'ALL', rows: d.rows.length });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="riset-${d.ins.code}-${req.query.period || 'semua'}-anonim.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="riset-${d.ins.code}-${String(req.query.period || 'semua').replace(/[^\w-]/g, '')}-anonim.csv"`);
   res.send('﻿' + lines.join('\n'));
 });
 
