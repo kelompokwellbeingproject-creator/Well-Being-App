@@ -681,18 +681,19 @@ function seedInitiatives({ db, now, users, demo, progId, commId, ROS, at, ymd, i
 
   // Poin Si SoBat (tahun berjalan) — maksimal target harian per hari
   const ACT = [['TALKS', 'TALKS_ATTEND', 30, 'Hadir BRILiaN Talks'], ['TALKS', 'TALKS_WATCH', 10, 'Menonton rekaman Talks'], ['TALKS', 'TALKS_CHALLENGE', 20, 'Challenge BRILiaN Talks'], ['COMMUNITY', 'COMM_ATTEND', 30, 'Latihan komunitas'], ['COMMUNITY', 'COMM_POST', 5, 'Postingan komunitas'], ['COMMUNITY', 'COMM_JOIN', 20, 'Bergabung komunitas']];
-  const yStart = new Date(year, 0, 1);
-  const span = Math.max(1, Math.floor((now - yStart) / 864e5));
-  const addPts = (uid, n) => {
-    const used = new Map();
-    for (let k = 0; k < n; k++) {
+  // Tahun lalu (penuh, bahan pengumuman pemenang di awal tahun) & tahun berjalan s.d. KEMARIN: jatah poin hari ini tetap utuh untuk dicoba.
+  const addPts = (uid, n, y, span) => {
+    const used = new Map(); const yStart = new Date(y, 0, 1);
+    for (let k = 0; k < n && span > 0; k++) {
       const [src, act, raw, label] = pk(ACT); const d = new Date(+yStart + Math.floor(r2() * span) * 864e5 + 10 * 36e5); const dd = wib(d);
       const pts = Math.min(raw, 30 - (used.get(dd) || 0)); if (pts <= 0) continue; used.set(dd, (used.get(dd) || 0) + pts);
-      db.run('INSERT OR IGNORE INTO sobat_points(user_id,source,pillar,activity,ref,label,raw,points,day,year,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', uid, src, src === 'TALKS' ? 'SOCIAL' : 'PHYSIC', act, `seed:${k}`, label, raw, pts, dd, year, iso(d));
+      db.run('INSERT OR IGNORE INTO sobat_points(user_id,source,pillar,activity,ref,label,raw,points,day,year,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', uid, src, src === 'TALKS' ? 'SOCIAL' : 'PHYSIC', act, `seed:${y}:${k}`, label, raw, pts, dd, y, iso(d));
     }
   };
-  for (const u of pop) if (u.id !== demo.emp.id && r2() < 0.45) addPts(u.id, 2 + Math.floor(r2() * 36));
-  addPts(demo.emp.id, 17);
+  const elapsed = Math.floor((now - new Date(year, 0, 1)) / 864e5);
+  const addYears = (uid, n) => { addPts(uid, n, year - 1, 365); addPts(uid, Math.ceil(n * Math.min(1, elapsed / 300)), year, elapsed); };
+  for (const u of pop) if (u.id !== demo.emp.id && r2() < 0.45) addYears(u.id, 2 + Math.floor(r2() * 36));
+  addYears(demo.emp.id, 17);
   db.run("INSERT OR IGNORE INTO sobat_points(user_id,source,pillar,activity,ref,label,raw,points,day,year,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)", demo.emp.id, 'COMMUNITY', 'PHYSIC', 'COMM_ATTEND', `event:${evDone[0]}`, 'Latihan BRILiaN Runners Club', 30, 30, wib(day(-6)), Number(wib(day(-6)).slice(0, 4)), iso(day(-6)));
   // Kuis Talks (agregat ≥ n minimum)
   for (const u of pop.slice(0, 60)) if (u.id !== demo.emp.id && r2() < 0.4) db.run('INSERT INTO quiz_attempts(user_id,quiz_code,correct,total,created_at) VALUES(?,?,?,?,?)', u.id, pk(Object.values(INI.TALKS_QUIZ)), 2 + Math.floor(r2() * 4), 5, iso(day(-r2() * 40)));

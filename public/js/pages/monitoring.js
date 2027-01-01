@@ -284,7 +284,7 @@ async function ctrRegion(view, query) {
       <form data-review class="stack mt"><label class="field"><span>Arahan untuk wilayah</span><textarea name="directive" rows="2" placeholder="mis. Prioritaskan konseling on-site di unit dengan Soul rendah">${c.directive || ''}</textarea></label>
         <div class="grid g2"><label class="field"><span>Target</span><input name="target" value="${c.target || ''}" placeholder="mis. % butuh dukungan Soul turun 10 poin"></label><label class="field"><span>Pelaporan</span><input name="standard" value="${c.standard || ''}" placeholder="mis. laporan progres bulanan"></label></div>
         <label class="check"><input type="checkbox" name="priority" ${c.priority ? 'checked' : ''}> Tandai wilayah ini sebagai <b>perhatian khusus</b></label>
-        <input name="priority_reason" placeholder="Alasan perhatian khusus (opsional)" value="${c.priority_reason || ''}">
+        <input name="priority_reason" aria-label="Alasan perhatian khusus" placeholder="Alasan perhatian khusus (opsional)" value="${c.priority_reason || ''}">
         <div class="row end gap"><button class="btn ghost" name="revise">Minta perbaikan</button><button class="btn primary" name="approve">Setujui & kirim arahan</button></div></form></div></section>`;
   } else if (c.stage === 5) {
     task = html`<section class="task-card"><div class="task-ico">📊</div><div style="flex:1;min-width:0"><h3 class="mb0">Evaluasi laporan wilayah</h3>
@@ -293,7 +293,7 @@ async function ctrRegion(view, query) {
         <label class="field"><span>Rencana periode berikutnya</span><input name="next_cycle" value="${c.next_cycle || ''}"></label><div class="row end"><button class="btn primary">Selesaikan evaluasi</button></div></form></div></section>`;
   } else {
     task = html`<section class="task-card calm"><div class="task-ico">${c.stage >= 6 ? '🎉' : '👀'}</div><div><h3 class="mb0">${st}</h3><p class="small mb0">${c.stage === 4 ? 'Wilayah sedang menjalankan tindak lanjut. Anda bisa memantau progres dan mengirim pesan.' : c.stage >= 6 ? 'Evaluasi periode ini sudah selesai.' : 'Wilayah sedang menyiapkan ringkasan kondisi.'}</p>
-      ${c.stage === 4 ? html`<details class="mt"><summary class="small bold" style="cursor:pointer">Ubah arahan / perhatian khusus</summary><form data-directive class="stack mt"><textarea name="directive" rows="2">${c.directive || ''}</textarea><input name="target" value="${c.target || ''}" placeholder="Target"><label class="check"><input type="checkbox" name="priority" ${c.priority ? 'checked' : ''}> Perhatian khusus</label><div class="row end"><button class="btn sm primary">Simpan</button></div></form></details>` : ''}</div></section>`;
+      ${c.stage === 4 ? html`<details class="mt"><summary class="small bold" style="cursor:pointer">Ubah arahan / perhatian khusus</summary><form data-directive class="stack mt"><textarea name="directive" aria-label="Arahan untuk wilayah" rows="2">${c.directive || ''}</textarea><input name="target" aria-label="Target" value="${c.target || ''}" placeholder="Target"><label class="check"><input type="checkbox" name="priority" ${c.priority ? 'checked' : ''}> Perhatian khusus</label><div class="row end"><button class="btn sm primary">Simpan</button></div></form></details>` : ''}</div></section>`;
   }
   view.innerHTML = html`${monTabs('mon')}<div class="stack">${header(d, st, cls)}${task}
     <section class="card"><h3>Kondisi wilayah</h3>${miniDims(d.overview)}</section>

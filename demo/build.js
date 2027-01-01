@@ -27,7 +27,7 @@ const swapServerModules = {
     bundle: true, format: 'iife', platform: 'browser', target: 'es2020', minify: true, legalComments: 'none',
     outfile: path.join(OUT, 'app.js'),
     loader: { '.wasm': 'binary' },
-    define: { 'process.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    define: { 'process.env': '{}', 'process.env.NODE_ENV': '"production"', 'process.env.WB_DEMO': '"1"' /* halaman masuk menampilkan akun demo */ },
     alias: { express: shim('express.js'), 'node:events': shim('events.js'), 'node:fs': shim('fs.js'), fs: shim('fs.js'), 'node:path': shim('path.js'), path: shim('path.js'), 'node:crypto': shim('crypto.js'), crypto: shim('crypto.js') },
     plugins: [swapServerModules],
     logLevel: 'warning',

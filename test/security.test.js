@@ -397,7 +397,7 @@ test('[DASHBOARD CERITA] Cakupan ditegakkan per role, hanya agregat, supresi < n
   assert.equal((await dewi.get('/api/analytics/story?view=unit')).status, 200);
   assert.equal((await rizal.get('/api/analytics/story?view=unit')).status, 403);
   // TW tak dikenal → kembali ke TW berjalan
-  assert.equal((await ctr.get('/api/analytics/story?view=ctr&tw=2099-Q9')).body.tw.code, n.tws[0].code);
+  assert.equal((await ctr.get('/api/analytics/story?view=ctr&tw=2099-Q9')).body.tw.code, (await ctr.get('/api/analytics/story?view=ctr')).body.tw.code);
   // Log unduhan
   assert.equal((await ro.post('/api/analytics/export-log', { card: 'units', view: 'ro' })).status, 200);
   assert.equal((await ro.post('/api/analytics/export-log', { card: '<script>', view: 'ro' })).status, 400);
@@ -456,15 +456,16 @@ test('[PILOTING] Dataset hasil piloting: hanya CTR, hanya agregat, n minimal & s
 });
 
 test('[PILOT BASELINE & HEATMAP] Cut-off dinamis, pembanding piloting hanya agregat, kartu heatmap tervalidasi', async () => {
+  const TW = require('../server/lib/rules').twOf(new Date());
   const ctr = await login('80000001'); const ro = await login('81000006'); const emp = await login('12345678');
   const me = (await emp.get('/api/me')).body;
   assert.ok(me.cutoffs && me.cutoffs.baik > me.cutoffs.penguatan, 'cut-off kategori dikirim ke klien');
-  const rep = (await ctr.get('/api/monitoring/report?ro=NASIONAL&tw=2026-Q4')).body;
+  const rep = (await ctr.get(`/api/monitoring/report?ro=NASIONAL&tw=${TW}`)).body;
   assert.ok(rep.cutoffs && rep.pilot && rep.pilot.n >= 5, 'laporan nasional memuat pembanding piloting');
   const keys = Object.keys(rep.pilot).sort();
   assert.deepEqual(keys, ['facets', 'id', 'index', 'n', 'noPerhatianPct', 'periodLabel', 'pillars', 'title'], 'hanya ringkasan agregat');
   for (const v of Object.values(rep.pilot.facets)) assert.ok(v == null || (v >= 0 && v <= 100));
-  const rr = (await ro.get('/api/monitoring/report?ro=RO-JKT1&tw=2026-Q4')).body;
+  const rr = (await ro.get(`/api/monitoring/report?ro=RO-JKT1&tw=${TW}`)).body;
   assert.ok(rr.pilot && !/units|groups|items/.test(JSON.stringify(rr.pilot)), 'RO menerima baseline nasional saja');
   const board = (await ctr.get('/api/monitoring/board')).body;
   assert.ok(board.pilot && board.pilot.n >= 5);
@@ -800,9 +801,10 @@ test('[TINGGI] Booking final tidak dapat dibatalkan ulang (slot tidak terbuka sa
   assert.equal((await (await login('90000003')).post('/api/bookings', { type: 'HSC', slotId: slot })).status, 200);
   assert.equal((await p.put(`/api/provider/bookings/${a}`, { status: 'DIBATALKAN' })).status, 409);
   assert.equal(db.get('SELECT is_booked b FROM provider_slots WHERE id=?', slot).b, 1);
+  const soon = require('../server/lib/rules').ymdLocal(new Date(Date.now() + 60 * 864e5)); // relatif: uji tidak kedaluwarsa
   assert.equal((await p.post('/api/provider/slots', { date: '2027-02-31', times: ['09:00'] })).status, 400);
-  assert.equal((await p.post('/api/provider/slots', { date: '2027-03-01', times: ['09:00', '09:00'] })).body.created, 1);
-  assert.equal((await p.post('/api/provider/slots', { date: '2027-03-01', times: ['09:00'] })).body.created, 0, 'slot ganda tidak dibuat');
+  assert.equal((await p.post('/api/provider/slots', { date: soon, times: ['09:00', '09:00'] })).body.created, 1);
+  assert.equal((await p.post('/api/provider/slots', { date: soon, times: ['09:00'] })).body.created, 0, 'slot ganda tidak dibuat');
 });
 test('[TINGGI] Rujukan yang disetujui tetapi tanpa konselor aktif ditugaskan ulang', () => {
   const db = dbx(); const J = require('../server/lib/jobs');
@@ -982,4 +984,11 @@ test('[SEDANG] Pemenang Si SoBat: tahun tanpa poin ditolak dan pengumuman lama t
   assert.equal((await ctr.post('/api/admin/initiatives/sobat/winners', { year: 2024 })).status, 400);
   assert.ok(db.get('SELECT 1 FROM sobat_winners WHERE year=2024'), 'pengumuman lama tetap ada');
   assert.equal((await ctr.post('/api/admin/initiatives/sobat/winners', { year: y + 1 })).status, 400);
+});
+test('[SEDANG] Dashboard: data assessment tidak dilabeli triwulan yang belum punya assessment; TW berjalan diberi keterangan', async () => {
+  const R = require('../server/lib/rules'); const ctr = await login('80000001'); const s = (await ctr.get('/api/analytics/story?view=ctr')).body;
+  const [y, mc] = s.period.split('-'); const month = { MAR: 1, JUN: 2, SEP: 3, DES: 4 }[mc];
+  assert.equal(s.tw.code, `${y}-Q${month}`, 'TW bawaan = TW assessment terakhir'); assert.equal(s.carried, false);
+  const cur = (await ctr.get(`/api/analytics/story?view=ctr&tw=${R.twOf(new Date())}`)).body;
+  assert.equal(cur.carried, cur.tw.code !== s.tw.code); assert.equal(cur.period, s.period);
 });

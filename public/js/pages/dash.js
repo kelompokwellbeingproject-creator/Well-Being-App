@@ -143,7 +143,7 @@ async function dashboard(view, cfg) {
         <label class="small">Triwulan <select data-q="tw" style="width:auto">${d.tws.map((t, i) => html`<option value="${t.code}" ${t.code === d.tw.code ? 'selected' : ''}>${t.label}${i === 0 ? ' · berjalan' : ''}</option>`)}</select></label>
         ${ctr || ro ? sourceSelect(pilots, null) : ''}
         <button class="btn sm primary" data-xlsx>${icon('download', 16)} Unduh dashboard (Excel)</button></div>
-        <p class="xs muted mb0 mt">Periode assessment ${d.periodLabel}${d.compare ? ` · dibandingkan ${d.compare.tw.label} (periode ${d.compare.periodLabel})` : ''} · semua angka agregat, kelompok &lt; ${d.minN} orang disembunyikan.</p></div>
+        <p class="xs muted mb0 mt">Periode assessment ${d.periodLabel}${d.compare ? ` · dibandingkan ${d.compare.tw.label} (periode ${d.compare.periodLabel})` : ''}${d.carried ? ` · belum ada assessment baru pada triwulan ini` : ''} · semua angka agregat, kelompok &lt; ${d.minN} orang disembunyikan.</p></div>
 
       ${c.suppressed ? html`<div class="card"><div class="alert warn">${icon('lock')}<div><b>Data belum dapat ditampilkan.</b> Responden pada cakupan & TW ini kurang dari ${d.minN} orang.</div></div></div>` : html`
       <section class="card story" data-cardid="story"><div class="card-head"><h3 class="mb0">${icon('sparkle', 18)} Cerita dari data</h3>${tools('story', false)}</div>

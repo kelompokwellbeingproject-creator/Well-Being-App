@@ -288,7 +288,10 @@ function twList(max = 8) {
 function story(o) {
   const minN = params.num('anonymity_min_n');
   const tws = twList(8);
-  const tw = R.twInfo(o.tw) && tws.some((t) => t.code === o.tw) ? R.twInfo(o.tw) : tws[0];
+  // Bawaan: TW tempat assessment terakhir dilakukan. Awal TW berjalan belum punya assessment baru, jadi data Desember
+  // tidak boleh tampil sebagai "TW I" (menyesatkan) — TW berjalan tetap dapat dipilih dan diberi keterangan (carried).
+  const ownTw = (i) => { while (tws[i + 1] && periodForTw(tws[i + 1].code) === periodForTw(tws[i].code)) i++; return i; };
+  const tw = R.twInfo(o.tw) && tws.some((t) => t.code === o.tw) ? R.twInfo(o.tw) : tws[ownTw(0)];
   const period = periodForTw(tw.code);
   const cur = overview({ ...o, period });
   // Pembanding: TW sebelumnya yang memakai periode assessment berbeda
@@ -301,19 +304,20 @@ function story(o) {
   // Heatmap kelompok jabatan (agregat + supresi) — hanya bila pemanggil berhak melihat rincian demografis.
   const byJabatan = o.withJabatan && !cur.suppressed ? groupRows(pop, all.filter((r) => r.period === period), 'jabatan', o.rootUnit) : null;
   // Tren aspek per TW (6 TW terakhir s.d. TW terpilih)
-  const idx = tws.findIndex((t) => t.code === tw.code);
+  const idx = tws.findIndex((t) => t.code === tw.code); const carried = ownTw(idx) !== idx;
   const twTrend = tws.slice(idx, idx + 6).reverse().map((t) => { const p = periodForTw(t.code); const x = p ? sumOf(p) : null;
     return { tw: t.label, code: t.code, period: p, periodLabel: R.periodLabel(p), suppressed: !x, overall: x?.overall ?? null, dims: x ? Object.fromEntries(Object.entries(x.dims).map(([d, v]) => [d, v.avg])) : {}, facets: x ? Object.fromEntries(Object.entries(x.facets).map(([d, v]) => [d, v.avg])) : {} }; });
   // Tren program terpopuler per bulan (6 bulan terakhir, peserta unik; < minN → null)
   const set = new Set(ids); const now = params.now();
   const months = [...Array(6)].map((_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1); return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' }) }; });
   const since = `${months[0].key}-01`;
-  const rows = db.all('SELECT p.user_id, substr(p.created_at,1,7) m, pr.name program, pr.dimension FROM participations p JOIN programs pr ON pr.id=p.program_id WHERE p.created_at >= ?', since).filter((r) => set.has(r.user_id));
+  const rows = db.all('SELECT p.user_id, p.created_at, pr.name program, pr.dimension FROM participations p JOIN programs pr ON pr.id=p.program_id WHERE p.created_at >= ?', new Date(`${since}T00:00:00`).toISOString()).filter((r) => set.has(r.user_id))
+    .map((r) => ({ ...r, m: R.ymdLocal(new Date(r.created_at)).slice(0, 7) })); // bulan menurut WIB, bukan UTC
   const byProg = new Map();
   for (const r of rows) { if (!byProg.has(r.program)) byProg.set(r.program, { name: r.program, dimension: r.dimension, months: new Map(), users: new Set() }); const g = byProg.get(r.program); g.users.add(r.user_id); if (!g.months.has(r.m)) g.months.set(r.m, new Set()); g.months.get(r.m).add(r.user_id); }
   const programs = [...byProg.values()].filter((g) => g.users.size >= minN).sort((a, b) => b.users.size - a.users.size).slice(0, 6)
     .map((g) => ({ name: g.name, dimension: g.dimension, total: g.users.size, series: months.map((m) => { const n = g.months.get(m.key)?.size || 0; return n >= minN ? n : null; }) })).filter((g) => g.series.some((v) => v != null));
-  return { label: o.label, minN, tw, tws, period, periodLabel: R.periodLabel(period), current: cur, byJabatan,
+  return { label: o.label, minN, tw, tws, carried, period, periodLabel: R.periodLabel(period), current: cur, byJabatan,
     compare: prev ? { tw: prevTw, period: prevPeriod, periodLabel: R.periodLabel(prevPeriod), overall: prev.overall, n: prev.n, dims: prev.dims, facets: prev.facets } : null,
     eventFunnel: eventFunnel(ids, minN), programImpact: o.withImpact && !cur.suppressed ? programImpact(all.filter((r) => r.period === period), minN) : null,
     twTrend, programTrend: { months: months.map((m) => m.label), programs }, mood: cur.suppressed ? moodWeekly(ids, 12) : moodWeekly(ids, 12),

@@ -15,7 +15,7 @@ export async function surveyPage(view, params) {
     ${s.questions.map((q, i) => html`<fieldset class="card sv-item"><legend class="small"><b>${i + 1}. ${q.text}</b>${q.required ? '' : html` <span class="xs muted">(opsional)</span>`}</legend>
       ${q.type === 'LIKERT5' ? html`<div class="sv-likert">${LIKERT.map((l, k) => html`<label><input type="radio" name="${q.id}" value="${k + 1}"><span><b>${k + 1}</b>${l}</span></label>`)}</div>`
       : q.type === 'PILIHAN' ? html`<div class="stack" style="gap:6px">${q.options.map((o) => html`<label class="check"><input type="radio" name="${q.id}" value="${o}"> ${o}</label>`)}</div>`
-      : s.allow_text ? html`<textarea name="${q.id}" rows="3" maxlength="500" placeholder="Tulis jawabanmu (hindari menyebut nama atau identitas)"></textarea>` : ''}</fieldset>`)}
+      : s.allow_text ? html`<textarea name="${q.id}" aria-label="${q.text}" rows="3" maxlength="500" placeholder="Tulis jawabanmu (hindari menyebut nama atau identitas)"></textarea>` : ''}</fieldset>`)}
     <div class="row gap"><button class="btn primary">Kirim jawaban</button><a class="btn ghost" href="#/home">Nanti saja</a></div></form>`;
   $('[data-sv]', view).addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -120,7 +120,7 @@ export async function communityProfile(view, params, query = {}) {
         : html`<button class="btn primary" data-join>${icon('plus', 16)} Gabung</button>`;
   let body = '';
   if (tab === 'timeline') {
-    body = html`<section class="card"><form class="compose" data-post><textarea name="body" rows="2" maxlength="1000" placeholder="Bagikan kabar, ajakan latihan, atau foto kegiatan (teks)…" required minlength="3"></textarea>
+    body = html`<section class="card"><form class="compose" data-post><textarea name="body" aria-label="Tulis postingan komunitas" rows="2" maxlength="1000" placeholder="Bagikan kabar, ajakan latihan, atau foto kegiatan (teks)…" required minlength="3"></textarea>
       <div class="row gap wrap">${p.is_pengurus ? html`<label class="xs"><input type="checkbox" name="official"> Tandai sebagai info pengurus</label>` : ''}<span class="grow"></span><button class="btn primary sm">Posting</button></div></form>
       <div class="mt">${p.posts.length ? p.posts.map((x) => postCard(x, { moderate: p.is_pengurus })) : empty('Belum ada postingan. Jadilah yang pertama!', '✍️')}</div></section>`;
   } else if (tab === 'kegiatan') {

@@ -438,17 +438,17 @@ async function parameter(el) {
   const groups = [...new Set(prm.map((p) => p.grp))];
   const ctl = (p) => {
     const v = cur[p.key];
-    if (p.type === 'textarea') return html`<textarea data-k="${p.key}" rows="2">${v}</textarea>`;
-    if (p.type === 'date') return html`<input type="date" data-k="${p.key}" value="${v}">`;
-    if (p.type === 'instrument') return html`<select data-k="${p.key}">${meta.instruments.map((i) => html`<option value="${i.code}" ${v === i.code ? 'selected' : ''}>${i.name} (${i.code} · ${i.status})</option>`)}</select>`;
+    if (p.type === 'textarea') return html`<textarea data-k="${p.key}" aria-label="${p.label}" rows="2">${v}</textarea>`;
+    if (p.type === 'date') return html`<input type="date" data-k="${p.key}" aria-label="${p.label}" value="${v}">`;
+    if (p.type === 'instrument') return html`<select data-k="${p.key}" aria-label="${p.label}">${meta.instruments.map((i) => html`<option value="${i.code}" ${v === i.code ? 'selected' : ''}>${i.name} (${i.code} · ${i.status})</option>`)}</select>`;
     if (p.type === 'months') return html`<div class="row gap wrap">${['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'].map((m, i) => html`<label class="chip-check"><input type="checkbox" data-month="${i + 1}" ${String(v).split(',').map(Number).includes(i + 1) ? 'checked' : ''}> ${m}</label>`)}</div>`;
-    if (p.type === 'slider' && p.min != null) return html`<div class="row gap nowrap"><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" value="${v}" style="flex:1"><input type="number" data-k="${p.key}" min="${p.min}" max="${p.max}" value="${v}" style="width:90px"><span class="small muted">${p.unit}</span></div>`;
-    return html`<div class="row gap nowrap"><input type="number" data-k="${p.key}" ${p.min != null ? html`min="${p.min}" max="${p.max}"` : ''} value="${v}" style="width:120px"><span class="small muted">${p.unit}${p.min != null ? ` (${p.min}–${p.max})` : ''}</span></div>`;
+    if (p.type === 'slider' && p.min != null) return html`<div class="row gap nowrap"><input type="range" data-k="${p.key}" aria-label="${p.label}" min="${p.min}" max="${p.max}" value="${v}" style="flex:1"><input type="number" data-k="${p.key}" aria-label="${p.label}" min="${p.min}" max="${p.max}" value="${v}" style="width:90px"><span class="small muted">${p.unit}</span></div>`;
+    return html`<div class="row gap nowrap"><input type="number" data-k="${p.key}" aria-label="${p.label}" ${p.min != null ? html`min="${p.min}" max="${p.max}"` : ''} value="${v}" style="width:120px"><span class="small muted">${p.unit}${p.min != null ? ` (${p.min}–${p.max})` : ''}</span></div>`;
   };
   const cutBar = () => { const b = Number(cur.cutoff_baik); const pg = Number(cur.cutoff_penguatan);
     return html`<div class="cut-bar"><span style="width:${pg}%;background:#C93C3C">Perlu Dukungan 0–${pg - 1}</span><span style="width:${Math.max(0, b - pg)}%;background:#E0A21A">Penguatan ${pg}–${b - 1}</span><span style="width:${100 - b}%;background:#1E8E5A">Baik ${b}–100</span></div>`; };
   el.innerHTML = html`<div class="stack">
-    <div class="card"><div class="row gap wrap"><input data-find placeholder="Cari parameter (mis. HSC, cut-off, pengingat)…" style="flex:1;min-width:220px"><span class="small muted">Setiap parameter dilengkapi penjelasan dampaknya. Perubahan baru berlaku setelah ditinjau & disimpan.</span></div></div>
+    <div class="card"><div class="row gap wrap"><input data-find type="search" aria-label="Cari parameter" placeholder="Cari parameter (mis. HSC, cut-off, pengingat)…" style="flex:1;min-width:220px"><span class="small muted">Setiap parameter dilengkapi penjelasan dampaknya. Perubahan baru berlaku setelah ditinjau & disimpan.</span></div></div>
     ${groups.map((g) => { const gm = meta.groups[g] || {}; return html`<section class="card prm-group" data-group="${g}"><div class="row gap mb"><span class="blk-ico">${icon(gm.icon || 'sliders', 16)}</span><div><h3 class="mb0">${g}</h3><p class="xs muted mb0">${gm.desc || ''}</p></div></div>
       ${g === 'Skoring' ? html`<div data-cutbar>${cutBar()}</div>` : ''}
       ${prm.filter((p) => p.grp === g).map((p) => html`<div class="prm" data-row="${p.key}" data-text="${(p.label + ' ' + (p.help || '') + ' ' + p.rule).toLowerCase()}">

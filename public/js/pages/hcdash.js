@@ -223,7 +223,7 @@ export async function hcDash(view, cfg) {
         <button class="btn sm ghost hide-sm" data-present>${icon('play', 16)} Mode presentasi</button>
         <button class="btn sm primary" data-xlsx>${icon('download', 16)} Unduh (Excel)</button></div>
         <nav class="seg-tabs hc-tabs" role="tablist" aria-label="Bagian dashboard">${(d.pilot ? TABS_P : TABS).map(([k, i, l]) => html`<button type="button" role="tab" data-tab="${k}" aria-selected="${String(k === tab)}" class="${k === tab ? 'on' : ''}">${icon(i, 16)} ${l}</button>`)}</nav></div>
-      <p class="xs muted mb0">${d.pilot ? html`${fmtNum(d.current.n, 0)} responden · Baik ≥ ${f1(cut().baik)} · Perlu Dukungan &lt; ${f1(cut().penguatan)}` : html`${d.label} · ${d.tw.label}${d.compare ? ` · dibanding ${d.compare.tw.label}` : ''}`}</p>
+      <p class="xs muted mb0">${d.pilot ? html`${fmtNum(d.current.n, 0)} responden · Baik ≥ ${f1(cut().baik)} · Perlu Dukungan &lt; ${f1(cut().penguatan)}` : html`${d.label} · ${d.tw.label} · assessment ${d.periodLabel}${d.compare ? ` · dibanding ${d.compare.tw.label}` : ''}${d.carried ? ` · belum ada assessment baru pada triwulan ini` : ''}`}</p>
       <div data-pane></div>
       <p class="xs muted">${icon('lock', 14)} Data agregat · kelompok &lt; ${d.minN} orang disembunyikan · tidak untuk penilaian kinerja.</p></div>`;
     paintTab();

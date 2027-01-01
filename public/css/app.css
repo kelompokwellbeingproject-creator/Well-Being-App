@@ -191,7 +191,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .chart-box.sm { height: 200px; } .chart-box.lg { height: 320px; }
 
 /* ---------- Mood ---------- */
-.mood-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.mood-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.mood-opt svg { max-width: 100%; height: auto; }
+/* Ponsel: 3 + 2 kartu agar label tidak bertumpuk & mudah disentuh. */
+@media (max-width: 420px) { .mood-grid { display: flex; flex-wrap: wrap; justify-content: center; } .mood-opt { flex: 0 0 calc((100% - 16px) / 3); } }
 .mood-opt { border: 2px solid var(--border); background: #fff; border-radius: 16px; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; font: inherit; color: var(--text); transition: .15s; }
 .mood-opt:hover { border-color: var(--bri-300); transform: translateY(-2px); }
 .mood-opt[aria-pressed="true"] { border-color: var(--bri-700); background: var(--bri-50); box-shadow: 0 0 0 3px rgba(8, 87, 195, .15); }
