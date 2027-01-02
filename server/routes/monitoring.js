@@ -101,7 +101,10 @@ router.put('/cycles/:id', (req, res) => {
   try {
     const f = cycleFields({ ...c, tw_plan: JSON.parse(c.tw_plan), ...req.body });
     const status = ['AKTIF', 'SELESAI'].includes(req.body?.status) ? req.body.status : c.status;
-    db.run('UPDATE monitoring_cycles SET title=?, period_code=?, start_date=?, end_date=?, tw_plan=?, status=? WHERE id=?', f.title, f.period_code, f.start_date, f.end_date, f.tw_plan, status, c.id);
+    db.tx(() => {
+      if (status === 'AKTIF') db.run("UPDATE monitoring_cycles SET status='SELESAI' WHERE status='AKTIF' AND id!=?", c.id); // hanya satu siklus berjalan
+      db.run('UPDATE monitoring_cycles SET title=?, period_code=?, start_date=?, end_date=?, tw_plan=?, status=? WHERE id=?', f.title, f.period_code, f.start_date, f.end_date, f.tw_plan, status, c.id);
+    });
     audit(req, 'CYCLE_UPDATE', null, { id: c.id }); res.json({ ok: true });
   } catch (e) { if (!e.status) console.error(e); bad(res, e.status ? e.message : 'Terjadi kesalahan pada server.', e.status || 500); }
 });
@@ -403,6 +406,7 @@ router.put('/plans/:id', (req, res) => {
     if (extra.length) return bad(res, 'Pimpinan UKO hanya dapat memperbarui status, progres, laporan, dan benefit.', 403);
   } else if (role !== 'RO' && role !== 'CTR') return bad(res, 'Anda tidak berwenang.', 403);
   const n = { ...p, ...b };
+  if (!String(n.title || '').trim()) return bad(res, 'Judul action plan wajib diisi.');
   if (!PLAN_STATUS.includes(n.status)) return bad(res, 'Status tidak valid.');
   const progress = V.intIn(n.progress, 0, 100); if (progress === null) return bad(res, 'Progres harus 0–100.');
   if (n.due_date && !V.isYmd(n.due_date)) return bad(res, 'Tanggal target tidak valid.');

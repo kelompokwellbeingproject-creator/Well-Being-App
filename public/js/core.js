@@ -77,7 +77,10 @@ export const fmtTime = (d) => new Date(d).toLocaleTimeString(LOCALE, { hour: '2-
 export const fmtRp = (n) => 'Rp ' + Math.round(Number(n) || 0).toLocaleString(LOCALE);
 export const fmtNum = (n, d = 0) => (n == null ? '-' : Number(n).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: d }));
 export const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-export const today = () => new Date(state.me?.today || Date.now());
+// Jam mengikuti server (termasuk tanggal simulasi) dan terus berjalan selama aplikasi terbuka, bukan berhenti di waktu masuk.
+let clockOffset = 0;
+export const syncClock = (serverIso) => { const t = Date.parse(serverIso); clockOffset = Number.isNaN(t) ? 0 : t - Date.now(); };
+export const today = () => new Date(Date.now() + clockOffset);
 export const relTime = (d) => {
   const s = (today() - new Date(d)) / 1000;
   if (s < 60) return 'baru saja'; if (s < 3600) return `${Math.floor(s / 60)} menit lalu`; if (s < 86400) return `${Math.floor(s / 3600)} jam lalu`;
@@ -184,4 +187,8 @@ export function chart(canvas, config) {
 
 export const empty = (text, icon = '🌱') => html`<div class="empty"><div class="empty-ico" aria-hidden="true">${icon}</div><p>${text}</p></div>`;
 export const loading = () => html`<div class="loading" aria-busy="true"><span class="spinner"></span> Memuat…</div>`;
+// Status kegiatan & sesi dalam bahasa yang ramah (kode mentah seperti TIDAK_HADIR tidak ditampilkan).
+const STATUS = { DIJADWALKAN: 'Dijadwalkan', SELESAI: 'Selesai', DIBATALKAN: 'Dibatalkan', TIDAK_HADIR: 'Tidak hadir', TERDAFTAR: 'Terdaftar', HADIR: 'Hadir', BATAL: 'Batal' };
+export const statusLabel = (s) => STATUS[s] || s || '-';
+export const MODE_LABEL = { ONLINE: 'Online (video)', OFFLINE: 'Tatap muka', CHAT: 'Chat', HYBRID: 'Hybrid' };
 export const catBadge = (cat) => html`<span class="badge ${CAT[cat]?.cls}">${CAT[cat]?.label || cat}</span>`;

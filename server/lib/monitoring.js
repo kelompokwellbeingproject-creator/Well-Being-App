@@ -44,6 +44,7 @@ function unitTable(root, period) {
   const prevP = prevPeriodOf(period);
   const prev = prevP ? all.filter((r) => r.period === prevP) : [];
   const byUser = new Map(pop.map((u) => [u.id, u]));
+  const counts = new Map(); // responden per unit (internal, tidak dikirim)
   const rows = units.map((un) => {
     const inUnit = (r) => byUser.get(r.user_id)?.path.startsWith(un.path);
     const population = pop.filter((u) => u.path.startsWith(un.path)).length;
@@ -51,22 +52,25 @@ function unitTable(root, period) {
     const sp = A.summarize(prev.filter(inUnit));
     const depth = un.path.split('/').filter(Boolean).length - root.path.split('/').filter(Boolean).length;
     const row = { id: un.id, name: un.name, type: un.type, typeLabel: UKO_TYPES[un.type] || un.type, depth, parent_id: un.parent_id, population };
+    counts.set(un.id, s.n);
     if (population < minN) return { ...row, hidden: true };
     row.respondents = s.n; row.rate = population ? Math.round((s.n / population) * 1000) / 10 : 0;
     if (s.n < minN) return { ...row, suppressed: true };
     return { ...row, overall: s.overall, prevOverall: sp.n >= minN ? sp.overall : null,
       dims: Object.fromEntries(Object.entries(s.dims).map(([d, v]) => [d, { avg: v.avg, dukungan: v.pct.DUKUNGAN, prevAvg: sp.n >= minN ? sp.dims[d]?.avg ?? null : null }])) };
   });
-  // Supresi komplementer hierarkis — aturan SAMA dengan rincian dashboard (rules.suppress) agar tidak ada selisih
-  // antar-tampilan: bila tepat satu anak tersembunyi, nilai anak itu dapat dihitung dari induk − anak lain
-  // (pegawai langsung induk juga tampil di dashboard) → sembunyikan juga anak dengan responden paling sedikit.
+  // Supresi komplementer hierarkis — aturan SAMA dengan rincian dashboard (rules.complementaryHide) agar tidak ada selisih
+  // antar-tampilan. Pegawai yang bekerja langsung di induk dihitung sebagai satu kelompok tersendiri: bila jumlahnya kecil,
+  // nilainya dapat dihitung dari induk − seluruh anak.
   for (const parent of rows) {
     const kids = rows.filter((r) => r.parent_id === parent.id);
     if (!kids.length || parent.hidden || parent.suppressed) continue;
-    const hiddenKids = kids.filter((k) => (k.hidden || k.suppressed) && k.population > 0);
-    if (hiddenKids.length === 1) {
-      const vis = kids.filter((k) => !k.hidden && !k.suppressed).sort((a, b) => a.respondents - b.respondents);
-      if (vis[0]) { Object.assign(vis[0], { suppressed: true, complementary: true }); delete vis[0].dims; delete vis[0].overall; delete vis[0].prevOverall; }
+    const item = (k) => ({ row: k, n: counts.get(k.id) || 0 }); const isVis = (k) => !k.hidden && !k.suppressed;
+    const total = counts.get(parent.id) || 0; const direct = { n: total - kids.reduce((a, k) => a + item(k).n, 0) };
+    const hiddenKids = kids.filter((k) => !isVis(k)).map(item); if (direct.n < minN) hiddenKids.push(direct);
+    // Kelompok "langsung" yang cukup besar tampil di dashboard, jadi tidak ikut menyamarkan sisa.
+    for (const { row } of R.complementaryHide(kids.filter(isVis).map(item), hiddenKids, minN, total - (direct.n >= minN ? direct.n : 0))) {
+      Object.assign(row, { suppressed: true, complementary: true }); delete row.dims; delete row.overall; delete row.prevOverall;
     }
   }
   return { minN, period, prevPeriod: prevP, rows };

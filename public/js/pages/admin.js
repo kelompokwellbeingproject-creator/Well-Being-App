@@ -1,5 +1,5 @@
 // Halaman Admin RO (RHCBP), Pihak Ketiga, dan Super Admin (CTR).
-import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, has, DIM, DIMS, fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, empty, today } from '../core.js';
+import { api, html, state, $, $$, on, toast, modal, confirmBox, formData, has, DIM, DIMS, fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, empty, today, statusLabel, MODE_LABEL } from '../core.js';
 import { icon, mascot } from '../art.js';
 import { rerender } from '../app.js';
 import { BLOCK_DEFS, TEMPLATES, renderBlocks, blocksOf } from '../program-blocks.js';
@@ -437,8 +437,8 @@ export async function provider(view) {
         <td><button class="btn sm ghost" data-ref="${r.id}">Perbarui</button></td></tr>`)}</tbody></table></div>` : empty('Belum ada rujukan.')}</div>` : ''}
     <div class="grid g-main"><div class="card"><h2>Jadwal sesi (${upcoming.length} mendatang)</h2>
       ${d.bookings.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Waktu</th><th>Pegawai</th><th>Topik</th><th>Status</th><th></th></tr></thead><tbody>
-      ${d.bookings.map((b) => html`<tr><td class="small">${fmtDateTime(b.start_at)}<div class="xs muted">${b.mode}</div></td><td><b>${b.name}</b><div class="xs muted">${b.phone}</div></td><td class="small">${b.topic || '-'}${b.notes ? html`<div class="xs muted">“${b.notes}”</div>` : ''}</td>
-        <td><span class="badge ${b.status === 'SELESAI' ? 'ok' : b.status === 'DIJADWALKAN' ? '' : 'gray'}">${b.status}</span></td>
+      ${d.bookings.map((b) => html`<tr><td class="small">${fmtDateTime(b.start_at)}<div class="xs muted">${MODE_LABEL[b.mode] || b.mode}</div></td><td><b>${b.name}</b><div class="xs muted">${b.phone}</div></td><td class="small">${b.topic || '-'}${b.notes ? html`<div class="xs muted">“${b.notes}”</div>` : ''}</td>
+        <td><span class="badge ${b.status === 'SELESAI' ? 'ok' : b.status === 'DIJADWALKAN' ? '' : 'gray'}">${statusLabel(b.status)}</span></td>
         <td>${b.status === 'DIJADWALKAN' ? html`<div class="row nowrap"><button class="btn sm" data-bk="${b.id}" data-st="SELESAI">Selesai</button><button class="btn sm ghost" data-bk="${b.id}" data-st="TIDAK_HADIR">Tidak hadir</button></div>` : ''}</td></tr>`)}</tbody></table></div>` : empty('Belum ada booking.')}</div>
       <div class="card"><h3>Slot ketersediaan</h3><form class="grid" data-slot><label class="field"><span>Tanggal</span><input type="date" name="date" min="${ymd(today())}" required></label>
         <div class="chips">${['09:00', '10:30', '13:00', '14:30', '16:00'].map((t) => html`<label class="chip"><input type="checkbox" name="t" value="${t}" style="width:16px;height:16px"> ${t}</label>`)}</div>

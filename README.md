@@ -73,4 +73,5 @@ Tips UAT: ubah **Parameter › Demo › tanggal simulasi** (mis. `2027-05-03`) u
 - [docs/13-dashboard-bercerita.md](docs/13-dashboard-bercerita.md) — dashboard bercerita & beranda admin
 - [docs/14-hasil-piloting.md](docs/14-hasil-piloting.md) — hasil piloting → instrumen WBA-34/WB-MINI & dashboard hasil piloting
 - [docs/16-laporan-pemeliharaan-2026-12-31.md](docs/16-laporan-pemeliharaan-2026-12-31.md) — laporan pemeliharaan 31 Desember 2026
-- [docs/17-laporan-pemeliharaan-2027-01-01.md](docs/17-laporan-pemeliharaan-2027-01-01.md) — laporan pemeliharaan terbaru
+- [docs/17-laporan-pemeliharaan-2027-01-01.md](docs/17-laporan-pemeliharaan-2027-01-01.md) — laporan pemeliharaan 1 Januari 2027
+- [docs/18-laporan-pemeliharaan-2027-01-02.md](docs/18-laporan-pemeliharaan-2027-01-02.md) — laporan pemeliharaan terbaru

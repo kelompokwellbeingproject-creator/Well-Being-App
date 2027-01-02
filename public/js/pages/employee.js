@@ -1,6 +1,6 @@
 // Halaman pegawai: beranda, jelajahi, pilar, program, challenge, booking, konten, komunitas, kalender, timeline, notifikasi, profil.
 import { api, html, raw, safeHref, state, $, $$, on, toast, modal, confirmBox, chart, formData, download, DIM, DIMS, CAT, MOODS, catBadge,
-  fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, relTime, initials, empty, today } from '../core.js';
+  fmtDate, fmtDateTime, fmtTime, fmtNum, ymd, relTime, initials, empty, today, statusLabel, MODE_LABEL } from '../core.js';
 import { icon, mascot, weather, scene } from '../art.js';
 import { moodModal } from './mood.js';
 import { refreshMe, rerender, setUnread, logout } from '../app.js';
@@ -13,7 +13,7 @@ const recCard = (p, extra = '') => html`<a class="rec" href="${safeHref(p.action
   <div class="rec-ico" style="background:${DIM[p.dimension].soft};color:${DIM[p.dimension].color}">${icon(KIND_ICON[p.kind] || 'sparkle', 22)}</div>
   <div class="grow"><h4>${p.name}</h4><p class="small muted mb0">${p.reason || p.description}</p>${extra}</div>${icon('right', 18)}</a>`;
 const evDate = (d) => html`<div class="ev-date"><small>${new Date(d).toLocaleDateString('id-ID', { month: 'short' })}</small><b>${new Date(d).getDate()}</b></div>`;
-const greet = () => { const h = new Date().getHours(); return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam'; };
+const greet = () => { const h = today().getHours(); return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam'; };
 
 // ================= Beranda (ringkas: kondisi, rekomendasi, agenda) =================
 const SUPPORT_SHORT = { BAIK: 'Pertahankan!', PENGUATAN: 'Bisa makin kuat', DUKUNGAN: 'Butuh perhatian' };
@@ -27,7 +27,7 @@ export async function home(view) {
   view.innerHTML = html`<div class="stack">
     ${me.birthdayToday ? html`<div class="alert ok">🎂<div><b>Selamat ulang tahun, ${first}!</b> Tetap sehat selalu ya! Semoga tahun ini penuh kebahagiaan dan energi positif.</div></div>` : ''}
     <div class="hero hero-compact"><div class="row gap" style="position:relative;z-index:1">
-      <div style="flex:1;min-width:220px"><p class="small mb0" style="opacity:.85">${new Date(me.today).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      <div style="flex:1;min-width:220px"><p class="small mb0" style="opacity:.85">${today().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <h1 class="mb0">${greet()}, ${first} 👋</h1><p class="mb0" style="opacity:.92">Semoga harimu menyenangkan. Ini kondisi wellbeing dan program pilihan untukmu.</p></div>
       <button class="mood-chip" data-mood aria-label="Mood check-in hari ini">${weather(me.moodToday || 'BERAWAN', 44)}<span>${me.moodToday ? html`<b>${MOODS[me.moodToday].label}</b><br>${MOODS[me.moodToday].feel}` : html`<b>Mood hari ini?</b><br>Ketuk untuk check-in`}</span></button></div></div>
     ${openSurveys.slice(0, 1).map((x) => html`<a class="alert" href="#/survey/${x.id}" style="text-decoration:none">${icon('chat')}<div><b>Survei singkat untukmu: ${x.title}</b><div class="small">${x.count} pertanyaan · anonim · ±${Math.max(1, Math.round(x.count / 3))} menit. Bantu kami memahami kebutuhanmu.</div></div></a>`)}
@@ -101,7 +101,7 @@ export async function pillar(view, params, query) {
   const head = html`<div class="pillar-head" style="--c:${DIM[k].color};--s:${DIM[k].soft}">${mascot(k, 64, 'bounce')}<div><h1 class="mb0" style="color:${DIM[k].color}">${DIM[k].happy}</h1><p class="mb0 muted">${DIM[k].tag}</p></div></div>
     <nav class="tabs tabs-fill" aria-label="Bagian ${DIM[k].happy}">${TABS.map(([t, l]) => html`<a class="tab ${t === tab ? 'active' : ''}" href="#/pillar/${k}?tab=${t}" aria-current="${t === tab ? 'page' : 'false'}">${l}</a>`)}</nav>`;
   const range = `from=${ymd(today())}&to=${ymd(new Date(+today() + 60 * 864e5))}`;
-  const evRow = (e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div style="min-width:0;flex:1"><b class="small">${e.emoji || ''} ${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div></div>${e.my_status && e.my_status !== 'BATAL' ? html`<span class="badge ok xs">${e.my_status}</span>` : html`<span class="badge xs">Lihat & daftar</span>`}</a>`;
+  const evRow = (e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div style="min-width:0;flex:1"><b class="small">${e.emoji || ''} ${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div></div>${e.my_status && e.my_status !== 'BATAL' ? html`<span class="badge ok xs">${statusLabel(e.my_status)}</span>` : html`<span class="badge xs">Lihat & daftar</span>`}</a>`;
   let body;
   if (tab === 'ringkasan') {
     const [detail, progs] = await Promise.all([api.get(`/api/results/latest/dimension/${k}`).catch(() => null), api.get(`/api/programs?dim=${k}`)]);
@@ -188,7 +188,7 @@ export async function booking(view, params) {
     }) : html`<div class="card">${empty('Belum ada penyedia layanan untuk jenis ini.')}</div>`}
     <p class="xs muted">💻 Online (video) · 🏢 Tatap muka · 💬 Chat</p></div>`;
   on(view, 'click', '[data-slot]', (e, b) => {
-    modal(html`<h2>Konfirmasi booking</h2><dl class="kv"><dt>Layanan</dt><dd>${d.label}</dd><dt>Dengan</dt><dd>${b.dataset.p}</dd><dt>Waktu</dt><dd>${fmtDateTime(b.dataset.at)}</dd><dt>Mode</dt><dd>${b.dataset.mode}</dd></dl>
+    modal(html`<h2>Konfirmasi booking</h2><dl class="kv"><dt>Layanan</dt><dd>${d.label}</dd><dt>Dengan</dt><dd>${b.dataset.p}</dd><dt>Waktu</dt><dd>${fmtDateTime(b.dataset.at)}</dd><dt>Mode</dt><dd>${MODE_LABEL[b.dataset.mode] || b.dataset.mode}</dd></dl>
       <form class="mt"><label class="field"><span>Topik singkat (opsional)</span><input name="topic" maxlength="120" placeholder="mis. beban kerja, rencana keuangan keluarga"></label>
       <label class="field"><span>Catatan untuk penyedia layanan (opsional, terenkripsi)</span><textarea name="notes" rows="3" maxlength="1000"></textarea></label>
       <button class="btn primary block">Konfirmasi booking</button></form>`, { label: 'Konfirmasi booking', onMount: (m, close) => {
@@ -204,10 +204,10 @@ export async function myBookings(view) {
   const [bks, evs] = await Promise.all([api.get('/api/my/bookings'), api.get(`/api/events?from=${ymd(new Date(+today() - 30 * 864e5))}&to=${ymd(new Date(+today() + 90 * 864e5))}&mine=1`)]);
   const mine = evs.filter((e) => e.my_status && e.my_status !== 'BATAL');
   view.innerHTML = html`<div class="grid g2">
-    <div class="card"><h3>Booking layanan</h3>${bks.length ? html`<div class="list">${bks.map((b) => html`<div class="ev-item">${evDate(b.start_at)}<div style="flex:1;min-width:0"><b>${b.label}</b><div class="small muted">${fmtTime(b.start_at)} · ${b.mode} · ${b.provider}</div>${b.topic ? html`<div class="xs muted">${b.topic}</div>` : ''}</div>
-      <div class="stack" style="text-align:right"><span class="badge ${b.status === 'DIJADWALKAN' ? '' : b.status === 'SELESAI' ? 'ok' : 'gray'}">${b.status}</span>${b.status === 'DIJADWALKAN' && new Date(b.start_at) > today() ? html`<button class="link-btn small" data-cancel="${b.id}">Batalkan</button>` : ''}</div></div>`)}</div>` : empty('Belum ada booking.', '🗓️')}
+    <div class="card"><h3>Booking layanan</h3>${bks.length ? html`<div class="list">${bks.map((b) => html`<div class="ev-item">${evDate(b.start_at)}<div style="flex:1;min-width:0"><b>${b.label}</b><div class="small muted">${fmtTime(b.start_at)} · ${MODE_LABEL[b.mode] || b.mode} · ${b.provider}</div>${b.topic ? html`<div class="xs muted">${b.topic}</div>` : ''}</div>
+      <div class="stack" style="text-align:right"><span class="badge ${b.status === 'DIJADWALKAN' ? '' : b.status === 'SELESAI' ? 'ok' : 'gray'}">${statusLabel(b.status)}</span>${b.status === 'DIJADWALKAN' && new Date(b.start_at) > today() ? html`<button class="link-btn small" data-cancel="${b.id}">Batalkan</button>` : ''}</div></div>`)}</div>` : empty('Belum ada booking.', '🗓️')}
       <div class="row gap mt"><a class="btn sm" href="#/booking/HSC">Konseling HSC</a><a class="btn sm" href="#/booking/CFP">Konsultasi CFP</a><a class="btn sm" href="#/booking/KESEHATAN">Dokter BRIMEDIKA</a><a class="btn sm" href="#/booking/RHCBP">RHCBP</a></div></div>
-    <div class="card"><h3>Kegiatan yang saya ikuti</h3>${mine.length ? html`<div class="list">${mine.map((e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div><b class="small">${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div><span class="badge ${e.my_status === 'HADIR' ? 'ok' : ''} xs">${e.my_status}</span></div></a>`)}</div>` : empty('Belum ada kegiatan yang diikuti.', '📅')}</div></div>`;
+    <div class="card"><h3>Kegiatan yang saya ikuti</h3>${mine.length ? html`<div class="list">${mine.map((e) => html`<a class="ev-item" href="#/calendar?event=${e.id}" style="color:inherit;text-decoration:none">${evDate(e.start_at)}<div><b class="small">${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div><span class="badge ${e.my_status === 'HADIR' ? 'ok' : ''} xs">${statusLabel(e.my_status)}</span></div></a>`)}</div>` : empty('Belum ada kegiatan yang diikuti.', '📅')}</div></div>`;
   on(view, 'click', '[data-cancel]', async (e, b) => { if (await confirmBox('Batalkan booking ini?', { danger: true, ok: 'Batalkan booking' })) { await api.post(`/api/bookings/${b.dataset.cancel}/cancel`); toast('Booking dibatalkan.'); rerender(); } });
 }
 
@@ -354,8 +354,10 @@ export async function communityChat(view, params) {
   const box = $('[data-msgs]', view); box.scrollTop = box.scrollHeight;
   const add = (m) => { if (m.id <= last) return; last = m.id; if (box.querySelector('.empty')) box.innerHTML = ''; box.insertAdjacentHTML('beforeend', String(msgHtml(m))); box.scrollTop = box.scrollHeight; };
   const onChat = (e) => { if (e.detail.community_id === Number(params.id)) add(e.detail); };
-  window.addEventListener('wb-chat', onChat);
-  window.addEventListener('hashchange', () => window.removeEventListener('wb-chat', onChat), { once: true });
+  // Koneksi sempat putus / aplikasi di latar belakang: ambil pesan yang terlewat.
+  const onResync = async () => { try { (await api.get(`/api/communities/${params.id}/messages?after=${last}`)).messages.forEach(add); } catch { /* dicoba lagi saat tersambung berikutnya */ } };
+  window.addEventListener('wb-chat', onChat); window.addEventListener('wb-resync', onResync);
+  window.addEventListener('hashchange', () => { window.removeEventListener('wb-chat', onChat); window.removeEventListener('wb-resync', onResync); }, { once: true });
   $('form', view).addEventListener('submit', async (e) => {
     e.preventDefault(); const input = e.target.body; const body = input.value.trim(); if (!body) return;
     input.value = '';
@@ -369,11 +371,13 @@ export async function calendar(view, params, query) {
   let cur = new Date(today().getFullYear(), today().getMonth(), 1);
   let filter = query.program ? 'program' : 'all';
   let sel = ymd(today());
-  const load = async () => api.get(`/api/events?from=${ymd(new Date(cur.getFullYear(), cur.getMonth() - 0, 1))}&to=${ymd(new Date(cur.getFullYear(), cur.getMonth() + 1, 1))}`);
+  // Memuat seluruh 42 hari yang tampil (termasuk tanggal abu-abu bulan sebelah) agar harinya tidak terlihat kosong padahal ada kegiatan.
+  const gridStart = () => new Date(cur.getFullYear(), cur.getMonth(), 1 - ((cur.getDay() + 6) % 7));
+  const load = async () => { const s = gridStart(); return api.get(`/api/events?from=${ymd(s)}&to=${ymd(new Date(s.getFullYear(), s.getMonth(), s.getDate() + 42))}`); };
   let events = await load();
   const draw = () => {
     const list = events.filter((e) => filter === 'all' || (filter === 'mine' && (e.my_status && e.my_status !== 'BATAL' || e.my_comm)) || (filter === 'program' && e.program_code === query.program) || e.dimension === filter);
-    const start = new Date(cur); start.setDate(1 - ((cur.getDay() + 6) % 7));
+    const start = gridStart();
     const days = [...Array(42)].map((_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
     const byDay = {}; list.forEach((e) => (byDay[ymd(e.start_at)] ||= []).push(e));
     const dayList = byDay[sel] || [];
@@ -383,13 +387,15 @@ export async function calendar(view, params, query) {
       ${days.map((d) => { const k = ymd(d); const evs = byDay[k] || []; return html`<button class="day ${d.getMonth() !== cur.getMonth() ? 'out' : ''} ${k === ymd(today()) ? 'today' : ''} ${k === sel ? 'sel' : ''}" data-day="${k}" aria-label="${fmtDate(d, { dateStyle: 'full' })}, ${evs.length} kegiatan">
         <b>${d.getDate()}</b>${evs.slice(0, 3).map((e) => html`<span class="ev" style="background:${DIM[e.dimension]?.soft || '#eee'};color:${DIM[e.dimension]?.color || '#333'}">${e.emoji || ''}${e.title}</span>`)}${evs.length > 3 ? html`<span class="xs muted">+${evs.length - 3}</span>` : ''}</button>`; })}</div>`;
     $('[data-day-list]', view).innerHTML = html`<h3>${fmtDate(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>${dayList.length ? html`<div class="list">${dayList.map((e) => html`<button class="ev-item" data-ev="${e.id}" style="width:100%;text-align:left;font:inherit;cursor:pointer">${evDate(e.start_at)}<div style="min-width:0"><b class="small">${e.emoji || ''} ${e.title}</b><div class="xs muted">${fmtTime(e.start_at)} · ${e.location}</div>${e.target_label && !e.target_label.startsWith('Seluruh pegawai') ? html`<div class="xs" style="color:var(--bri-700)">Untuk: ${e.target_label}</div>` : ''}
-      ${e.my_status && e.my_status !== 'BATAL' ? html`<span class="badge ok xs">${e.my_status}</span>` : ''}${e.ro_name ? html` <span class="leaf">${e.ro_name}</span>` : ''}</div></button>`)}</div>` : empty('Tidak ada kegiatan di tanggal ini.', '📅')}`;
+      ${e.my_status && e.my_status !== 'BATAL' ? html`<span class="badge ok xs">${statusLabel(e.my_status)}</span>` : ''}${e.ro_name ? html` <span class="leaf">${e.ro_name}</span>` : ''}</div></button>`)}</div>` : empty('Tidak ada kegiatan di tanggal ini.', '📅')}`;
   };
   view.innerHTML = html`<div class="stack"><a class="rec" href="#/my-bookings"><div class="rec-ico" style="background:var(--bri-100);color:var(--bri-700)">${icon('list', 20)}</div><div class="grow"><b class="small">Booking & kegiatan saya</b><div class="xs muted">Jadwal konseling, konsultasi & kegiatan yang sudah kamu daftar</div></div>${icon('right', 18)}</a><div class="chips scroll">${[['all', 'Semua'], ['mine', 'Kegiatan saya'], ...(query.program ? [['program', 'Program terpilih']] : []), ...DIMS.map((k) => [k, DIM[k].happy])].map(([k, l]) => html`<button class="chip" data-f="${k}" aria-pressed="${filter === k}">${l}</button>`)}</div>
     <div class="grid g-main"><div class="card" data-cal></div><div class="card" data-day-list></div></div>
     <p class="xs muted">Kegiatan nasional, kegiatan Regional Office-mu, dan kegiatan komunitas. Pengingat H-1 dikirim otomatis untuk kegiatan yang kamu daftarkan.</p></div>`;
   on(view, 'click', '[data-f]', (e, b) => { filter = b.dataset.f; $$('[data-f]', view).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
-  on(view, 'click', '[data-m]', async (e, b) => { cur = new Date(cur.getFullYear(), cur.getMonth() + Number(b.dataset.m), 1); events = await load(); draw(); });
+  on(view, 'click', '[data-m]', async (e, b) => { const target = new Date(cur.getFullYear(), cur.getMonth() + Number(b.dataset.m), 1), prev = cur; cur = target;
+    try { const list = await load(); if (cur !== target) return; events = list; draw(); } // klik cepat: hanya bulan terakhir yang dipakai
+    catch (ex) { if (cur === target) cur = prev; toast(ex.message, 'error'); } });
   on(view, 'click', '[data-day]', (e, b) => { sel = b.dataset.day; draw(); });
   on(view, 'click', '[data-ev]', (e, b) => eventModal(events.find((x) => x.id === Number(b.dataset.ev)), async () => { events = await load(); draw(); }));
   draw();

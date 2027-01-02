@@ -124,7 +124,7 @@ function groupRows(pop, results, groupBy, rootUnit) {
       dims: Object.fromEntries(Object.entries(s.dims).map(([d, v]) => [d, { avg: v.avg, dukungan: v.pct.DUKUNGAN }])),
       facets: Object.fromEntries(Object.entries(s.facets).map(([f, v]) => [f, { avg: v.avg, dukungan: v.pct.DUKUNGAN }])) };
   }).filter((r) => r.population > 0);
-  return R.suppress(rows, params.num('anonymity_min_n'));
+  return R.suppress(rows, params.num('anonymity_min_n'), { total: results.length });
 }
 
 function moodWeekly(userIds, weeks = 8) {
@@ -202,7 +202,7 @@ function activity(scope, from, to) {
     WHERE p.created_at >= ? AND p.created_at <= ?`, new Date(`${from}T00:00:00`).toISOString(), new Date(`${to}T23:59:59.999`).toISOString()).filter((r) => set.has(r.user_id));
   const participants = new Set(rows.map((r) => r.user_id)).size;
   const byDim = countSafe(rows, 'dimension', minN); const byProg = countSafe(rows, 'program', minN);
-  const participation = participants < minN ? { suppressed: true, participants: null, activities: rows.length } : { participants, activities: rows.length, rate: Math.round((participants / pop.length) * 1000) / 10,
+  const participation = participants < minN ? { suppressed: true, participants: null, activities: null } : { participants, activities: rows.length, rate: Math.round((participants / pop.length) * 1000) / 10,
     byDimension: byDim, topPrograms: Object.entries(byProg).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count })) };
   return { suppressed: false, minN, population: pop.length, mood, participation };
 }
@@ -328,9 +328,10 @@ function story(o) {
 function eventFunnel(ids, minN) {
   const set = new Set(ids); const now = params.now(); const since = new Date(+now - 90 * 864e5).toISOString();
   const rows = db.all("SELECT r.user_id, r.status, r.checkin_at, r.feedback_rating FROM event_regs r JOIN events e ON e.id=r.event_id WHERE e.start_at>=? AND e.start_at<=? AND r.status<>'BATAL'", since, now.toISOString()).filter((r) => set.has(r.user_id));
-  const n = (x) => (x >= minN ? x : null);
-  if (rows.length < minN) return null;
-  return { registered: rows.length, attended: n(rows.filter((r) => r.checkin_at || r.status === 'HADIR').length), reviewed: n(rows.filter((r) => r.feedback_rating != null).length) };
+  // Ambang dihitung dari pegawai UNIK: satu orang yang ikut 5 kegiatan tetap satu orang.
+  const n = (xs) => (new Set(xs.map((r) => r.user_id)).size >= minN ? xs.length : null);
+  if (n(rows) == null) return null;
+  return { registered: rows.length, attended: n(rows.filter((r) => r.checkin_at || r.status === 'HADIR')), reviewed: n(rows.filter((r) => r.feedback_rating != null)) };
 }
 
 /**

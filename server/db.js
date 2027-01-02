@@ -24,12 +24,12 @@ function norm(v) {
   if (typeof v === 'boolean') return v ? 1 : 0;
   return v;
 }
+/** Nilai query hanya boleh teks/angka. Objek/array dari permintaan (mis. {"slotId":{}} atau ?ro=a&ro=b) = masukan tidak valid (400), bukan galat server. */
 function normArgs(args) {
-  return args.map((a) =>
-    a && typeof a === 'object' && !Array.isArray(a) && !(a instanceof Uint8Array)
-      ? Object.fromEntries(Object.entries(a).map(([k, v]) => [k, norm(v)]))
-      : norm(a)
-  );
+  return args.map((a) => {
+    if (a && typeof a === 'object' && !(a instanceof Uint8Array)) throw Object.assign(new Error('Data yang dikirim tidak valid.'), { status: 400 });
+    return norm(a);
+  });
 }
 function prep(sql) {
   if (!db) open();

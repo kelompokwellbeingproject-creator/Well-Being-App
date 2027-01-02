@@ -530,7 +530,7 @@ router.get('/users', SUPER, (req, res) => {
 });
 router.put('/users/:id', SUPER, (req, res) => {
   const u = db.get('SELECT * FROM users WHERE id=?', req.params.id); if (!u) return res.status(404).json({ error: 'Pengguna tidak ditemukan.' });
-  const roles = (req.body?.roles || []).filter((r) => ROLE_LABEL[r]);
+  const roles = (Array.isArray(req.body?.roles) ? req.body.roles : []).filter((r) => typeof r === 'string' && Object.hasOwn(ROLE_LABEL, r));
   // Pemisahan akun: peran admin (Super Admin/Admin RO) hanya untuk akun FUNGSIONAL; akun fungsional tidak boleh memegang peran pegawai.
   const ADMIN = ['SUPER_ADMIN', 'ADMIN_RO'];
   if (u.account_type === 'FUNGSIONAL') {
@@ -629,7 +629,7 @@ router.get('/research/export.csv', SUPER, (req, res) => {
   if (!d) return res.status(404).json({ error: 'Instrumen tidak ditemukan.' });
   if (d.rows.length < params.num('anonymity_min_n')) return res.status(400).json({ error: `Ekspor ditolak: responden kurang dari ${params.num('anonymity_min_n')} orang (risiko re-identifikasi).` });
   const now = params.now();
-  const head = ['respondent_id', 'period', 'instrument_version', 'gender', 'age_band', 'tenure_band', 'region', ...d.items.map((i) => i.code + (i.reverse ? '_R' : ''))];
+  const head = ['respondent_id', 'period', 'instrument_version', 'gender', 'age_band', 'tenure_band', 'region', ...d.items.map((i) => i.code + (i.reverse && !/_R$/i.test(i.code) ? '_R' : ''))];
   const lines = [head.join(',')];
   for (const r of d.rows) lines.push([pseudoId(r.user_id), r.period_code, d.ins.version, r.gender, A.band(A.AGE_BANDS, A.yearsSince(r.birth_date, now)), A.band(A.TENURE_BANDS, A.yearsSince(r.join_date, now)), r.ro_id === 'KP' ? 'KP' : 'RO', ...d.items.map((i) => r.answers[i.id] ?? '')].join(','));
   audit(req, 'RESEARCH_EXPORT', null, { instrument: d.ins.code, period: req.query.period || 'ALL', rows: d.rows.length });

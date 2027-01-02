@@ -64,8 +64,12 @@ router.post('/slots', (req, res) => {
   res.json({ ok: true, created: c });
 });
 router.delete('/slots/:id', (req, res) => {
-  const r = db.run('DELETE FROM provider_slots WHERE id=? AND provider_id=? AND is_booked=0', req.params.id, req.user.id);
-  res.json({ ok: !!r.changes });
+  const s = db.get('SELECT id, is_booked FROM provider_slots WHERE id=? AND provider_id=?', req.params.id, req.user.id);
+  if (!s) return res.status(404).json({ error: 'Jadwal tidak ditemukan.' });
+  if (s.is_booked) return res.status(409).json({ error: 'Jadwal sudah dibooking pegawai. Batalkan sesinya terlebih dahulu.' });
+  // Booking yang pernah batal masih merujuk slot ini: rujukannya dilepas (waktu sesi tetap tersimpan di booking).
+  db.tx(() => { db.run('UPDATE bookings SET slot_id=NULL WHERE slot_id=?', s.id); db.run('DELETE FROM provider_slots WHERE id=?', s.id); });
+  res.json({ ok: true });
 });
 
 module.exports = router;

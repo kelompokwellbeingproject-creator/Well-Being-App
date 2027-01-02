@@ -35,7 +35,7 @@ Implementasi: `server/lib/rules.js › scoreAnswers()`.
 | BR-19 Pulse check | Maks 1×/hari, tidak mengubah kategori; tren mood agregat mingguan (n ≥ 5) | `maybeMood()`, `analytics.moodWeekly` |
 
 ## Anonimitas
-- Kelompok n < `anonymity_min_n` (5) disembunyikan; **supresi komplementer**: bila hanya satu saudara tersembunyi, saudara terkecil ikut disembunyikan agar tak bisa dihitung dari total.
+- Kelompok n < `anonymity_min_n` (5) disembunyikan; **supresi komplementer**: bila hanya satu saudara tersembunyi, atau sisa (total − yang tampil) masih di bawah n minimal, saudara terkecil ikut disembunyikan agar tak bisa dihitung dari total.
 - Mood mingguan disembunyikan bila < 5 pegawai check-in.
 
 ## Notifikasi per role (job `server/lib/jobs.js`, tiap 15 menit + manual)

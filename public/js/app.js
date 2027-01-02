@@ -1,5 +1,5 @@
 // Shell aplikasi: autentikasi, navigasi per role, router, mood check-in harian, notifikasi real-time.
-import { api, html, state, $, on, toast, has, initials, ymd, BRAND, wordmark } from './core.js';
+import { api, html, state, $, on, toast, has, initials, ymd, today, syncClock, BRAND, wordmark } from './core.js';
 import { mountNotifPanel } from './notif.js';
 import { openFeatureSheet, startTour, tourDone } from './discover.js';
 import { icon, mascot } from './art.js';
@@ -242,15 +242,29 @@ function connectStream() {
   }
   if (!window.EventSource) return;
   es = new EventSource('/api/stream');
+  let opened = false; es.addEventListener('open', () => { if (opened) resync(); opened = true; }); // tersambung kembali → ambil yang terlewat
   es.addEventListener('notification', (e) => { const n = JSON.parse(e.data); setUnread(state.unread + 1); toast(`🔔 ${n.title}`); window.dispatchEvent(new CustomEvent('wb-notif')); });
   es.addEventListener('chat', (e) => window.dispatchEvent(new CustomEvent('wb-chat', { detail: JSON.parse(e.data) })));
 }
 
 export async function refreshMe() {
   state.me = await api.get('/api/me');
+  lastSync = Date.now(); syncClock(state.me.today);
   applyPrefs();
   return state.me;
 }
+let lastSync = 0;
+/** Selaraskan ulang setelah aplikasi lama di latar belakang atau koneksi sempat putus: lonceng, mood hari ini, dan pesan chat yang terlewat. */
+async function resync(minMs = 0) {
+  if (!state.me || Date.now() - lastSync < minMs) return;
+  lastSync = Date.now();
+  const day = ymd(new Date(state.me.today));
+  try { await refreshMe(); } catch { return; } // sesi berakhir → api.js mengarahkan ke halaman masuk
+  setUnread(state.me.unread);
+  window.dispatchEvent(new CustomEvent('wb-resync'));
+  if (ymd(today()) !== day && location.hash.startsWith('#/home') && !document.querySelector('.modal-wrap, .tour')) rerender(); // hari sudah berganti
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resync(60e3); });
 
 const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 function match(hash) {
@@ -276,6 +290,7 @@ async function router({ keep = false } = {}) {
     try { await refreshMe(); } catch { location.hash = '#/login'; return; }
   }
   if (m.route.public) { shellReady = false; const root = freshRoot(); const fn = await m.route.page(); return fn(root, m.params, m.query); }
+  if (state.me && ymd(today()) !== ymd(new Date(state.me.today))) { try { await refreshMe(); } catch { if (!state.me) return; } } // lewat tengah malam: mood & jadwal hari baru
   const me = state.me;
   const p = m.route.path;
   // Alur wajib: welcoming (pegawai baru) → consent → mini assessment (entrance)

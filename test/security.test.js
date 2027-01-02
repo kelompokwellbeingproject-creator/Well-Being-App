@@ -992,3 +992,73 @@ test('[SEDANG] Dashboard: data assessment tidak dilabeli triwulan yang belum pun
   const cur = (await ctr.get(`/api/analytics/story?view=ctr&tw=${R.twOf(new Date())}`)).body;
   assert.equal(cur.carried, cur.tw.code !== s.tw.code); assert.equal(cur.period, s.period);
 });
+
+// ===== Pemeliharaan 2 Januari 2027 =====
+test('[TINGGI] Supresi komplementer: sisa (total − baris tampil) tidak pernah berisi 1 s.d. n minimal − 1 orang', () => {
+  const db = require('../server/db'); const R = require('../server/lib/rules'); const A = require('../server/lib/analytics'); const M = require('../server/lib/monitoring');
+  const out = R.suppress([{ id: 1, name: 'a', n: 1 }, { id: 2, name: 'b', n: 2 }, { id: 3, name: 'c', n: 9 }, { id: 4, name: 'd', n: 20 }], 5);
+  assert.deepEqual(out.map((r) => r.suppressed), [true, true, true, false], 'dua baris kecil (1+2) tidak cukup saling menyamarkan');
+  assert.equal(R.suppress([{ id: 1, name: 'a', n: 10 }, { id: 2, name: 'b', n: 20 }], 5, { total: 33 })[0].suppressed, true, '3 orang tanpa kelompok tidak dapat dihitung balik');
+  const safe = (rest, msg) => assert.ok(rest === 0 || rest >= 5, `${msg}: sisa ${rest}`);
+  const period = M.latestPeriod(); const ros = db.all("SELECT * FROM units WHERE type IN ('RO','RAO')");
+  for (const g of ['gender', 'age', 'tenure', 'jabatan', 'employment', 'ro', 'ukotype']) for (const scope of [{}, ...ros.map((r) => ({ roId: r.id }))]) {
+    const o = A.overview({ label: '', scope, groupBy: g, period }); if (!o.suppressed) safe(o.n - o.breakdown.reduce((a, r) => a + (r.n || 0), 0), `${g} ${scope.roId || 'nasional'}`);
+  }
+  for (const ro of ros) { // tabel monitoring: pegawai yang langsung bekerja di induk juga tidak boleh terhitung balik
+    const rows = M.unitTable(ro, period).rows;
+    for (const p of rows) { const kids = rows.filter((r) => r.parent_id === p.id); if (kids.length && p.dims) safe(p.respondents - kids.filter((k) => k.dims).reduce((a, k) => a + k.respondents, 0), p.name); }
+  }
+});
+test('[SEDANG] Agregat aktivitas: jumlah aktivitas & corong kegiatan memakai pegawai unik ≥ n minimal', () => {
+  const db = require('../server/db'); const A = require('../server/lib/analytics'); const u = db.get("SELECT id, unit_id FROM users WHERE pn='90000003'");
+  db.run("INSERT INTO participations(user_id,activity,created_at) VALUES(?,'BOOKING','2019-05-05T05:00:00.000Z')", u.id);
+  assert.deepEqual(A.activity({}, '2019-05-01', '2019-05-31').participation, { suppressed: true, participants: null, activities: null });
+  const path_ = '/KP/UJI-CORONG/'; db.run("INSERT INTO units(id,name,type,parent_id,ro_id,path) VALUES('UJI-CORONG','Uji','GROUP','KP','KP',?)", path_); db.run("UPDATE users SET unit_id='UJI-CORONG' WHERE id=?", u.id);
+  for (let i = 0; i < 6; i++) db.run("INSERT INTO event_regs(event_id,user_id,status,registered_at) VALUES(?,?,'HADIR',?)", mkEventAt(db, { inMin: -60 * (i + 3) }), u.id, new Date().toISOString());
+  assert.equal(A.story({ label: '', scope: { unitPath: path_ }, tw: '' }).eventFunnel, null, 'satu orang di 6 kegiatan bukan 6 peserta');
+  db.run('UPDATE users SET unit_id=? WHERE id=?', u.unit_id, u.id); db.run("DELETE FROM units WHERE id='UJI-CORONG'");
+});
+test('[SEDANG] Booking: jam bentrok ditolak, slot bekas batal dapat dihapus, sesi lewat & akun nonaktif ditangani', async () => {
+  const db = require('../server/db'); const e = await login('90000003'); const cfp = await login('90000006'); const id = (pn) => db.get('SELECT id FROM users WHERE pn=?', pn).id;
+  const at = new Date(Date.now() + 8e8).toISOString(); const mk = (pid, t = at) => Number(db.run("INSERT INTO provider_slots(provider_id,start_at,mode) VALUES(?,?,'ONLINE')", pid, t).lastInsertRowid);
+  const s1 = mk(id('90000006')), s2 = mk(id('90000005'));
+  const bk = (await e.post('/api/bookings', { type: 'CFP', slotId: s1 })).body.id; assert.ok(bk);
+  assert.equal((await e.post('/api/bookings', { type: 'HSC', slotId: s2 })).status, 409); assert.equal(db.get('SELECT is_booked b FROM provider_slots WHERE id=?', s2).b, 0);
+  assert.equal((await cfp.del(`/api/provider/slots/${s1}`)).status, 409, 'slot terisi tidak dapat dihapus');
+  assert.equal((await e.post(`/api/bookings/${bk}/cancel`)).status, 200); assert.equal((await cfp.del(`/api/provider/slots/${s1}`)).status, 200);
+  assert.equal(db.get('SELECT status FROM bookings WHERE id=?', bk).status, 'DIBATALKAN', 'riwayat booking tetap ada');
+  assert.equal((await cfp.del(`/api/provider/slots/${s2}`)).status, 404, 'slot penyedia lain');
+  const past = Number(db.run("INSERT INTO bookings(user_id,type,start_at,status,created_at) VALUES(?,'CFP',?,'DIJADWALKAN',?)", id('90000003'), new Date(Date.now() - 36e5).toISOString(), at).lastInsertRowid);
+  assert.equal((await e.post(`/api/bookings/${past}/cancel`)).status, 409);
+  const ro = id('81000006'); const s3 = mk(ro, new Date(Date.now() + 8.1e8).toISOString()); db.run('UPDATE users SET is_active=0 WHERE id=?', ro);
+  assert.ok(!(await e.get('/api/booking/RHCBP')).body.providers.some((p) => p.id === ro)); assert.equal((await e.post('/api/bookings', { type: 'RHCBP', slotId: s3 })).status, 400);
+  db.run('UPDATE users SET is_active=1 WHERE id=?', ro);
+});
+test('[RENDAH] Masukan berbentuk objek/array & nama bawaan JavaScript ditolak dengan pesan, bukan error 500', async () => {
+  const e = await login('90000003'); const c = await login('80000001');
+  for (const [u, m, url, b] of [[e, 'post', '/api/bookings', { type: 'HSC', slotId: { a: 1 } }], [e, 'get', '/api/quiz/constructor'], [e, 'post', '/api/quiz/constructor', { answers: [] }], [e, 'get', '/api/booking/constructor'],
+    [c, 'put', '/api/admin/users/3', { roles: 'x' }], [c, 'post', '/api/admin/events', { title: 'a', start_at: '2030-05-01T10:00', program_id: { a: 1 } }], [c, 'get', '/api/admin/research/summary?instrument=a&instrument=b'],
+    [c, 'get', '/api/analytics/overview?view=ctr&unit=a&unit=b'], [c, 'get', '/api/monitoring/case?ro=a&ro=b'], [c, 'post', '/api/admin/lab/surveys', { title: 'x', questions: '{' }],
+    [c, 'post', '/api/admin/programs', { code: 'PROTO', name: 'x', dimension: 'SOUL', config: { blocks: [{ type: 'constructor' }] } }]]) {
+    const r = await u[m](url, b); assert.ok(r.status >= 400 && r.status < 500, `${m} ${url}: ${r.status}`);
+  }
+});
+test('[SEDANG] Alur pegawai: catatan mood, challenge berjalan, dan jadwal ulang kegiatan tidak kehilangan data/pengingat', async () => {
+  const db = require('../server/db'); const J = require('../server/lib/jobs').JOBS; const e = await login('90000003'); const uid = db.get("SELECT id FROM users WHERE pn='90000003'").id;
+  await e.post('/api/mood', { mood: 'HUJAN', note: 'catatanku' }); await e.post('/api/mood', { mood: 'CERAH', note: '' });
+  const m = (await e.get('/api/privacy/export')).body; assert.deepEqual([m.mood.at(-1).mood, m.mood.at(-1).catatan], ['CERAH', 'catatanku']);
+  for (const k of ['kegiatan', 'pesan_komunitas', 'postingan_komunitas', 'pendaftaran_komunitas', 'kuis', 'refleksi_talks', 'dukungan_hsc']) assert.ok(Array.isArray(m[k]), k);
+  db.run("INSERT INTO selfcare_challenges VALUES(?,'MINDFUL7','2026-12-30T02:00:00.000Z') ON CONFLICT(user_id,code) DO UPDATE SET started_at=excluded.started_at", uid);
+  assert.equal((await e.post('/api/soul/challenges/MINDFUL7/start')).status, 200); assert.equal(db.get("SELECT started_at s FROM selfcare_challenges WHERE user_id=? AND code='MINDFUL7'", uid).s, '2026-12-30T02:00:00.000Z', 'tidak diulang dari nol');
+  const id = mkEventAt(db, {}); db.run("INSERT INTO event_regs(event_id,user_id,status,registered_at) VALUES(?,?,'TERDAFTAR',?)", id, uid, new Date().toISOString());
+  const cnt = () => db.get("SELECT count(*) n FROM notifications WHERE user_id=? AND dedupe_key LIKE ?", uid, `h1:${id}:%`).n;
+  for (const [day, want] of [[10, 1], [10, 1], [20, 2]]) { db.run('UPDATE events SET start_at=? WHERE id=?', new Date(2030, 0, day, 9).toISOString(), id); J.eventReminders(new Date(2030, 0, day - 1, 8)); assert.equal(cnt(), want, `H-1 tanggal ${day}`); }
+});
+test('[SEDANG] Agenda Talks yang sedang berlangsung tidak tampil ganda; hanya satu siklus monitoring berjalan', async () => {
+  const db = require('../server/db'); const e = await login('90000003'); const c = await login('80000001'); const id = mkEventAt(db, { program_id: db.get("SELECT id FROM programs WHERE code='TALKS'").id, kind: 'TALKS', inMin: -10 });
+  db.run('UPDATE events SET end_at=? WHERE id=?', new Date(Date.now() + 36e5).toISOString(), id);
+  const t = (await e.get('/api/talks')).body; assert.equal([...t.upcoming, ...t.past].filter((x) => x.id === id).length, 1);
+  const first = (await c.get('/api/monitoring/cycles')).body[0].id;
+  await c.post('/api/monitoring/cycles', { title: 'Uji', period_code: '2026-DES', start_date: '2027-01-01', end_date: '2027-03-31' });
+  assert.equal((await c.put(`/api/monitoring/cycles/${first}`, { status: 'AKTIF' })).status, 200); assert.deepEqual(db.all("SELECT id FROM monitoring_cycles WHERE status='AKTIF'").map((x) => x.id), [first]);
+});

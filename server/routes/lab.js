@@ -131,8 +131,9 @@ function surveyFields(b, prev = {}) {
   const x = { ...prev, ...b };
   const title = String(x.title || '').trim().slice(0, 150); if (!title) throw Object.assign(new Error('Judul survei wajib diisi.'), { status: 400 });
   const sd = x.start_date || null; const ed = x.end_date || null;
+  if (typeof x.questions === 'string') { try { x.questions = JSON.parse(x.questions); } catch { throw Object.assign(new Error('Daftar pertanyaan tidak dapat dibaca.'), { status: 400 }); } }
   if ((sd && !V.isYmd(sd)) || (ed && !V.isYmd(ed)) || (sd && ed && ed < sd)) throw Object.assign(new Error('Periode survei tidak valid.'), { status: 400 });
-  return { title, description: String(x.description || '').slice(0, 1000), questions: JSON.stringify(surveyQuestions(typeof x.questions === 'string' ? JSON.parse(x.questions) : x.questions)),
+  return { title, description: String(x.description || '').slice(0, 1000), questions: JSON.stringify(surveyQuestions(x.questions)),
     target: 'target' in b ? AUD.validateTarget(b.target, { isSuper: true }) : prev.target ?? null, start_date: sd, end_date: ed,
     status: ['DRAF', 'TERBIT', 'SELESAI'].includes(x.status) ? x.status : 'DRAF', allow_text: x.allow_text === false || x.allow_text === 0 ? 0 : 1 };
 }

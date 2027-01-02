@@ -232,18 +232,25 @@ function recommend({ dims, stage, programs, map, participated = new Set(), max =
 }
 
 /**
- * Aturan anonimitas: baris agregat dengan n < minN disembunyikan.
- * Ditambah supresi komplementer: bila hanya satu baris saudara yang disembunyikan, baris terkecil
- * berikutnya ikut disembunyikan agar nilainya tidak bisa dihitung dari total induk.
+ * Supresi komplementer: baris tampil mana yang ikut disembunyikan agar kelompok kecil tidak dapat dihitung balik
+ * dari "total induk − baris yang tampil". Baris terkecil disembunyikan satu per satu selama (a) hanya satu baris yang
+ * tersembunyi, atau (b) sisa (total − tampil) masih berisi 1 s.d. minN−1 orang, termasuk orang yang tidak masuk baris mana pun.
+ * @param {{n:number}[]} visible @param {{n:number}[]} hidden @param {number} total responden induk
+ * @returns {object[]} bagian dari `visible` yang harus disembunyikan
  */
-function suppress(rows, minN, { complementary = true } = {}) {
+function complementaryHide(visible, hidden, minN, total) {
+  const vis = [...visible].sort((a, b) => b.n - a.n); const out = [];
+  let count = hidden.filter((r) => r.n > 0).length;
+  let rest = total - vis.reduce((s, r) => s + r.n, 0);
+  while (vis.length && (count === 1 || (rest > 0 && rest < minN))) { const r = vis.pop(); out.push(r); count++; rest += r.n; }
+  return out;
+}
+
+/** Aturan anonimitas: baris agregat dengan n < minN disembunyikan, ditambah supresi komplementer (lihat di atas). */
+function suppress(rows, minN, { complementary = true, total = rows.reduce((s, r) => s + r.n, 0) } = {}) {
   const out = rows.map((r) => (r.n < minN ? { ...r, suppressed: true } : { ...r, suppressed: false }));
   if (complementary) {
-    const hidden = out.filter((r) => r.suppressed && r.n > 0);
-    if (hidden.length === 1) {
-      const vis = out.filter((r) => !r.suppressed).sort((a, b) => a.n - b.n);
-      if (vis.length) vis[0].suppressed = true, vis[0].complementary = true;
-    }
+    for (const r of complementaryHide(out.filter((x) => !x.suppressed), out.filter((x) => x.suppressed), minN, total)) { r.suppressed = true; r.complementary = true; }
   }
   return out.map((r) => (r.suppressed ? { id: r.id, name: r.name, n: null, suppressed: true, complementary: !!r.complementary } : r));
 }
@@ -251,5 +258,5 @@ function suppress(rows, minN, { complementary = true } = {}) {
 module.exports = {
   DIMENSIONS, DIM_LABEL, CATEGORIES, CAT_LABEL, STAGE_LABEL, MONTH_NAME,
   ymdLocal, FACETS, FACET_CODES, ANSWER_TYPES, pointsOf, to100, itemValue, categoryOf, scoreAnswers, parseMonths, periodOf, AUDIENCE_TYPES, audienceGroupOf, parseTarget, audienceMatch, twOf, twInfo, prevTw, isTwCode, isWindowOpen, periodLabel, periodSortKey, nextWindow,
-  careerStage, compareScores, addWorkdays, riskTier, recommend, suppress,
+  careerStage, compareScores, addWorkdays, riskTier, recommend, suppress, complementaryHide,
 };

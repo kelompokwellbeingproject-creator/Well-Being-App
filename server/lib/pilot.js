@@ -59,7 +59,7 @@ function sanitize(body, minN) {
     return { variable: str(g.variable, 60), hidden: Math.max(hidden, int(g.hidden, 0, 1000) ?? 0), rows: shown };
   }).filter((g) => g.variable && g.rows.length);
   const unitRows = arr(body.units, LIMITS.units, 'unit').map((u) => ({ name: str(u.name, 80), type: str(u.type, 60) || '-', p: profile(u, 0) })).filter((u) => u.name).map((u) => ({ name: u.name, type: u.type, ...u.p }));
-  const us = suppress(unitRows, minN, null);
+  const us = suppress(unitRows, minN, n); // sisa (total − unit tampil) tidak boleh 1 s.d. n minimal − 1 orang
   const pctObj = (o, keys) => Object.fromEntries(keys.map((k) => [k, num(o?.[k], 0, 100) ?? 0]));
   return {
     schema: SCHEMA, title, periodLabel: str(body.periodLabel, 40), minN, n,

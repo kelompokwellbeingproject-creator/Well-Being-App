@@ -26,12 +26,12 @@ export function supportNudge() {
 }
 
 export function moodModal() {
-  let pick = null;
+  let pick = state.me?.moodToday || null; const again = !!pick; // sudah check-in: pilihan sebelumnya ditandai
   const name = state.me?.user?.name?.split(' ')[0] || '';
   modal(html`<div class="center"><h2>Bagaimana perasaanmu hari ini, ${name}?</h2><p class="muted small">Ceritakan sedikit tentang perasaanmu. Hanya kamu yang melihat catatan pribadimu.</p></div>
-    ${moodPicker()}
-    <label class="field mt"><span>Catatan singkat (opsional)</span><textarea name="note" rows="2" maxlength="500" placeholder="Apa yang membuatmu merasa begitu?"></textarea></label>
-    <button class="btn primary block" data-save disabled>Lanjutkan</button>
+    ${moodPicker(pick)}
+    <label class="field mt"><span>Catatan singkat (opsional)</span><textarea name="note" rows="2" maxlength="500" placeholder="${again ? 'Kosongkan bila catatan sebelumnya tidak perlu diganti' : 'Apa yang membuatmu merasa begitu?'}"></textarea></label>
+    <button class="btn primary block" data-save ${again ? '' : 'disabled'}>${again ? 'Simpan perubahan' : 'Lanjutkan'}</button>
     <p class="xs muted center mt mb0">Muncul maksimal 1 kali sehari. Hasil mood check-in tidak mengubah kategori hasil assessment.</p>`, {
     label: 'Mood check-in',
     onMount: (m, close) => {

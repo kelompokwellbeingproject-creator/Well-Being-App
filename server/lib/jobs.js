@@ -19,7 +19,7 @@ function eventReminders(now) {
     const time = new Date(e.start_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     const users = new Set(db.all("SELECT user_id FROM event_regs WHERE event_id=? AND status='TERDAFTAR'", e.id).map((r) => r.user_id));
     if (e.community_id) db.all('SELECT user_id FROM community_members WHERE community_id=?', e.community_id).forEach((r) => users.add(r.user_id));
-    for (const uid of users) c += notify(uid, { type: 'EVENT', title: `Besok: ${e.title}`, body: `Pukul ${time} · ${e.location || ''}`, link: e.kind === 'DONOR' ? '#/donor' : e.kind === 'WELLNESS' ? '#/wellness-day' : e.kind === 'TALKS' ? '#/talks' : `#/calendar?event=${e.id}`, key: `h1:${e.id}:${uid}` }) ? 1 : 0;
+    for (const uid of users) c += notify(uid, { type: 'EVENT', title: `Besok: ${e.title}`, body: `Pukul ${time} · ${e.location || ''}`, link: e.kind === 'DONOR' ? '#/donor' : e.kind === 'WELLNESS' ? '#/wellness-day' : e.kind === 'TALKS' ? '#/talks' : `#/calendar?event=${e.id}`, key: `h1:${e.id}:${ymd(new Date(e.start_at))}:${uid}` }) ? 1 : 0;
   }
   return c;
 }
@@ -31,7 +31,7 @@ function dayHReminders(now) {
   for (const r of db.all(`SELECT r.user_id, e.id, e.title, e.kind, e.location, coalesce(s.start_at, e.start_at) at FROM event_regs r JOIN events e ON e.id=r.event_id LEFT JOIN event_slots s ON s.id=r.slot_id
     WHERE r.status='TERDAFTAR' AND e.kind IN ('DONOR','WELLNESS') AND e.start_at>=? AND e.start_at<?`, from.toISOString(), to.toISOString())) {
     const time = new Date(r.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-    c += notify(r.user_id, { type: 'EVENT', title: `Hari ini: ${r.title}`, body: `${r.kind === 'DONOR' ? 'Jam donormu' : 'Mulai'} pukul ${time} · ${r.location || ''}${r.kind === 'WELLNESS' ? ' · siapkan kupon barcode-mu' : ''}`, link: r.kind === 'DONOR' ? '#/donor' : '#/wellness-day', key: `hH:${r.id}:${r.user_id}` }) ? 1 : 0;
+    c += notify(r.user_id, { type: 'EVENT', title: `Hari ini: ${r.title}`, body: `${r.kind === 'DONOR' ? 'Jam donormu' : 'Mulai'} pukul ${time} · ${r.location || ''}${r.kind === 'WELLNESS' ? ' · siapkan kupon barcode-mu' : ''}`, link: r.kind === 'DONOR' ? '#/donor' : '#/wellness-day', key: `hH:${r.id}:${ymd(new Date(r.at))}:${r.user_id}` }) ? 1 : 0;
   }
   return c;
 }

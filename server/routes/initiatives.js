@@ -406,6 +406,8 @@ router.post('/soul/selfcare', (req, res) => {
 });
 router.post('/soul/challenges/:code/start', (req, res) => {
   const ch = INI.SELFCARE_CHALLENGES.find((x) => x.key === req.params.code); if (!ch) return bad(res, 'Challenge tidak dikenal.', 404);
+  const cur = challengeProgress(req.user.id, ch);
+  if (cur.started && !cur.completed) return res.json({ ok: true }); // sedang berjalan: jangan mengulang hitungan hari dari nol
   db.run('INSERT INTO selfcare_challenges VALUES(?,?,?) ON CONFLICT(user_id,code) DO UPDATE SET started_at=excluded.started_at', req.user.id, ch.key, iso());
   once(req.user.id, 'SOUL-JOURNEY', 'JOIN_CHALLENGE', ch.key);
   res.json({ ok: true });
@@ -414,15 +416,16 @@ router.post('/soul/challenges/:code/start', (req, res) => {
 // ---------- Teman Cerita BRILiaN ----------
 router.get('/teman-cerita', (req, res) => {
   const mine = db.all("SELECT b.id, b.start_at, b.mode, b.status, u.name provider FROM bookings b LEFT JOIN users u ON u.id=b.provider_id WHERE b.user_id=? AND b.type='HSC' ORDER BY b.start_at DESC LIMIT 20", req.user.id);
-  const slots = db.get("SELECT count(*) n, min(s.start_at) first FROM provider_slots s JOIN users u ON u.id=s.provider_id WHERE u.provider_type='HSC' AND s.is_booked=0 AND s.start_at>?", iso());
+  const slots = db.get("SELECT count(*) n, min(s.start_at) first FROM provider_slots s JOIN users u ON u.id=s.provider_id WHERE u.provider_type='HSC' AND u.is_active=1 AND s.is_booked=0 AND s.start_at>?", iso());
   res.json({ psychologists: INI.PSYCHOLOGISTS, bookings: mine, slots: slots.n, first_slot: slots.first, emergency: params.str('emergency_contact'),
     sla: [['Konfirmasi booking', '≤ 1 hari kerja'], ['Sesi pertama online/chat', '≤ 3 hari kerja'], ['Sesi tatap muka (in-house)', '≤ 7 hari kerja'], ['Tindak lanjut/rujukan', 'Sesuai kesepakatan dengan psikolog']],
     channels: [['ONLINE', 'Konseling online (video call)'], ['OFFLINE', 'Konseling in-house / tatap muka'], ['CHAT', 'Chat dengan psikolog']] });
 });
 
 // ======================= LEARNING (Soul Library & Financial Learning) =======================
+const quizOf = (code) => (Object.hasOwn(INI.QUIZZES, String(code)) ? INI.QUIZZES[code] : null);
 const quizMeta = (uid, code) => {
-  const q = INI.QUIZZES[code]; if (!q) return null;
+  const q = quizOf(code); if (!q) return null;
   const a = db.all('SELECT correct, total, created_at FROM quiz_attempts WHERE user_id=? AND quiz_code=? ORDER BY id', uid, code);
   return { code, title: q.title, questions: q.questions.length, attempts: a.length, first: a[0] || null, best: a.length ? Math.max(...a.map((x) => Math.round((x.correct / x.total) * 100))) : null };
 };
@@ -490,11 +493,11 @@ router.post('/contents/:id/progress', (req, res) => {
   res.json({ ok: true, points, note });
 });
 router.get('/quiz/:code', (req, res) => {
-  const q = INI.QUIZZES[req.params.code]; if (!q) return bad(res, 'Kuis tidak ditemukan.', 404);
+  const q = quizOf(req.params.code); if (!q) return bad(res, 'Kuis tidak ditemukan.', 404);
   res.json({ ...quizMeta(req.user.id, req.params.code), items: q.questions.map(([text, options], i) => ({ i, text, options })) }); // tanpa kunci jawaban
 });
 router.post('/quiz/:code', (req, res) => {
-  const code = req.params.code; const q = INI.QUIZZES[code]; if (!q) return bad(res, 'Kuis tidak ditemukan.', 404);
+  const code = req.params.code; const q = quizOf(code); if (!q) return bad(res, 'Kuis tidak ditemukan.', 404);
   const ans = req.body?.answers;
   if (!Array.isArray(ans) || ans.length !== q.questions.length || !ans.every((a, i) => Number.isInteger(a) && a >= 0 && a < q.questions[i][1].length)) return bad(res, 'Jawab semua pertanyaan terlebih dahulu.');
   if (db.get('SELECT count(*) n FROM quiz_attempts WHERE user_id=? AND quiz_code=? AND created_at>=?', req.user.id, code, iso(+now() - 36e5)).n >= 10) return bad(res, 'Terlalu banyak percobaan. Coba lagi nanti.', 429);
@@ -518,7 +521,7 @@ router.get('/talks', (req, res) => {
     (SELECT 1 FROM talks_challenge_done d WHERE d.event_id=e.id AND d.user_id=?) ch_done FROM events e JOIN programs p ON p.id=e.program_id WHERE p.code IN ('TALKS','TALKS-FIN')`;
   const shape = ({ target, checkin_code, meta, ...e }) => ({ ...e, challenge: challengeOf({ ...e, meta }), challenge_until: iso(+new Date(e.start_at) + P('talks_challenge_days') * 864e5), checkin_open: now() >= new Date(+new Date(e.start_at) - 36e5) && now() <= new Date(+new Date(e.end_at || e.start_at) + 24 * 36e5) });
   const upcoming = db.all(`${base} AND coalesce(e.end_at, e.start_at)>=? ORDER BY e.start_at LIMIT 12`, uid, uid, iso()).filter((e) => audienceOk(e, req.user, map)).map(shape);
-  const past = db.all(`${base} AND e.start_at<? AND e.start_at>=? ORDER BY e.start_at DESC LIMIT 6`, uid, uid, iso(), iso(+now() - P('talks_challenge_days') * 864e5)).filter((e) => audienceOk(e, req.user, map)).map(shape);
+  const past = db.all(`${base} AND coalesce(e.end_at, e.start_at)<? AND e.start_at>=? ORDER BY e.start_at DESC LIMIT 6`, uid, uid, iso(), iso(+now() - P('talks_challenge_days') * 864e5)).filter((e) => audienceOk(e, req.user, map)).map(shape);
   const ondemand = db.all(`SELECT c.id, c.title, c.summary, c.duration_min, c.type, c.published_at, (SELECT pct FROM content_progress p WHERE p.content_id=c.id AND p.user_id=?) pct, (SELECT pos_sec FROM content_progress p WHERE p.content_id=c.id AND p.user_id=?) pos_sec,
     (SELECT 1 FROM sobat_points s WHERE s.user_id=? AND s.activity='TALKS_WATCH' AND s.ref='content:'||c.id) earned FROM contents c WHERE c.series='BRILiaN Talks' ORDER BY c.published_at DESC`, uid, uid, uid)
     .map((c) => ({ ...c, quiz: INI.TALKS_QUIZ[c.title] ? quizMeta(uid, INI.TALKS_QUIZ[c.title]) : null }));
@@ -584,7 +587,7 @@ router.get('/finance/hub', (req, res) => {
     .sort((a, b) => b.recommended - a.recommended);
   const articles = db.all("SELECT id, title, summary, duration_min, published_at FROM contents WHERE dimension='FINANCIAL' AND type='ARTIKEL' ORDER BY published_at DESC LIMIT 6");
   const used = new Set(db.all("SELECT DISTINCT p.code FROM participations x JOIN programs p ON p.id=x.program_id WHERE x.user_id=? AND x.activity='USE_CALCULATOR'", uid).map((r) => r.code));
-  res.json({ stage, journeys, articles, used: [...used], cfp_slots: db.get("SELECT count(*) n FROM provider_slots s JOIN users u ON u.id=s.provider_id WHERE u.provider_type='CFP' AND s.is_booked=0 AND s.start_at>?", iso()).n });
+  res.json({ stage, journeys, articles, used: [...used], cfp_slots: db.get("SELECT count(*) n FROM provider_slots s JOIN users u ON u.id=s.provider_id WHERE u.provider_type='CFP' AND u.is_active=1 AND s.is_booked=0 AND s.start_at>?", iso()).n });
 });
 
 module.exports = router;

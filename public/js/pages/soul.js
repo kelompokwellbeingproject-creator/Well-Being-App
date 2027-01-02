@@ -1,6 +1,6 @@
 // Happy Soul — Program Inisiatif 2.0: Soul Profile (skrining), Soul Library & Financial Learning (learning center + kuis),
 // Soul Journey (self-care harian & challenge), Teman Cerita BRILiaN. Semua data pribadi hanya untuk pemiliknya.
-import { api, html, safeHref, state, $, $$, on, toast, modal, confirmBox, DIM, fmtDate, fmtDateTime, relTime, today, empty, MOODS } from '../core.js';
+import { api, html, safeHref, state, $, $$, on, toast, modal, confirmBox, DIM, fmtDate, fmtDateTime, relTime, today, empty, MOODS, statusLabel, MODE_LABEL } from '../core.js';
 import { icon, mascot } from '../art.js';
 import { rerender } from '../app.js';
 
@@ -126,7 +126,7 @@ export async function temanCerita(view) {
       <section class="card"><div class="card-head"><h3 class="mb0">Booking konseling rutin</h3><span class="xs muted">${d.slots} jadwal tersedia</span></div>
         <div class="grid g3">${d.channels.map(([k, l]) => html`<a class="calc-tile" href="#/booking/HSC"><span class="calc-e" aria-hidden="true">${k === 'ONLINE' ? '💻' : k === 'OFFLINE' ? '🏢' : '💬'}</span><b class="small">${l}</b></a>`)}</div>
         <a class="btn primary mt" href="#/booking/HSC">${icon('calendar', 16)} Pilih jadwal & psikolog</a>
-        <h3 class="mt">Riwayat konsultasi</h3>${d.bookings.length ? html`<div class="list">${d.bookings.map((b) => html`<div class="log-item"><span>${icon('calendar', 16)}</span><div class="grow"><b class="small">${fmtDateTime(b.start_at)}</b><div class="xs muted">${b.provider || 'Psikolog HSC'} · ${b.mode}</div></div><span class="badge ${b.status === 'DIJADWALKAN' ? '' : b.status === 'SELESAI' ? 'ok' : 'gray'} xs">${b.status}</span></div>`)}</div>` : html`<p class="small muted">Belum ada riwayat konsultasi.</p>`}
+        <h3 class="mt">Riwayat konsultasi</h3>${d.bookings.length ? html`<div class="list">${d.bookings.map((b) => html`<div class="log-item"><span>${icon('calendar', 16)}</span><div class="grow"><b class="small">${fmtDateTime(b.start_at)}</b><div class="xs muted">${b.provider || 'Psikolog HSC'} · ${MODE_LABEL[b.mode] || b.mode}</div></div><span class="badge ${b.status === 'DIJADWALKAN' ? '' : b.status === 'SELESAI' ? 'ok' : 'gray'} xs">${statusLabel(b.status)}</span></div>`)}</div>` : html`<p class="small muted">Belum ada riwayat konsultasi.</p>`}
         <a class="btn ghost sm mt" href="#/my-bookings">Kelola booking</a></section>
       <aside class="card"><h3>Standar layanan (SLA)</h3><table class="tbl"><tbody>${d.sla.map(([a, b]) => html`<tr><td class="small">${a}</td><td class="small"><b>${b}</b></td></tr>`)}</tbody></table>
         <h3 class="mt">Rujukan & tindak lanjut</h3><p class="small">Bila diperlukan, psikolog dapat merujuk ke layanan lanjutan atas persetujuanmu dan menjadwalkan sesi tindak lanjut.</p>
@@ -172,20 +172,20 @@ export async function learningModule(view, params) {
 // ---------------- Kuis (dipakai Learning & Talks Center) ----------------
 export async function openQuiz(code, after) {
   const q = await api.get(`/api/quiz/${code}`);
-  const ans = new Array(q.items.length).fill(null);
+  const ans = new Array(q.items.length).fill(null); let sent = false; // ditutup lewat × / Esc setelah dikirim → halaman tetap diperbarui
   modal(html`<div class="quiz"><h2 class="mb0">${q.title}</h2><p class="xs muted">${q.items.length} soal${q.attempts ? ' · poin Si SoBat hanya dari percobaan pertama' : ''}</p><div data-qbody>
     ${q.items.map((it) => html`<fieldset class="sq"><legend class="small"><b>${it.i + 1}.</b> ${it.text}</legend><div class="sq-opts col">${it.options.map((o, j) => html`<label class="sq-opt"><input type="radio" name="q${it.i}" value="${j}"><span>${o}</span></label>`)}</div></fieldset>`)}
-    <button class="btn primary block mt" data-submit disabled>Kirim jawaban</button></div></div>`, { size: 'lg', label: q.title, onMount: (m, close) => {
+    <button class="btn primary block mt" data-submit disabled>Kirim jawaban</button></div></div>`, { size: 'lg', label: q.title, onClose: () => { if (sent) after?.(); }, onMount: (m, close) => {
     on(m, 'change', 'input[type=radio]', (e, r) => { ans[Number(r.name.slice(1))] = Number(r.value); $$(`input[name="${r.name}"]`, m).forEach((x) => x.closest('.sq-opt').classList.toggle('on', x.checked)); $('[data-submit]', m).disabled = ans.some((a) => a == null); });
     on(m, 'click', '[data-submit]', async (e, b) => {
       b.disabled = true;
       try {
-        const r = await api.post(`/api/quiz/${code}`, { answers: ans });
+        const r = await api.post(`/api/quiz/${code}`, { answers: ans }); sent = true;
         $('[data-qbody]', m).innerHTML = String(html`<div class="center"><div class="score-ring" style="--v:${r.score};--c:var(--bri-700);margin:0 auto"><span>${r.score}</span></div><h3>${r.correct} dari ${r.total} benar</h3>
           ${r.points ? html`<p class="badge ok">+${r.points} poin Si SoBat</p>` : !r.first ? html`<p class="xs muted">Percobaan ulang — tidak menambah poin.</p>` : ''}</div>
           <ol class="quiz-review">${q.items.map((it, i) => html`<li class="${r.review[i].correct ? 'ok' : 'no'}"><b class="small">${it.text}</b><div class="xs">${r.review[i].correct ? '✅ ' : '❌ Jawaban benar: '}${it.options[r.review[i].answer]}</div></li>`)}</ol>
           <button class="btn primary block" data-qdone>Selesai</button>`);
-        on(m, 'click', '[data-qdone]', () => { close(); after?.(); });
+        on(m, 'click', '[data-qdone]', () => close());
       } catch (ex) { b.disabled = false; toast(ex.message, 'error'); }
     });
   } });

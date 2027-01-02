@@ -35,7 +35,7 @@ function validateConfig(raw) {
   if (typeof raw !== 'object' || !Array.isArray(raw.blocks)) throw bad('Susunan halaman program tidak valid.');
   if (raw.blocks.length > 20) throw bad('Maksimal 20 blok per halaman program.');
   const blocks = raw.blocks.map((b) => {
-    const fn = BLOCKS[b?.type]; if (!fn) throw bad(`Jenis blok tidak dikenal: ${String(b?.type).slice(0, 20)}`);
+    const fn = Object.hasOwn(BLOCKS, String(b?.type)) ? BLOCKS[b.type] : null; if (!fn) throw bad(`Jenis blok tidak dikenal: ${String(b?.type).slice(0, 20)}`);
     return { type: b.type, ...fn(b) };
   });
   const json = JSON.stringify({ template: str(raw.template, 30), blocks });

@@ -6,7 +6,7 @@ const cache = new Map();
 let dirty = false;
 function setSql(s) { SQL = s; }
 function open(bytes) { db = bytes ? new SQL.Database(bytes) : new SQL.Database(); cache.clear(); db.exec('PRAGMA foreign_keys = ON;'); return db; }
-const norm = (v) => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v);
+const norm = (v) => { if (v && typeof v === 'object' && !(v instanceof Uint8Array)) throw Object.assign(new Error('Data yang dikirim tidak valid.'), { status: 400 }); return v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v; };
 function prep(sql) { if (!db) open(); let s = cache.get(sql); if (!s) { s = db.prepare(sql); cache.set(sql, s); } return s; }
 function all(sql, ...a) { const s = prep(sql); s.bind(a.map(norm)); const out = []; while (s.step()) out.push(s.getAsObject()); s.reset(); return out; }
 function get(sql, ...a) { const s = prep(sql); s.bind(a.map(norm)); const r = s.step() ? s.getAsObject() : undefined; s.reset(); return r; }
